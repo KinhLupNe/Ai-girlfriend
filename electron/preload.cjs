@@ -70,5 +70,21 @@ contextBridge.exposeInMainWorld('lymAPI', {
   // Events
   onLlmChunk: (handler) => subscribe('ai:stream-chunk', handler),
   onConfigUpdated: (handler) => subscribe('config:updated', handler),
-  onMemoryUpdated: (handler) => subscribe('memory:updated', handler)
+  onMemoryUpdated: (handler) => subscribe('memory:updated', handler),
+
+  // Floating Chat Window
+  toggleChatWindow: () => ipcRenderer.invoke('chat:toggle'),
+  closeChatWindow: () => ipcRenderer.invoke('chat:close'),
+  setChatWindowPin: (flag) => ipcRenderer.invoke('chat:set-pin', Boolean(flag)),
+  sendFromChatWindow: (payload) => ipcRenderer.send('chat:send-from-window', payload),
+  interruptFromChatWindow: () => ipcRenderer.send('chat:interrupt-from-window'),
+  pushChatLive: (payload) => ipcRenderer.send('chat:push-live', payload),
+  onChatWindowState: (handler) => subscribe('chat:window-state', handler),
+  onChatExternalSend: (handler) => subscribe('chat:external-send', handler),
+  onChatExternalInterrupt: (handler) => subscribe('chat:external-interrupt', handler),
+  onChatLiveEvent: (handler) => subscribe('chat:live-event', handler),
+
+  // Bottom-center HUD
+  pushHudEvent: (payload) => ipcRenderer.send('hud:push', payload),
+  onHudEvent: (handler) => subscribe('hud:event', handler)
 });

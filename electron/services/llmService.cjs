@@ -83,7 +83,7 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
     '',
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
-    '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc: [emotion:tsundere] hoặc teasing, excited, happy, angry, sad, shy, neutral.',
+    '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
     '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu phát hiện sự kiện/sở thích mới đáng nhớ về anh, thêm đúng 1 dòng cuối: [memory:tóm tắt ngắn 1 câu]. Nếu không có gì mới thì bỏ qua dòng [memory:...].'
   ].join('\n');
@@ -94,7 +94,9 @@ function parseStreamingCompleteText(rawText) {
   let emotion = 'neutral';
   let newMemory = '';
 
-  const emoMatch = text.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i);
+  const emoMatch =
+    text.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i) ||
+    text.match(/^\s*\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]\s*/i);
   if (emoMatch) {
     emotion = emoMatch[1].toLowerCase();
     text = text.slice(emoMatch[0].length);
@@ -107,7 +109,10 @@ function parseStreamingCompleteText(rawText) {
   }
 
   // Strip any stray bracket tags
-  text = text.replace(/\[(?:emotion|memory):[^\]]*\]/gi, '').trim();
+  text = text
+    .replace(/\[(?:emotion|memory):[^\]]*\]/gi, '')
+    .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
+    .trim();
 
   return {
     reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
@@ -116,7 +121,7 @@ function parseStreamingCompleteText(rawText) {
   };
 }
 
-function parseVisionGatekeeperJson(rawText) {
+function parseVisionGatekeeperJson(rawText, mode = 'smart') {
   const cleaned = String(rawText || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -150,6 +155,43 @@ function parseVisionGatekeeperJson(rawText) {
         // fallback below
       }
     }
+  }
+
+  // Regex recovery for truncated JSON
+  const replyMatch = cleaned.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)(?:"|$)/i);
+  if (replyMatch && replyMatch[1].trim()) {
+    const recoveredReply = replyMatch[1]
+      .replace(/\\n/g, ' ')
+      .replace(/\\"/g, '"')
+      .trim();
+    const speakMatch = cleaned.match(/"should_speak"\s*:\s*(true|false)/i);
+    const askMatch = cleaned.match(/"need_ask"\s*:\s*(true|false)/i);
+    const emoMatch = cleaned.match(/"emotion"\s*:\s*"([a-zA-Z_-]+)"/i);
+    const sceneMatch = cleaned.match(/"scene_summary"\s*:\s*"((?:\\.|[^"\\])*)"/i);
+    const shouldSpeak = speakMatch
+      ? speakMatch[1].toLowerCase() === 'true'
+      : mode === 'active';
+    const needAsk = askMatch ? askMatch[1].toLowerCase() === 'true' : false;
+    return {
+      should_speak: shouldSpeak || needAsk,
+      need_ask: needAsk,
+      urgency: 'normal',
+      scene_summary: sceneMatch ? sceneMatch[1].trim() : '',
+      emotion: emoMatch ? emoMatch[1].toLowerCase() : 'neutral',
+      reply: recoveredReply
+    };
+  }
+
+  // Active mode plain-text fallback
+  if (mode === 'active' && cleaned && !cleaned.includes('{') && cleaned.length >= 6) {
+    return {
+      should_speak: true,
+      need_ask: false,
+      urgency: 'normal',
+      scene_summary: '',
+      emotion: 'teasing',
+      reply: cleaned
+    };
   }
 
   return {
@@ -368,7 +410,7 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
 
   const modeHint =
     mode === 'active'
-      ? 'Chế độ Cổ vũ Game năng nổ: nếu thấy hành động thú vị, nguy hiểm hoặc thay đổi rõ rệt trên màn hình thì chủ động bình luận ngắn gọn.'
+      ? 'Chế độ Cổ vũ Game năng nổ: hãy chủ động nhận xét, trêu chọc hoặc cổ vũ (should_speak=true) bằng 1-2 câu tiếng Việt ngắn gọn, tự nhiên về những gì đang diễn ra trên màn hình, trừ khi cảnh giống hệt lần trước chưa đổi gì.'
       : 'Chế độ Khi cần mới nói: chỉ lên tiếng (should_speak=true) hoặc hỏi (need_ask=true) khi thực sự có sự kiện đáng chú ý, lỗi rõ rệt, tình huống game gay cấn, hoặc cảnh mới hẳn đáng bình luận. Nếu anh vẫn đang đọc/gõ bình thường thì hãy giữ im lặng (should_speak=false).';
 
   const systemInstruction = [
@@ -418,7 +460,7 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
         ]
       }
     ],
-    max_tokens: 280
+    max_tokens: 512
   };
   if (!baseUrl.includes('generativelanguage.googleapis.com') && !/gemini-(3|4)/i.test(modelName)) {
     requestBody.temperature = 0.7;
@@ -443,7 +485,7 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
 
     const data = await response.json();
     const rawContent = data?.choices?.[0]?.message?.content || '';
-    const decision = parseVisionGatekeeperJson(rawContent);
+    const decision = parseVisionGatekeeperJson(rawContent, mode);
 
     if ((decision.should_speak || decision.need_ask) && decision.reply) {
       memoryStore.appendMessages([

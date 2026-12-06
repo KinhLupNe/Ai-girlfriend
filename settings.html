@@ -109,11 +109,12 @@
             </div>
 
             <div class="card">
-              <h2>2. Nhận diện giọng nói (STT · Whisper)</h2>
+              <h2>2. Nhận diện giọng nói (STT)</h2>
               <div class="grid-2">
                 <label class="field">
                   <span>Nhà cung cấp STT</span>
                   <select id="cfg-stt-preset">
+                    <option value="gemini">Google Gemini STT (Dùng chung API Key LLM)</option>
                     <option value="groq">Groq Whisper (Siêu nhanh, miễn phí cao)</option>
                     <option value="openai">OpenAI Whisper</option>
                     <option value="custom">Local / Custom Whisper Server</option>
@@ -125,25 +126,13 @@
                   <input id="cfg-stt-url" type="text" placeholder="https://api.groq.com/openai/v1" />
                 </label>
               </div>
-              <div class="grid-2">
-                <label class="field">
-                  <span>STT API Key</span>
-                  <div class="secret-row">
-                    <input id="cfg-stt-key" type="password" placeholder="gsk_... hoặc sk-..." />
-                    <button type="button" class="btn-secondary toggle-eye" data-target="cfg-stt-key">Hiện</button>
-                  </div>
-                </label>
-                <div class="grid-2">
-                  <label class="field">
-                    <span>Model STT</span>
-                    <input id="cfg-stt-model" type="text" placeholder="whisper-large-v3-turbo" />
-                  </label>
-                  <label class="field">
-                    <span>Ngôn ngữ</span>
-                    <input id="cfg-stt-lang" type="text" placeholder="vi" />
-                  </label>
+              <label class="field">
+                <span>STT API Key</span>
+                <div class="secret-row">
+                  <input id="cfg-stt-key" type="password" placeholder="gsk_... / sk-... (trống = dùng chung key Gemini ở trên)" />
+                  <button type="button" class="btn-secondary toggle-eye" data-target="cfg-stt-key">Hiện</button>
                 </div>
-              </div>
+              </label>
               <div class="action-row">
                 <button type="button" id="btn-test-stt" class="btn-secondary">🎤 Test kết nối STT</button>
                 <span id="status-test-stt" class="status-text"></span>
@@ -170,7 +159,7 @@
                 </div>
               </label>
               <div class="action-row">
-                <button type="button" id="btn-test-tts-provider" class="btn-secondary">🔊 Test giọng TTS</button>
+                <button type="button" id="btn-test-tts-provider" class="btn-secondary">⚡ Test kết nối MiniMax</button>
                 <span id="status-test-tts-provider" class="status-text"></span>
               </div>
             </div>
@@ -183,7 +172,10 @@
             </div>
 
             <div class="card">
-              <h2>Model Chat mặc định</h2>
+              <div class="card-head">
+                <h2>Model Chat mặc định</h2>
+                <span id="llm-provider-badge" class="status-text"></span>
+              </div>
               <div class="field">
                 <span>Model LLM (gõ để tìm hoặc bấm ▾)</span>
                 <div class="combo-wrap">
@@ -201,7 +193,20 @@
             </div>
 
             <div class="card">
-              <h2>Micro &amp; VAD (Tự nghe + Ngắt lời)</h2>
+              <div class="card-head">
+                <h2>Micro, STT &amp; VAD (Tự nghe + Ngắt lời)</h2>
+                <span id="stt-provider-badge" class="status-text"></span>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Model STT</span>
+                  <input id="cfg-stt-model" type="text" placeholder="whisper-large-v3-turbo / gemini-2.5-flash" />
+                </label>
+                <label class="field">
+                  <span>Ngôn ngữ nhận diện</span>
+                  <input id="cfg-stt-lang" type="text" placeholder="vi" />
+                </label>
+              </div>
               <div class="grid-2">
                 <label class="field">
                   <span>Chế độ Micro</span>

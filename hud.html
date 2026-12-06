@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lym HUD</title>
+  </head>
+  <body>
+    <div id="hud-root">
+      <div id="hud-card" class="hud-card hidden">
+        <div id="hud-user-box" class="hud-user-box hidden">
+          <span class="hud-user-tag">Anh</span>
+          <span id="hud-user-text" class="hud-user-text"></span>
+        </div>
+
+        <div id="hud-status-row" class="hud-status-row">
+          <div id="hud-wave" class="hud-wave hidden">
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+          </div>
+          <div id="hud-thinking-dots" class="hud-thinking-dots hidden">
+            <span class="thinking-dot"></span>
+            <span class="thinking-dot"></span>
+            <span class="thinking-dot"></span>
+          </div>
+          <span id="hud-char-tag" class="hud-char-tag hidden">Lym</span>
+          <span id="hud-main-text" class="hud-main-text"></span>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/hud/hud.js"></script>
+  </body>
+</html>

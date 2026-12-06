@@ -6,6 +6,7 @@ export class ScreenWatcher {
 
     this.active = false;
     this.timer = null;
+    this.initialTimer = null;
     this.inFlight = false;
     this.config = {};
     this.lastSceneSummary = '';
@@ -23,6 +24,7 @@ export class ScreenWatcher {
   start({ announce = true } = {}) {
     this.stop({ silent: true });
     this.active = true;
+    this.lastSpokeAt = 0;
     this.onStatusChange(true);
     this._scheduleTimer();
 
@@ -38,11 +40,29 @@ export class ScreenWatcher {
         badge: `${this.config.badgePrefix || 'Gatebox'} · excited`
       });
     }
+
+    // Perform an initial observation shortly after start instead of waiting a full interval
+    this.initialTimer = setTimeout(() => this._runInitialTick(true), 4500);
+  }
+
+  _runInitialTick(allowRetry) {
+    if (!this.active) return;
+    if (this.turnManager.isBusy()) {
+      if (allowRetry) {
+        this.initialTimer = setTimeout(() => this._runInitialTick(false), 3000);
+      }
+      return;
+    }
+    this._tick({ force: true, resetCache: true });
   }
 
   stop({ silent = false } = {}) {
     const wasActive = this.active;
     this.active = false;
+    if (this.initialTimer) {
+      clearTimeout(this.initialTimer);
+      this.initialTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -67,7 +87,7 @@ export class ScreenWatcher {
     this.timer = setInterval(() => this._tick(), sec * 1000);
   }
 
-  async _tick() {
+  async _tick({ force = false, resetCache = false } = {}) {
     if (!this.active || this.inFlight) return;
     if (this.turnManager.isBusy()) return;
 
@@ -79,7 +99,9 @@ export class ScreenWatcher {
       const res = await this.api.evaluateScreenWatch({
         sourceId: this.config.visionSourceId || '',
         lastSceneSummary: this.lastSceneSummary,
-        mode: effectiveMode
+        mode: effectiveMode,
+        force,
+        resetCache
       });
 
       if (!this.active || !res?.ok || res.skipped) return;
@@ -93,11 +115,16 @@ export class ScreenWatcher {
         return;
       }
 
-      const cooldownMs = Math.max(10, Number(this.config.visionCooldownSec) || 50) * 1000;
+      const intervalMs = Math.max(8, Number(this.config.visionIntervalSec) || 20) * 1000;
+      const effectiveCooldownMs =
+        effectiveMode === 'active'
+          ? Math.max(8000, intervalMs - 2000)
+          : Math.max(10, Number(this.config.visionCooldownSec) || 50) * 1000;
+
       const elapsed = Date.now() - this.lastSpokeAt;
       const isUrgent = res.urgency === 'high';
 
-      if (!isUrgent && elapsed < cooldownMs) {
+      if (!force && !isUrgent && elapsed < effectiveCooldownMs) {
         return;
       }
 

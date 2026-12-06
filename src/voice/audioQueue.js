@@ -8,6 +8,7 @@ export class AudioQueue {
 
     this.audioCtx = null;
     this.currentSource = null;
+    this.currentPlaybackCleanup = null;
     this.lipSyncRaf = null;
 
     this.epoch = 0;
@@ -49,13 +50,7 @@ export class AudioQueue {
     if (!clean || turnId !== this.activeTurnId) return;
     if (!this.ttsEnabled) return;
 
-    const myEpoch = this.epoch;
-    // Start TTS synthesis immediately in parallel while previous sentence plays
-    const synthPromise = this.api
-      .synthesizeSpeech({ text: clean, emotion, turnId })
-      .catch((err) => ({ ok: false, error: err?.message || 'TTS error' }));
-
-    this.queue.push({ turnId, epoch: myEpoch, text: clean, synthPromise });
+    this.queue.push({ turnId, epoch: this.epoch, text: clean, emotion });
     this._drain();
   }
 
@@ -64,26 +59,47 @@ export class AudioQueue {
       this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
     if (this.audioCtx.state === 'suspended') {
-      await this.audioCtx.resume();
+      await Promise.race([
+        this.audioCtx.resume(),
+        new Promise((resolve) => setTimeout(resolve, 1500))
+      ]);
     }
+  }
+
+  _startSynthesis(item) {
+    if (!item || item.synthPromise) return;
+    item.synthPromise = this.api
+      .synthesizeSpeech({ text: item.text, emotion: item.emotion, turnId: item.turnId })
+      .catch((err) => ({ ok: false, error: err?.message || 'TTS error' }));
   }
 
   async _drain() {
     if (this.draining) return;
+    const myEpoch = this.epoch;
     this.draining = true;
 
     try {
       while (this.queue.length > 0) {
+        if (myEpoch !== this.epoch) break;
         const item = this.queue.shift();
         if (item.epoch !== this.epoch || item.turnId !== this.activeTurnId) {
           continue;
         }
 
+        // Synthesize current item, and prefetch only the immediate next item
+        this._startSynthesis(item);
+        if (this.queue[0]) {
+          this._startSynthesis(this.queue[0]);
+        }
+
         const res = await item.synthPromise;
-        if (item.epoch !== this.epoch || item.turnId !== this.activeTurnId) {
-          continue;
+        if (myEpoch !== this.epoch || item.epoch !== this.epoch || item.turnId !== this.activeTurnId) {
+          break;
         }
         if (!res?.ok || !res.base64) {
+          if (res?.error && !res.aborted) {
+            this.api.recordError?.({ module: 'tts', message: res.error });
+          }
           continue;
         }
 
@@ -93,15 +109,24 @@ export class AudioQueue {
         }
 
         this.spokenChunks.push(item.text);
-        await this._playBase64(res.base64, item.epoch, item.turnId);
+        try {
+          await this._playBase64(res.base64, item.epoch, item.turnId);
+        } catch (err) {
+          this.api.recordError?.({
+            module: 'audio',
+            message: err?.message || 'Audio playback error'
+          });
+        }
       }
     } finally {
-      this.draining = false;
-      if (this.isPlaying) {
-        this._setPlaying(false);
-      }
-      if (this.streamDoneForTurn && this.queue.length === 0) {
-        this.onAllFinished(this.activeTurnId);
+      if (myEpoch === this.epoch) {
+        this.draining = false;
+        if (this.isPlaying) {
+          this._setPlaying(false);
+        }
+        if (this.streamDoneForTurn && this.queue.length === 0) {
+          this.onAllFinished(this.activeTurnId);
+        }
       }
     }
   }
@@ -150,9 +175,14 @@ export class AudioQueue {
         if (this.currentSource === source) {
           this.currentSource = null;
         }
+        if (this.currentPlaybackCleanup === cleanup) {
+          this.currentPlaybackCleanup = null;
+        }
         this.stage?.setLipSyncLevel(0);
         resolve();
       };
+
+      this.currentPlaybackCleanup = cleanup;
 
       const tickLip = () => {
         if (finished || expectedEpoch !== this.epoch) return;
@@ -190,6 +220,7 @@ export class AudioQueue {
     this.epoch += 1;
     this.queue = [];
     this.streamDoneForTurn = false;
+    this.draining = false;
 
     if (this.lipSyncRaf) {
       cancelAnimationFrame(this.lipSyncRaf);
@@ -205,6 +236,12 @@ export class AudioQueue {
       } catch {
         // ignore stop errors
       }
+    }
+
+    const cleanup = this.currentPlaybackCleanup;
+    this.currentPlaybackCleanup = null;
+    if (cleanup) {
+      cleanup();
     }
 
     this.stage?.setLipSyncLevel(0);

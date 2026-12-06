@@ -41,6 +41,7 @@ const DEFAULT_CONFIG = {
   defaultVrmPath: 'd:\\My gf\\models\\蓝色小肥鱼.vrm',
   corner: 'left',
   alwaysOnTop: true,
+  fadeOnHover: false,
   ttsEnabled: true,
   chatVisible: true,
   gameWatchIntervalSec: 30,
@@ -141,9 +142,10 @@ function normalizeConfig(raw = {}) {
   merged.ttsAutoFallback = Boolean(merged.ttsAutoFallback);
   merged.ttsEnabled = Boolean(merged.ttsEnabled);
   merged.alwaysOnTop = Boolean(merged.alwaysOnTop);
+  merged.fadeOnHover = Boolean(merged.fadeOnHover);
   merged.chatVisible = merged.chatVisible !== false;
 
-  if (!['groq', 'openai', 'custom', 'webspeech'].includes(merged.sttProvider)) {
+  if (!['gemini', 'groq', 'openai', 'custom', 'webspeech'].includes(merged.sttProvider)) {
     merged.sttProvider = 'groq';
   }
   if (!['off', 'ptt', 'vad'].includes(merged.micMode)) {

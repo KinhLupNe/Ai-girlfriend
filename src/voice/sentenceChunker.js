@@ -1,4 +1,6 @@
 const MIN_SENTENCE_CHARS = 12;
+const BARE_EMOTION_RE =
+  /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
 export class SentenceChunker {
   constructor({ onEmotion, onSentence, onMemory } = {}) {
@@ -31,7 +33,8 @@ export class SentenceChunker {
           this.emotionResolved = true;
         } else {
           const tag = trimmedStart.slice(0, closeIdx + 1);
-          const match = tag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i);
+          const match =
+            tag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i) || tag.match(BARE_EMOTION_RE);
           if (match) {
             this.emotion = match[1].toLowerCase();
             this.onEmotion(this.emotion);
@@ -57,7 +60,9 @@ export class SentenceChunker {
       } else {
         const fullTag = this.rawBuffer.slice(bracketIdx, closeIdx + 1);
         const memMatch = fullTag.match(/^\[memory:([^\]]+)\]$/i);
-        const emoMatch = fullTag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i);
+        const emoMatch =
+          fullTag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i) ||
+          fullTag.match(BARE_EMOTION_RE);
         if (memMatch) {
           this.onMemory(memMatch[1].trim());
           safePart = this.rawBuffer.slice(0, bracketIdx);
@@ -124,7 +129,9 @@ export class SentenceChunker {
       let leftover = this.rawBuffer;
       this.rawBuffer = '';
 
-      const emoMatch = leftover.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i);
+      const emoMatch =
+        leftover.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i) ||
+        leftover.match(/^\s*\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]\s*/i);
       if (emoMatch && !this.emotionResolved) {
         this.emotion = emoMatch[1].toLowerCase();
         this.onEmotion(this.emotion);
@@ -137,7 +144,10 @@ export class SentenceChunker {
         leftover = leftover.replace(memMatch[0], '');
       }
 
-      leftover = leftover.replace(/\[(?:emotion|memory):[^\]]*\]/gi, '').trim();
+      leftover = leftover
+        .replace(/\[(?:emotion|memory):[^\]]*\]/gi, '')
+        .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
+        .trim();
       if (leftover) {
         this.visibleText = (this.visibleText + ' ' + leftover).trim();
         this.pendingSpeech = (this.pendingSpeech + ' ' + leftover).trim();

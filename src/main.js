@@ -16,6 +16,7 @@ const btnGameWatch = document.getElementById('btn-game-watch');
 const btnTts = document.getElementById('btn-tts');
 const iconTtsOn = document.getElementById('icon-tts-on');
 const iconTtsOff = document.getElementById('icon-tts-off');
+const btnFadeHover = document.getElementById('btn-fade-hover');
 const btnTransform = document.getElementById('btn-transform');
 const btnSettings = document.getElementById('btn-settings');
 const btnMenu = document.getElementById('btn-menu');
@@ -60,6 +61,7 @@ const bubbleText = document.getElementById('bubble-text');
 const chatBar = document.getElementById('chat-bar');
 const btnMic = document.getElementById('btn-mic');
 const btnAttachScreen = document.getElementById('btn-attach-screen');
+const btnToggleDrawer = document.getElementById('btn-toggle-drawer');
 const chatInput = document.getElementById('chat-input');
 const btnStopTurn = document.getElementById('btn-stop-turn');
 const btnSend = document.getElementById('btn-send');
@@ -75,7 +77,37 @@ let isTransformMode = false;
 let canvasDragMode = null;
 let canvasLastMouse = { x: 0, y: 0 };
 let attachScreenNext = false;
-let vadMutedTemporarily = false;
+let vadMutedTemporarily = true;
+let isChatWindowOpen = false;
+
+function animateMicButton(level) {
+  const clamped = Math.max(0, Math.min(1, level));
+  btnMic.style.setProperty('--mic-level', clamped.toFixed(3));
+  if (
+    turnManager.state === TURN_STATES.LISTENING ||
+    turnManager.state === TURN_STATES.TRANSCRIBING
+  ) {
+    api.pushHudEvent({ type: 'volume', level: clamped });
+  }
+}
+
+// Floating Chat Window Toggle
+btnToggleDrawer.addEventListener('click', async () => {
+  const res = await api.toggleChatWindow();
+  isChatWindowOpen = Boolean(res?.open);
+  btnToggleDrawer.classList.toggle('drawer-open', isChatWindowOpen);
+  if (isChatWindowOpen) {
+    speechBubble.classList.add('hidden');
+  }
+});
+
+api.onChatWindowState(({ open }) => {
+  isChatWindowOpen = Boolean(open);
+  btnToggleDrawer.classList.toggle('drawer-open', isChatWindowOpen);
+  if (isChatWindowOpen) {
+    speechBubble.classList.add('hidden');
+  }
+});
 
 // Speech Bubble Helpers
 function scheduleBubbleFade(delayMs = 8000) {
@@ -88,6 +120,10 @@ function scheduleBubbleFade(delayMs = 8000) {
 }
 
 function showBubble(text, badgeText) {
+  if (isChatWindowOpen) {
+    speechBubble.classList.add('hidden');
+    return;
+  }
   clearTimeout(bubbleHideTimer);
   bubbleName.textContent = config.characterName || 'Lym';
   bubbleBadge.textContent =
@@ -112,27 +148,105 @@ speechBubble.addEventListener('mouseleave', () => {
 const turnManager = new TurnManager({
   api,
   stage,
-  onStateChange: (state) => {
+  onStateChange: (state, meta = {}) => {
     const busy = state === TURN_STATES.THINKING || state === TURN_STATES.SPEAKING;
     btnStopTurn.classList.toggle('hidden', !busy);
     btnMic.classList.toggle('listening', state === TURN_STATES.LISTENING);
+
+    api.pushChatLive({ type: 'state', state });
+
+    const charName = config.characterName || 'Lym';
+    const isVoiceTurn =
+      state === TURN_STATES.LISTENING ||
+      state === TURN_STATES.TRANSCRIBING ||
+      meta.source === 'voice';
+
     if (state === TURN_STATES.LISTENING) {
       btnMic.classList.remove('vad-ready');
+      api.pushHudEvent({ type: 'state', state, hint: `${charName} đang nghe...` });
+    } else if (state === TURN_STATES.TRANSCRIBING) {
+      api.pushHudEvent({ type: 'state', state, hint: `${charName} đang nghe rõ...` });
+    } else if (state === TURN_STATES.THINKING) {
+      if (isVoiceTurn) {
+        api.pushHudEvent({ type: 'state', state, hint: `${charName} đang nghĩ...` });
+      } else {
+        api.pushHudEvent({ type: 'hide' });
+      }
     } else {
+      if (isVoiceTurn || state === TURN_STATES.IDLE) {
+        api.pushHudEvent({ type: 'state', state });
+      } else {
+        api.pushHudEvent({ type: 'hide' });
+      }
       syncMicUi();
     }
+
+    if (state === TURN_STATES.IDLE) {
+      btnMic.style.setProperty('--mic-level', '0');
+    }
   },
-  onBubbleUpdate: (text, badge) => showBubble(text, badge),
-  onBubbleFade: (ms) => scheduleBubbleFade(ms),
+  onUserMessage: (text, meta = {}) => {
+    api.pushChatLive({ type: 'user', text, meta });
+    if (meta.source === 'voice') {
+      api.pushHudEvent({ type: 'user', text });
+    }
+  },
+  onBubbleUpdate: (text, badge, meta = {}) => {
+    const charName = config.characterName || 'Lym';
+    const isVoiceTurn = turnManager.activeSource === 'voice';
+    if (meta.isPlaceholder) {
+      if (text && text.includes('màn hình')) {
+        const hint = `${charName} đang nhìn màn hình...`;
+        if (isVoiceTurn) {
+          api.pushHudEvent({ type: 'state', state: TURN_STATES.THINKING, hint });
+        }
+        api.pushChatLive({ type: 'state', state: TURN_STATES.THINKING, hint });
+      }
+      return;
+    }
+    if (isVoiceTurn) {
+      api.pushHudEvent({ type: 'reply', text });
+    }
+    api.pushChatLive({ type: 'stream', text, meta });
+    showBubble(text, badge);
+  },
+  onAssistantFinal: (text, emotion, meta = {}) => {
+    if (turnManager.activeSource === 'voice') {
+      api.pushHudEvent({ type: 'reply', text });
+    }
+    api.pushChatLive({
+      type: 'final',
+      text,
+      meta: { turnId: meta.turnId, emotion }
+    });
+  },
+  onBubbleFade: (ms) => {
+    scheduleBubbleFade(ms);
+    if (turnManager.activeSource === 'voice') {
+      api.pushHudEvent({ type: 'fade', delayMs: ms });
+    }
+  },
   onMicVolume: (lvl) => {
-    if (config.micMode === 'vad' && !vadMutedTemporarily) {
-      const glow = Math.min(18, Math.round(lvl * 22));
-      btnMic.style.boxShadow =
-        glow > 2 ? `0 0 ${glow}px rgba(74, 222, 128, 0.75)` : '';
+    const activeVoice =
+      (config.micMode === 'vad' && !vadMutedTemporarily) ||
+      turnManager.state === TURN_STATES.LISTENING;
+    if (activeVoice) {
+      animateMicButton(lvl);
     } else {
-      btnMic.style.boxShadow = '';
+      btnMic.style.setProperty('--mic-level', '0');
     }
   }
+});
+
+api.onChatExternalSend((payload = {}) => {
+  turnManager.sendText(payload.text || '', {
+    attachScreen: Boolean(payload.attachScreen)
+  });
+});
+
+api.onChatExternalInterrupt(() => {
+  turnManager.interruptCurrentTurn('manual');
+  scheduleBubbleFade(3000);
 });
 
 const screenWatcher = new ScreenWatcher({
@@ -164,11 +278,22 @@ function updateClickThroughAt(clientX, clientY) {
     isTransformMode ||
     !dropdownMenu.classList.contains('hidden')
   ) {
+    appEl.classList.remove('hover-faded');
     setIgnoreMouse(false);
     return;
   }
 
   const inTopHoverZone = clientY <= 52 && clientX >= 40 && clientX <= window.innerWidth - 40;
+
+  if (config.fadeOnHover) {
+    appEl.classList.add('hover-faded');
+    const el = document.elementFromPoint(clientX, clientY);
+    const overTopBar = inTopHoverZone || Boolean(el && el.closest('#top-bar-zone'));
+    setIgnoreMouse(!overTopBar);
+    return;
+  }
+
+  appEl.classList.remove('hover-faded');
   if (inTopHoverZone) {
     setIgnoreMouse(false);
     return;
@@ -204,6 +329,7 @@ window.addEventListener('mousemove', (e) => {
 });
 
 document.addEventListener('mouseleave', () => {
+  appEl.classList.remove('hover-faded');
   if (
     !isDragging &&
     !isResizingWindow &&
@@ -350,6 +476,19 @@ btnTts.addEventListener('click', async () => {
   await api.saveConfig(config);
 });
 
+function syncFadeOnHoverUi() {
+  btnFadeHover.classList.toggle('active', Boolean(config.fadeOnHover));
+  if (!config.fadeOnHover) {
+    appEl.classList.remove('hover-faded');
+  }
+}
+
+btnFadeHover.addEventListener('click', async () => {
+  config.fadeOnHover = !config.fadeOnHover;
+  syncFadeOnHoverUi();
+  await api.saveConfig(config);
+});
+
 // Mic Control (VAD / PTT / WebSpeech fallback)
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let webRecognition = null;
@@ -391,7 +530,7 @@ function syncMicUi() {
     btnMic.title = 'Nhấn giữ nút Mic để nói (Push-to-Talk)';
   } else {
     btnMic.title = vadMutedTemporarily
-      ? 'VAD đang tạm tắt — bấm để bật lại'
+      ? 'Mic đang tắt — bấm để bật nghe (VAD)'
       : 'VAD tự nghe đang bật — bấm để tạm tắt mic';
   }
 }
@@ -647,6 +786,7 @@ async function loadModelFromPath(filePath, resetTransformOnLoad = false) {
 async function applyRuntimeConfig(nextCfg, isInitial = false) {
   config = nextCfg || {};
   syncTtsUi();
+  syncFadeOnHoverUi();
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
   if (!isTransformMode) {
     chatBar.classList.toggle('hidden', config.chatVisible === false);

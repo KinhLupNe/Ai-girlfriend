@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, dialog, screen, session } = require('electr
 const path = require('path');
 const fs = require('fs');
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 const {
   APP_ROOT,
   DEFAULT_WIN_WIDTH,
@@ -26,6 +28,8 @@ const EDGE_MARGIN = 16;
 
 let mainWindow = null;
 let settingsWindow = null;
+let chatWindow = null;
+let hudWindow = null;
 let currentWinSize = { width: DEFAULT_WIN_WIDTH, height: DEFAULT_WIN_HEIGHT };
 let dragState = null;
 let resizeState = null;
@@ -33,7 +37,7 @@ let resizeState = null;
 const activeTurnControllers = new Map();
 
 function broadcastToWindows(channel, payload) {
-  [mainWindow, settingsWindow].forEach((win) => {
+  [mainWindow, settingsWindow, chatWindow, hudWindow].forEach((win) => {
     if (win && !win.isDestroyed()) {
       win.webContents.send(channel, payload);
     }
@@ -114,6 +118,7 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    createHudWindow();
   });
 
   mainWindow.on('closed', () => {
@@ -121,7 +126,141 @@ function createWindow() {
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       settingsWindow.close();
     }
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      chatWindow.close();
+    }
+    if (hudWindow && !hudWindow.isDestroyed()) {
+      hudWindow.close();
+    }
   });
+}
+
+function createHudWindow() {
+  if (hudWindow && !hudWindow.isDestroyed()) return hudWindow;
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = Math.min(680, Math.max(360, workArea.width - 60));
+  const height = 190;
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  const y = Math.round(workArea.y + workArea.height - height - 16);
+
+  hudWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    hasShadow: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  hudWindow.setAlwaysOnTop(true, 'screen-saver');
+  hudWindow.setIgnoreMouseEvents(true);
+
+  const hudHtml = path.join(APP_ROOT, 'dist', 'hud.html');
+  hudWindow.loadFile(hudHtml);
+
+  hudWindow.on('closed', () => {
+    hudWindow = null;
+  });
+
+  return hudWindow;
+}
+
+function getChatWindowPlacement(chatWidth = 460, chatHeight = 620) {
+  const { workArea } =
+    mainWindow && !mainWindow.isDestroyed()
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+
+  const mainBounds =
+    mainWindow && !mainWindow.isDestroyed()
+      ? mainWindow.getBounds()
+      : { x: workArea.x + EDGE_MARGIN, y: workArea.y + workArea.height - 660, width: 460, height: 660 };
+
+  const mainCenterX = mainBounds.x + mainBounds.width / 2;
+  const screenCenterX = workArea.x + workArea.width / 2;
+
+  const preferredX =
+    mainCenterX <= screenCenterX
+      ? mainBounds.x + mainBounds.width + 14
+      : mainBounds.x - chatWidth - 14;
+
+  const x = clampNum(
+    preferredX,
+    workArea.x + 8,
+    workArea.x + workArea.width - chatWidth - 8
+  );
+  const y = clampNum(
+    mainBounds.y + mainBounds.height - chatHeight,
+    workArea.y + 8,
+    workArea.y + workArea.height - chatHeight - 8
+  );
+  return { x, y, width: chatWidth, height: chatHeight };
+}
+
+function toggleChatWindow() {
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    chatWindow.close();
+    return { open: false };
+  }
+
+  const cfg = loadConfig();
+  const placement = getChatWindowPlacement(460, 620);
+
+  chatWindow = new BrowserWindow({
+    width: placement.width,
+    height: placement.height,
+    minWidth: 340,
+    minHeight: 420,
+    x: placement.x,
+    y: placement.y,
+    frame: false,
+    resizable: true,
+    alwaysOnTop: Boolean(cfg.alwaysOnTop),
+    backgroundColor: '#110f1d',
+    autoHideMenuBar: true,
+    show: false,
+    title: `Trò chuyện với ${cfg.characterName || 'Lym'}`,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  if (cfg.alwaysOnTop) {
+    chatWindow.setAlwaysOnTop(true, 'screen-saver');
+  }
+
+  const chatHtml = path.join(APP_ROOT, 'dist', 'chat.html');
+  chatWindow.loadFile(chatHtml);
+
+  chatWindow.once('ready-to-show', () => {
+    chatWindow.show();
+    chatWindow.focus();
+  });
+
+  chatWindow.on('closed', () => {
+    chatWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:window-state', { open: false });
+    }
+  });
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('chat:window-state', { open: true });
+  }
+  return { open: true };
 }
 
 function openSettingsWindow() {
@@ -359,6 +498,48 @@ function registerIpcHandlers() {
   ipcMain.handle('settings:open', () => {
     openSettingsWindow();
     return true;
+  });
+
+  // Floating Chat Window
+  ipcMain.handle('chat:toggle', () => toggleChatWindow());
+  ipcMain.handle('chat:close', () => {
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      chatWindow.close();
+    }
+    return { open: false };
+  });
+  ipcMain.handle('chat:set-pin', (_event, flag) => {
+    const pinned = Boolean(flag);
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      if (pinned) chatWindow.setAlwaysOnTop(true, 'screen-saver');
+      else chatWindow.setAlwaysOnTop(false);
+    }
+    return pinned;
+  });
+  ipcMain.on('chat:send-from-window', (_event, payload = {}) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-send', payload);
+    }
+  });
+  ipcMain.on('chat:interrupt-from-window', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-interrupt');
+    }
+  });
+  ipcMain.on('chat:push-live', (_event, payload = {}) => {
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      chatWindow.webContents.send('chat:live-event', payload);
+    }
+  });
+
+  // Bottom-center HUD
+  ipcMain.on('hud:push', (_event, payload = {}) => {
+    if (!hudWindow || hudWindow.isDestroyed()) {
+      createHudWindow();
+    }
+    if (hudWindow && !hudWindow.isDestroyed()) {
+      hudWindow.webContents.send('hud:event', payload);
+    }
   });
 
   // File & model operations
@@ -658,11 +839,17 @@ function registerIpcHandlers() {
     }
 
     try {
+      if (payload.resetCache) {
+        screenService.resetDiffCache();
+      }
       const shot = await screenService.captureSourceWithDiff(
         payload.sourceId || cfg.visionSourceId
       );
+      const effectiveMode = payload.mode || cfg.visionMode || 'smart';
       const threshold = Number(cfg.visionDiffThreshold ?? 6);
-      if (shot.diffPercent < threshold && !payload.force) {
+      const effectiveThreshold =
+        effectiveMode === 'active' ? Math.min(threshold, 2) : threshold;
+      if (shot.diffPercent < effectiveThreshold && !payload.force) {
         return {
           ok: true,
           skipped: true,
@@ -676,7 +863,7 @@ function registerIpcHandlers() {
         base64Img: shot.base64,
         sourceName: shot.sourceName,
         lastSceneSummary: payload.lastSceneSummary || '',
-        mode: payload.mode || cfg.visionMode || 'smart',
+        mode: effectiveMode,
         cfg
       });
 

@@ -14,15 +14,27 @@ const SCREEN_INTENT_RE =
   /nhìn màn hình|xem màn hình|trên màn hình|màn hình đang|đang mở gì|lỗi gì đây|xem hộ|soi màn hình|chơi ổn không|cảnh này/i;
 
 export class TurnManager {
-  constructor({ api, stage, onStateChange, onBubbleUpdate, onBubbleFade, onMicVolume } = {}) {
+  constructor({
+    api,
+    stage,
+    onStateChange,
+    onBubbleUpdate,
+    onBubbleFade,
+    onMicVolume,
+    onUserMessage,
+    onAssistantFinal
+  } = {}) {
     this.api = api;
     this.stage = stage;
     this.onStateChange = onStateChange || (() => {});
     this.onBubbleUpdate = onBubbleUpdate || (() => {});
     this.onBubbleFade = onBubbleFade || (() => {});
     this.onMicVolume = onMicVolume || (() => {});
+    this.onUserMessage = onUserMessage || (() => {});
+    this.onAssistantFinal = onAssistantFinal || (() => {});
 
     this.state = TURN_STATES.IDLE;
+    this.activeSource = null;
     this.turnSeq = 0;
     this.activeTurnId = null;
     this.config = {};
@@ -58,6 +70,7 @@ export class TurnManager {
     this.vad = new VadController({
       onSpeechStart: () => {
         if (this.state === TURN_STATES.IDLE) {
+          this.activeSource = 'voice';
           this._setState(TURN_STATES.LISTENING);
         }
       },
@@ -92,15 +105,22 @@ export class TurnManager {
       const visible = this.activeChunker.getVisibleText();
       if (visible) {
         const badgePrefix = this.config.badgePrefix || 'Gatebox';
-        this.onBubbleUpdate(visible, `${badgePrefix} · ${this.activeChunker.emotion}`);
+        this.onBubbleUpdate(visible, `${badgePrefix} · ${this.activeChunker.emotion}`, {
+          isPlaceholder: false,
+          turnId,
+          emotion: this.activeChunker.emotion
+        });
       }
     });
   }
 
   _setState(next) {
+    if (next === TURN_STATES.IDLE) {
+      this.activeSource = null;
+    }
     if (this.state !== next) {
       this.state = next;
-      this.onStateChange(next);
+      this.onStateChange(next, { source: this.activeSource });
     }
   }
 
@@ -133,6 +153,7 @@ export class TurnManager {
     this.activeTurnId = null;
 
     if (reason === 'barge_in') {
+      this.activeSource = 'voice';
       this._setState(TURN_STATES.LISTENING);
     } else {
       this._setState(TURN_STATES.IDLE);
@@ -146,8 +167,9 @@ export class TurnManager {
 
     const turnId = ++this.turnSeq;
     this.activeTurnId = turnId;
+    this.activeSource = 'voice';
     this._setState(TURN_STATES.TRANSCRIBING);
-    this.onBubbleUpdate('Đang nghe anh nói...', 'mic');
+    this.onBubbleUpdate('Đang nghe anh nói...', 'mic', { isPlaceholder: true, turnId });
 
     const t0 = performance.now();
     this.turnMetrics = {
@@ -186,6 +208,7 @@ export class TurnManager {
     }
 
     const autoAttach = SCREEN_INTENT_RE.test(text);
+    this.onUserMessage(text, { source: 'voice', attachScreen: autoAttach });
     await this._runLlmTurn({
       turnId,
       text,
@@ -204,6 +227,7 @@ export class TurnManager {
 
     const turnId = ++this.turnSeq;
     this.activeTurnId = turnId;
+    this.activeSource = isGreeting ? 'greeting' : 'text';
     this.turnMetrics = {
       turnId,
       source: isGreeting ? 'greeting' : 'text',
@@ -216,6 +240,9 @@ export class TurnManager {
     };
 
     const autoAttach = attachScreen || (!isGreeting && SCREEN_INTENT_RE.test(clean));
+    if (!isGreeting) {
+      this.onUserMessage(clean, { source: 'text', attachScreen: autoAttach });
+    }
     await this._runLlmTurn({
       turnId,
       text: clean,
@@ -230,7 +257,10 @@ export class TurnManager {
 
     this._setState(TURN_STATES.THINKING);
     if (!isGreeting) {
-      this.onBubbleUpdate(attachScreen ? 'Đang nhìn màn hình...' : '...', 'đang nghĩ...');
+      this.onBubbleUpdate(attachScreen ? 'Đang nhìn màn hình...' : '...', 'đang nghĩ...', {
+        isPlaceholder: true,
+        turnId
+      });
     }
 
     this.audioQueue.startTurn(turnId);
@@ -283,7 +313,12 @@ export class TurnManager {
     // If provider returned non-streamed fallback or leftover text
     if (!chunker.getVisibleText() && res.reply) {
       this.stage?.setEmotion(res.emotion || 'neutral', 9);
-      this.onBubbleUpdate(res.reply, res.badge || `${badgePrefix} · ${res.emotion}`);
+      this.onBubbleUpdate(res.reply, res.badge || `${badgePrefix} · ${res.emotion}`, {
+        isPlaceholder: false,
+        turnId,
+        emotion: res.emotion || 'neutral'
+      });
+      this.onAssistantFinal(res.reply, res.emotion || 'neutral', { turnId });
       if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
         this.turnMetrics.ttsStartTs = performance.now();
       }
@@ -291,7 +326,13 @@ export class TurnManager {
     } else {
       chunker.finish();
       const finalText = chunker.getVisibleText() || res.reply;
-      this.onBubbleUpdate(finalText, res.badge || `${badgePrefix} · ${res.emotion || chunker.emotion}`);
+      const finalEmo = res.emotion || chunker.emotion;
+      this.onBubbleUpdate(finalText, res.badge || `${badgePrefix} · ${finalEmo}`, {
+        isPlaceholder: false,
+        turnId,
+        emotion: finalEmo
+      });
+      this.onAssistantFinal(finalText, finalEmo, { turnId });
     }
 
     this.activeChunker = null;
@@ -316,6 +357,7 @@ export class TurnManager {
 
     const turnId = ++this.turnSeq;
     this.activeTurnId = turnId;
+    this.activeSource = 'vision';
     const badgePrefix = this.config.badgePrefix || 'Gatebox';
 
     this.turnMetrics = {
@@ -330,7 +372,13 @@ export class TurnManager {
     };
 
     this.stage?.setEmotion(emotion, 8);
-    this.onBubbleUpdate(clean, badge || `${badgePrefix} · ${emotion}`);
+    this.onBubbleUpdate(clean, badge || `${badgePrefix} · ${emotion}`, {
+      isPlaceholder: false,
+      turnId,
+      emotion,
+      isProactive: true
+    });
+    this.onAssistantFinal(clean, emotion, { turnId, isProactive: true });
 
     if (this.config.ttsEnabled !== false) {
       this._setState(TURN_STATES.SPEAKING);

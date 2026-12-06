@@ -23,16 +23,18 @@ function computeGrayscaleDiffPercent(prevBuf, currBuf) {
   if (!prevBuf || !currBuf || prevBuf.length !== currBuf.length || currBuf.length === 0) {
     return 100;
   }
-  let totalDiff = 0;
+  let changedPixels = 0;
   let pixels = 0;
   for (let i = 0; i + 3 < currBuf.length; i += 4) {
     const lumPrev = (prevBuf[i] + prevBuf[i + 1] + prevBuf[i + 2]) / 3;
     const lumCurr = (currBuf[i] + currBuf[i + 1] + currBuf[i + 2]) / 3;
-    totalDiff += Math.abs(lumCurr - lumPrev);
+    if (Math.abs(lumCurr - lumPrev) > 14) {
+      changedPixels += 1;
+    }
     pixels += 1;
   }
   if (pixels === 0) return 100;
-  return (totalDiff / (pixels * 255)) * 100;
+  return (changedPixels / pixels) * 100;
 }
 
 async function pickTargetSource(preferredSourceId) {

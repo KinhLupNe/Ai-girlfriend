@@ -429,7 +429,23 @@ function populateForm(cfg) {
   $('cfg-chat-visible').checked = config.chatVisible !== false;
 
   renderOverviewCards(config);
+  syncModuleProviderBadges();
   setDirty(false);
+}
+
+function syncModuleProviderBadges() {
+  const llmSel = $('cfg-llm-preset');
+  const sttSel = $('cfg-stt-preset');
+  const llmBadge = $('llm-provider-badge');
+  const sttBadge = $('stt-provider-badge');
+  if (llmBadge && llmSel) {
+    const opt = llmSel.options[llmSel.selectedIndex];
+    llmBadge.textContent = `Provider: ${opt ? opt.textContent : llmSel.value}`;
+  }
+  if (sttBadge && sttSel) {
+    const opt = sttSel.options[sttSel.selectedIndex];
+    sttBadge.textContent = `Provider: ${opt ? opt.textContent : sttSel.value}`;
+  }
 }
 
 function gatherForm() {
@@ -523,12 +539,17 @@ $('cfg-llm-preset').addEventListener('change', () => {
     $('cfg-llm-url').value = 'https://api.openai.com/v1';
     $('cfg-llm-model').value = 'gpt-4o-mini';
   }
+  syncModuleProviderBadges();
   setDirty(true);
 });
 
 $('cfg-stt-preset').addEventListener('change', () => {
   const val = $('cfg-stt-preset').value;
-  if (val === 'groq') {
+  if (val === 'gemini') {
+    $('cfg-stt-url').value = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+    const curLlmModel = $('cfg-llm-model').value.trim();
+    $('cfg-stt-model').value = /gemini/i.test(curLlmModel) ? curLlmModel : 'gemini-2.5-flash';
+  } else if (val === 'groq') {
     $('cfg-stt-url').value = 'https://api.groq.com/openai/v1';
     $('cfg-stt-model').value = 'whisper-large-v3-turbo';
   } else if (val === 'openai') {
@@ -537,6 +558,7 @@ $('cfg-stt-preset').addEventListener('change', () => {
   } else if (val === 'custom') {
     $('cfg-stt-url').value = 'http://127.0.0.1:8000/v1';
   }
+  syncModuleProviderBadges();
   setDirty(true);
 });
 
@@ -825,16 +847,23 @@ function renderOverviewCards(cfg) {
     },
     {
       title: 'Nghe (STT & VAD)',
-      ready:
-        cfg.micMode === 'off'
-          ? false
-          : cfg.sttProvider === 'webspeech' || Boolean((cfg.sttApiKey || '').trim()),
-      label:
-        cfg.micMode === 'off'
-          ? 'Đang tắt mic'
-          : cfg.sttProvider === 'webspeech' || (cfg.sttApiKey || '').trim()
-            ? `${cfg.micMode.toUpperCase()} · Sẵn sàng`
-            : 'Thiếu STT Key',
+      ready: (() => {
+        if (cfg.micMode === 'off') return false;
+        if (cfg.sttProvider === 'webspeech') return true;
+        if (cfg.sttProvider === 'gemini') {
+          return Boolean((cfg.sttApiKey || cfg.llmApiKey || '').trim());
+        }
+        return Boolean((cfg.sttApiKey || '').trim());
+      })(),
+      label: (() => {
+        if (cfg.micMode === 'off') return 'Đang tắt mic';
+        const hasKey =
+          cfg.sttProvider === 'webspeech' ||
+          (cfg.sttProvider === 'gemini'
+            ? Boolean((cfg.sttApiKey || cfg.llmApiKey || '').trim())
+            : Boolean((cfg.sttApiKey || '').trim()));
+        return hasKey ? `${cfg.micMode.toUpperCase()} · Sẵn sàng` : 'Thiếu STT Key';
+      })(),
       sub: `${cfg.sttProvider || 'groq'} · ${cfg.sttModel || 'whisper'}`
     },
     {

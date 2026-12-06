@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trò chuyện</title>
+  </head>
+  <body>
+    <div id="chat-shell">
+      <header class="chat-header">
+        <div class="header-left">
+          <span class="status-dot"></span>
+          <div class="title-col">
+            <h1 id="chat-title">Trò chuyện</h1>
+            <span id="chat-subtitle" class="chat-subtitle">Kéo thanh tiêu đề để di chuyển · Kéo viền để phóng to/nhỏ</span>
+          </div>
+        </div>
+        <div class="header-right">
+          <span id="chat-state-pill" class="state-pill">Sẵn sàng</span>
+          <button id="btn-pin-chat" type="button" class="hdr-btn active" title="Ghim nổi trên cùng">📌</button>
+          <button id="btn-close-chat" type="button" class="hdr-btn close" title="Đóng khung chat">✕</button>
+        </div>
+      </header>
+
+      <main id="chat-messages" class="chat-messages"></main>
+
+      <footer class="chat-composer-wrap">
+        <div id="live-thinking-bar" class="live-thinking-bar hidden">
+          <span class="dot-loader"><span></span><span></span><span></span></span>
+          <span id="live-thinking-text">Đang nghĩ...</span>
+        </div>
+        <div class="chat-composer">
+          <button id="btn-attach-screen" type="button" class="tool-btn" title="Đính kèm ảnh màn hình hiện tại">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <textarea
+            id="chat-input"
+            rows="1"
+            placeholder="Nhắn gì đó... (Enter để gửi, Shift+Enter xuống dòng)"
+          ></textarea>
+          <button id="btn-stop" type="button" class="stop-btn hidden" title="Dừng / Ngắt lời">⏹</button>
+          <button id="btn-send" type="button" class="send-btn">Gửi</button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/chat/chat.js"></script>
+  </body>
+</html>
