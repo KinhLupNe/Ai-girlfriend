@@ -1,0 +1,371 @@
+import { SentenceChunker } from './sentenceChunker.js';
+import { AudioQueue } from './audioQueue.js';
+import { VadController } from './vadController.js';
+
+export const TURN_STATES = {
+  IDLE: 'IDLE',
+  LISTENING: 'LISTENING',
+  TRANSCRIBING: 'TRANSCRIBING',
+  THINKING: 'THINKING',
+  SPEAKING: 'SPEAKING'
+};
+
+const SCREEN_INTENT_RE =
+  /nhìn màn hình|xem màn hình|trên màn hình|màn hình đang|đang mở gì|lỗi gì đây|xem hộ|soi màn hình|chơi ổn không|cảnh này/i;
+
+export class TurnManager {
+  constructor({ api, stage, onStateChange, onBubbleUpdate, onBubbleFade, onMicVolume } = {}) {
+    this.api = api;
+    this.stage = stage;
+    this.onStateChange = onStateChange || (() => {});
+    this.onBubbleUpdate = onBubbleUpdate || (() => {});
+    this.onBubbleFade = onBubbleFade || (() => {});
+    this.onMicVolume = onMicVolume || (() => {});
+
+    this.state = TURN_STATES.IDLE;
+    this.turnSeq = 0;
+    this.activeTurnId = null;
+    this.config = {};
+    this.activeChunker = null;
+    this.lastSceneSummary = '';
+
+    this.turnMetrics = null;
+
+    this.audioQueue = new AudioQueue({
+      api,
+      stage,
+      onSpeakingChange: (speaking) => {
+        this.vad.setAiSpeaking(speaking);
+        if (speaking && this.state === TURN_STATES.THINKING) {
+          this._setState(TURN_STATES.SPEAKING);
+        }
+      },
+      onFirstAudio: (turnId) => {
+        if (this.turnMetrics && this.turnMetrics.turnId === turnId && this.turnMetrics.ttsStartTs) {
+          this.turnMetrics.ttsFirstAudioMs = Math.round(
+            performance.now() - this.turnMetrics.ttsStartTs
+          );
+        }
+      },
+      onAllFinished: (turnId) => {
+        if (turnId !== this.activeTurnId) return;
+        this._finishTurnMetrics();
+        this._setState(TURN_STATES.IDLE);
+        this.onBubbleFade(7000);
+      }
+    });
+
+    this.vad = new VadController({
+      onSpeechStart: () => {
+        if (this.state === TURN_STATES.IDLE) {
+          this._setState(TURN_STATES.LISTENING);
+        }
+      },
+      onSpeechEnd: (wavBytes) => {
+        if (!wavBytes) {
+          if (this.state === TURN_STATES.LISTENING) {
+            this._setState(TURN_STATES.IDLE);
+          }
+          return;
+        }
+        this.handleVoiceAudio(wavBytes);
+      },
+      onBargeIn: () => {
+        this.interruptCurrentTurn('barge_in');
+      },
+      onVolume: (lvl) => this.onMicVolume(lvl),
+      onError: (msg) => {
+        this.api.recordError?.({ module: 'vad', message: msg });
+        this.onBubbleUpdate(`Lỗi Micro: ${msg}`, 'micro');
+        this.onBubbleFade(6000);
+      }
+    });
+
+    this._unsubscribeChunk = this.api.onLlmChunk(({ turnId, delta }) => {
+      if (turnId !== this.activeTurnId || !this.activeChunker) return;
+      if (this.turnMetrics && this.turnMetrics.llmFirstTokenMs === null) {
+        this.turnMetrics.llmFirstTokenMs = Math.round(
+          performance.now() - this.turnMetrics.llmStartTs
+        );
+      }
+      this.activeChunker.push(delta);
+      const visible = this.activeChunker.getVisibleText();
+      if (visible) {
+        const badgePrefix = this.config.badgePrefix || 'Gatebox';
+        this.onBubbleUpdate(visible, `${badgePrefix} · ${this.activeChunker.emotion}`);
+      }
+    });
+  }
+
+  _setState(next) {
+    if (this.state !== next) {
+      this.state = next;
+      this.onStateChange(next);
+    }
+  }
+
+  isBusy() {
+    return this.state !== TURN_STATES.IDLE;
+  }
+
+  isAiSpeaking() {
+    return this.state === TURN_STATES.SPEAKING || this.audioQueue.isPlaying;
+  }
+
+  setSceneSummary(summary) {
+    if (summary) this.lastSceneSummary = summary;
+  }
+
+  async applyConfig(cfg) {
+    this.config = cfg || {};
+    this.audioQueue.setTtsEnabled(cfg.ttsEnabled !== false);
+    await this.vad.configure(cfg);
+  }
+
+  interruptCurrentTurn(reason = 'manual') {
+    const prevTurnId = this.activeTurnId;
+    if (prevTurnId !== null) {
+      this.api.abortTurn(prevTurnId);
+    }
+    this.audioQueue.stopAndClear();
+    this.activeChunker = null;
+    this.vad.setAiSpeaking(false);
+    this.activeTurnId = null;
+
+    if (reason === 'barge_in') {
+      this._setState(TURN_STATES.LISTENING);
+    } else {
+      this._setState(TURN_STATES.IDLE);
+    }
+  }
+
+  async handleVoiceAudio(wavBytes) {
+    if (this.state === TURN_STATES.THINKING || this.state === TURN_STATES.SPEAKING) {
+      this.interruptCurrentTurn('new_voice');
+    }
+
+    const turnId = ++this.turnSeq;
+    this.activeTurnId = turnId;
+    this._setState(TURN_STATES.TRANSCRIBING);
+    this.onBubbleUpdate('Đang nghe anh nói...', 'mic');
+
+    const t0 = performance.now();
+    this.turnMetrics = {
+      turnId,
+      source: 'voice',
+      turnStartTs: t0,
+      sttMs: null,
+      llmStartTs: null,
+      llmFirstTokenMs: null,
+      ttsStartTs: null,
+      ttsFirstAudioMs: null
+    };
+
+    const res = await this.api.transcribeAudio({ turnId, wavBytes });
+    if (turnId !== this.activeTurnId) return;
+
+    if (!res?.ok) {
+      if (res?.aborted) {
+        this._setState(TURN_STATES.IDLE);
+        return;
+      }
+      this.onBubbleUpdate(`Lỗi STT: ${res?.error || 'Không nhận diện được'}`, 'lỗi mic');
+      this.onBubbleFade(6000);
+      this.activeTurnId = null;
+      this._setState(TURN_STATES.IDLE);
+      return;
+    }
+
+    this.turnMetrics.sttMs = res.latencyMs ?? Math.round(performance.now() - t0);
+    const text = (res.text || '').trim();
+    if (!text) {
+      this.activeTurnId = null;
+      this._setState(TURN_STATES.IDLE);
+      this.onBubbleFade(2000);
+      return;
+    }
+
+    const autoAttach = SCREEN_INTENT_RE.test(text);
+    await this._runLlmTurn({
+      turnId,
+      text,
+      attachScreen: autoAttach,
+      source: 'voice'
+    });
+  }
+
+  async sendText(text, { attachScreen = false, isGreeting = false } = {}) {
+    const clean = String(text || '').trim();
+    if (!isGreeting && !clean) return;
+
+    if (this.state === TURN_STATES.THINKING || this.state === TURN_STATES.SPEAKING) {
+      this.interruptCurrentTurn('new_text');
+    }
+
+    const turnId = ++this.turnSeq;
+    this.activeTurnId = turnId;
+    this.turnMetrics = {
+      turnId,
+      source: isGreeting ? 'greeting' : 'text',
+      turnStartTs: performance.now(),
+      sttMs: null,
+      llmStartTs: null,
+      llmFirstTokenMs: null,
+      ttsStartTs: null,
+      ttsFirstAudioMs: null
+    };
+
+    const autoAttach = attachScreen || (!isGreeting && SCREEN_INTENT_RE.test(clean));
+    await this._runLlmTurn({
+      turnId,
+      text: clean,
+      attachScreen: autoAttach,
+      isGreeting,
+      source: isGreeting ? 'greeting' : 'text'
+    });
+  }
+
+  async _runLlmTurn({ turnId, text, attachScreen = false, isGreeting = false }) {
+    if (turnId !== this.activeTurnId) return;
+
+    this._setState(TURN_STATES.THINKING);
+    if (!isGreeting) {
+      this.onBubbleUpdate(attachScreen ? 'Đang nhìn màn hình...' : '...', 'đang nghĩ...');
+    }
+
+    this.audioQueue.startTurn(turnId);
+    const badgePrefix = this.config.badgePrefix || 'Gatebox';
+
+    if (this.turnMetrics) {
+      this.turnMetrics.llmStartTs = performance.now();
+    }
+
+    const chunker = new SentenceChunker({
+      onEmotion: (emotion) => {
+        if (turnId !== this.activeTurnId) return;
+        this.stage?.setEmotion(emotion, 9);
+      },
+      onSentence: (sentence) => {
+        if (turnId !== this.activeTurnId) return;
+        if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
+          this.turnMetrics.ttsStartTs = performance.now();
+        }
+        this.audioQueue.enqueue(turnId, sentence, chunker.emotion);
+      },
+      onMemory: () => {}
+    });
+    this.activeChunker = chunker;
+
+    const res = await this.api.chatStream({
+      turnId,
+      text,
+      attachScreen,
+      isGreeting,
+      sceneSummary: this.lastSceneSummary
+    });
+
+    if (turnId !== this.activeTurnId) return;
+
+    if (!res?.ok) {
+      if (res?.aborted) {
+        this._setState(TURN_STATES.IDLE);
+        return;
+      }
+      this.stage?.setEmotion('sad', 5);
+      this.onBubbleUpdate(`Lỗi kết nối AI: ${res?.error || 'Không rõ'}`, 'lỗi');
+      this.onBubbleFade(9000);
+      this.activeTurnId = null;
+      this.activeChunker = null;
+      this._setState(TURN_STATES.IDLE);
+      return;
+    }
+
+    // If provider returned non-streamed fallback or leftover text
+    if (!chunker.getVisibleText() && res.reply) {
+      this.stage?.setEmotion(res.emotion || 'neutral', 9);
+      this.onBubbleUpdate(res.reply, res.badge || `${badgePrefix} · ${res.emotion}`);
+      if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
+        this.turnMetrics.ttsStartTs = performance.now();
+      }
+      this.audioQueue.enqueue(turnId, res.reply, res.emotion);
+    } else {
+      chunker.finish();
+      const finalText = chunker.getVisibleText() || res.reply;
+      this.onBubbleUpdate(finalText, res.badge || `${badgePrefix} · ${res.emotion || chunker.emotion}`);
+    }
+
+    this.activeChunker = null;
+
+    if (this.config.ttsEnabled !== false) {
+      this.audioQueue.markStreamDone(turnId);
+      if (!this.audioQueue.isPlaying && !this.audioQueue.draining && this.audioQueue.queue.length === 0) {
+        this._finishTurnMetrics();
+        this._setState(TURN_STATES.IDLE);
+        this.onBubbleFade(8000);
+      }
+    } else {
+      this._finishTurnMetrics();
+      this._setState(TURN_STATES.IDLE);
+      this.onBubbleFade(8000);
+    }
+  }
+
+  presentProactiveTurn({ reply, emotion = 'neutral', badge } = {}) {
+    const clean = String(reply || '').trim();
+    if (!clean || this.isBusy()) return false;
+
+    const turnId = ++this.turnSeq;
+    this.activeTurnId = turnId;
+    const badgePrefix = this.config.badgePrefix || 'Gatebox';
+
+    this.turnMetrics = {
+      turnId,
+      source: 'vision',
+      turnStartTs: performance.now(),
+      sttMs: null,
+      llmStartTs: null,
+      llmFirstTokenMs: null,
+      ttsStartTs: performance.now(),
+      ttsFirstAudioMs: null
+    };
+
+    this.stage?.setEmotion(emotion, 8);
+    this.onBubbleUpdate(clean, badge || `${badgePrefix} · ${emotion}`);
+
+    if (this.config.ttsEnabled !== false) {
+      this._setState(TURN_STATES.SPEAKING);
+      this.audioQueue.startTurn(turnId);
+      this.audioQueue.enqueue(turnId, clean, emotion);
+      this.audioQueue.markStreamDone(turnId);
+    } else {
+      this._finishTurnMetrics();
+      this._setState(TURN_STATES.IDLE);
+      this.onBubbleFade(8000);
+    }
+    return true;
+  }
+
+  _finishTurnMetrics() {
+    if (!this.turnMetrics) return;
+    const totalMs = Math.round(performance.now() - this.turnMetrics.turnStartTs);
+    this.api.recordLatency?.({
+      turnId: this.turnMetrics.turnId,
+      source: this.turnMetrics.source,
+      sttMs: this.turnMetrics.sttMs,
+      llmFirstTokenMs: this.turnMetrics.llmFirstTokenMs,
+      ttsFirstAudioMs: this.turnMetrics.ttsFirstAudioMs,
+      totalMs
+    });
+    this.turnMetrics = null;
+  }
+
+  async playPreviewAudio(base64) {
+    return this.audioQueue.playSingleDirect(base64);
+  }
+
+  destroy() {
+    this.interruptCurrentTurn('destroy');
+    this.vad.stopStream();
+    this._unsubscribeChunk?.();
+  }
+}

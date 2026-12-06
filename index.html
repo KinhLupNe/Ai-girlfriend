@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lym Companion</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="vrm-canvas"></canvas>
+
+      <!-- Window Corner Resize Handles -->
+      <div class="resize-handle resize-tl interactive" data-corner="tl" title="Kéo thu nhỏ / phóng to cửa sổ"></div>
+      <div class="resize-handle resize-tr interactive" data-corner="tr" title="Kéo thu nhỏ / phóng to cửa sổ"></div>
+      <div class="resize-handle resize-bl interactive" data-corner="bl" title="Kéo thu nhỏ / phóng to cửa sổ"></div>
+      <div class="resize-handle resize-br interactive" data-corner="br" title="Kéo thu nhỏ / phóng to cửa sổ"></div>
+
+      <!-- Top Floating Control Pill -->
+      <div id="top-bar-zone">
+        <div id="top-bar" class="interactive">
+          <button id="drag-handle" class="pill-btn drag-btn" title="Kéo di chuyển nhân vật">
+            <span class="status-dot"></span>
+            <span>Kéo</span>
+          </button>
+
+          <button id="btn-game-watch" class="icon-btn" title="Bật/Tắt chế độ Xem Game cùng nhau (30s)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="6" y1="11" x2="10" y2="11"></line>
+              <line x1="8" y1="9" x2="8" y2="13"></line>
+              <line x1="15" y1="12" x2="15.01" y2="12"></line>
+              <line x1="18" y1="10" x2="18.01" y2="10"></line>
+              <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"></path>
+            </svg>
+          </button>
+
+          <button id="btn-tts" class="icon-btn active" title="Bật/Tắt giọng nói">
+            <svg id="icon-tts-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="icon-tts-off" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+
+          <button id="btn-transform" class="icon-btn" title="Chỉnh model: Phóng to / Xoay / Di chuyển">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="5 9 2 12 5 15"></polyline>
+              <polyline points="9 5 12 2 15 5"></polyline>
+              <polyline points="15 19 12 22 9 19"></polyline>
+              <polyline points="19 9 22 12 19 15"></polyline>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <line x1="12" y1="2" x2="12" y2="22"></line>
+            </svg>
+          </button>
+
+          <button id="btn-settings" class="icon-btn" title="Mở Cài đặt hệ thống">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <button id="btn-menu" class="icon-btn" title="Menu tùy chọn">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+
+          <button id="btn-close" class="icon-btn close-btn" title="Đóng ứng dụng">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Dropdown Menu -->
+        <div id="dropdown-menu" class="interactive hidden">
+          <div class="menu-header">
+            <span class="menu-label">Nhân vật</span>
+            <span id="menu-model-name" class="menu-model-badge">蓝色小肥鱼</span>
+          </div>
+          <div class="menu-divider"></div>
+          <button id="menu-load-vrm" class="menu-item">📁 Nạp model .VRM khác</button>
+          <button id="menu-load-vrma" class="menu-item">💃 Nạp hoạt họa .VRMA</button>
+          <button id="menu-gesture" class="menu-item">✨ Phát cử chỉ ngẫu nhiên</button>
+          <button id="menu-transform" class="menu-item">🎛️ Chỉnh kích thước, xoay &amp; vị trí model</button>
+          <button id="menu-corner" class="menu-item">⇄ Đổi góc Trái ↔ Phải</button>
+          <button id="menu-pin" class="menu-item">📌 Ghim nổi trên cùng: <span id="pin-status">Bật</span></button>
+          <button id="menu-toggle-chat" class="menu-item">💬 Ẩn / Hiện khung chat</button>
+          <div class="menu-divider"></div>
+          <button id="menu-settings" class="menu-item menu-highlight">⚙️ Cài đặt AI, Giọng nói &amp; Trí nhớ</button>
+        </div>
+      </div>
+
+      <!-- Speech Bubble & Chat Bar Stack -->
+      <div id="bottom-stack">
+        <div id="speech-bubble" class="interactive hidden">
+          <div class="bubble-header">
+            <span id="bubble-name" class="bubble-name">Lym</span>
+            <span id="bubble-badge" class="bubble-badge">Gatebox · tsundere</span>
+          </div>
+          <div id="bubble-text" class="bubble-text"></div>
+        </div>
+
+        <div id="transform-panel" class="interactive hidden">
+          <div class="transform-head">
+            <span class="transform-title">Chỉnh góc nhìn Model</span>
+            <span class="transform-hint">Trái: Xoay • Phải: Dịch • Cuộn: Zoom</span>
+          </div>
+
+          <div class="transform-rows">
+            <label class="tr-row">
+              <span class="tr-label">Phóng to / nhỏ</span>
+              <input id="tr-zoom" type="range" min="0.10" max="5.00" step="0.02" value="1.00" />
+              <span id="tr-zoom-val" class="tr-val">1.00×</span>
+            </label>
+            <label class="tr-row">
+              <span class="tr-label">Xoay Trái ↔ Phải</span>
+              <input id="tr-roty" type="range" min="-360" max="360" step="1" value="0" />
+              <span id="tr-roty-val" class="tr-val">0°</span>
+            </label>
+            <label class="tr-row">
+              <span class="tr-label">Xoay Lên ↔ Xuống</span>
+              <input id="tr-rotx" type="range" min="-90" max="90" step="1" value="0" />
+              <span id="tr-rotx-val" class="tr-val">0°</span>
+            </label>
+            <label class="tr-row">
+              <span class="tr-label">Dịch Trái ↔ Phải</span>
+              <input id="tr-offx" type="range" min="-3.00" max="3.00" step="0.02" value="0" />
+              <span id="tr-offx-val" class="tr-val">0.00</span>
+            </label>
+            <label class="tr-row">
+              <span class="tr-label">Dịch Lên ↔ Xuống</span>
+              <input id="tr-offy" type="range" min="-3.00" max="3.00" step="0.02" value="0" />
+              <span id="tr-offy-val" class="tr-val">0.00</span>
+            </label>
+          </div>
+
+          <div class="win-size-row">
+            <span class="tr-label">Cỡ cửa sổ <small id="win-size-label" class="win-size-dim">460×660</small></span>
+            <div class="win-size-btns">
+              <button type="button" class="mini-btn win-preset-btn" data-w="300" data-h="440">Nhỏ</button>
+              <button type="button" class="mini-btn win-preset-btn" data-w="460" data-h="660">Vừa</button>
+              <button type="button" class="mini-btn win-preset-btn" data-w="600" data-h="820">Lớn</button>
+            </div>
+          </div>
+
+          <div class="transform-actions">
+            <button id="btn-transform-reset" type="button" class="secondary-btn">↺ Mặc định</button>
+            <button id="btn-transform-done" type="button" class="send-btn">✓ Xong &amp; Lưu</button>
+          </div>
+        </div>
+
+        <div id="chat-bar" class="interactive">
+          <button id="btn-mic" class="mic-btn" title="Micro (VAD tự động / Push-to-Talk)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+          <button id="btn-attach-screen" class="mic-btn" title="Đính kèm ảnh màn hình hiện tại vào câu hỏi">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Nói gì đó với Lym đi... (Enter để gửi)"
+            autocomplete="off"
+          />
+          <button id="btn-stop-turn" class="stop-btn hidden" title="Ngắt lời / Dừng nói">⏹</button>
+          <button id="btn-send" class="send-btn">Gửi</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

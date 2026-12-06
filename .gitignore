@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/*
+!data/config.example.json
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.exe
+.DS_Store
+Thumbs.db
