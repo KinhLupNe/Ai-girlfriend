@@ -31,6 +31,8 @@ const menuTransform = document.getElementById('menu-transform');
 const menuCorner = document.getElementById('menu-corner');
 const menuPin = document.getElementById('menu-pin');
 const pinStatus = document.getElementById('pin-status');
+const menuLookCursor = document.getElementById('menu-look-cursor');
+const lookCursorStatus = document.getElementById('look-cursor-status');
 const menuToggleChat = document.getElementById('menu-toggle-chat');
 const menuSettings = document.getElementById('menu-settings');
 
@@ -757,6 +759,13 @@ menuPin.addEventListener('click', async () => {
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
 });
 
+menuLookCursor.addEventListener('click', async () => {
+  config.lookAtCursor = config.lookAtCursor === false;
+  stage.setLookAtEnabled(config.lookAtCursor);
+  lookCursorStatus.textContent = config.lookAtCursor ? 'Bật' : 'Tắt';
+  await api.saveConfig(config);
+});
+
 menuToggleChat.addEventListener('click', async () => {
   toggleMenu(false);
   config.chatVisible = !config.chatVisible;
@@ -788,6 +797,9 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
   syncTtsUi();
   syncFadeOnHoverUi();
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
+  const lookEnabled = config.lookAtCursor !== false;
+  stage.setLookAtEnabled(lookEnabled);
+  lookCursorStatus.textContent = lookEnabled ? 'Bật' : 'Tắt';
   if (!isTransformMode) {
     chatBar.classList.toggle('hidden', config.chatVisible === false);
   }
@@ -818,6 +830,10 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
 
 api.onConfigUpdated((nextCfg) => {
   applyRuntimeConfig(nextCfg, false);
+});
+
+api.onCursorPosition(({ x, y }) => {
+  stage.setLookAtTarget(x, y);
 });
 
 // Boot

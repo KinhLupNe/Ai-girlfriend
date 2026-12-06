@@ -86,5 +86,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
 
   // Bottom-center HUD
   pushHudEvent: (payload) => ipcRenderer.send('hud:push', payload),
-  onHudEvent: (handler) => subscribe('hud:event', handler)
+  onHudEvent: (handler) => subscribe('hud:event', handler),
+
+  // Cursor Tracking
+  onCursorPosition: (handler) => subscribe('cursor:position', handler)
 });

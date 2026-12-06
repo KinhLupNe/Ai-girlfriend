@@ -402,6 +402,8 @@ function populateForm(cfg) {
   $('cfg-mm-voice-id-preview').textContent = savedVoiceId;
   $('cfg-mm-voice-alias').value = config.minimaxVoiceAliases?.[savedVoiceId] || '';
   $('cfg-edge-voice').value = config.edgeVoice || 'vi-VN-HoaiMyNeural';
+  $('cfg-tts-normalize').checked = config.ttsNormalizeEnabled !== false;
+  $('cfg-tts-dict').value = formatPronunciationDict(config.ttsPronunciationDict);
   $('minimax-section').classList.toggle('hidden', $('cfg-tts-provider').value !== 'minimax');
 
   // Vision
@@ -427,10 +429,31 @@ function populateForm(cfg) {
   $('cfg-win-h').value = config.windowHeight || 660;
   $('cfg-always-on-top').checked = Boolean(config.alwaysOnTop);
   $('cfg-chat-visible').checked = config.chatVisible !== false;
+  $('cfg-look-cursor').checked = config.lookAtCursor !== false;
 
   renderOverviewCards(config);
   syncModuleProviderBadges();
   setDirty(false);
+}
+
+function formatPronunciationDict(dict) {
+  if (!dict || typeof dict !== 'object') return '';
+  return Object.entries(dict)
+    .map(([k, v]) => `${k} = ${v}`)
+    .join('\n');
+}
+
+function parsePronunciationDict(rawText) {
+  const out = {};
+  const lines = String(rawText || '').split(/\r?\n/);
+  for (const line of lines) {
+    const idx = line.indexOf('=');
+    if (idx <= 0) continue;
+    const key = line.slice(0, idx).trim();
+    const val = line.slice(idx + 1).trim();
+    if (key && val) out[key] = val;
+  }
+  return out;
 }
 
 function syncModuleProviderBadges() {
@@ -493,6 +516,8 @@ function gatherForm() {
     minimaxVoiceName: resolvedVoiceName,
     minimaxSpeed: Number($('cfg-mm-speed').value) || 1.0,
     edgeVoice: $('cfg-edge-voice').value,
+    ttsNormalizeEnabled: $('cfg-tts-normalize').checked,
+    ttsPronunciationDict: parsePronunciationDict($('cfg-tts-dict').value),
 
     visionMode: $('cfg-vision-mode').value,
     weatherCity: $('cfg-weather-city').value.trim(),
@@ -512,7 +537,8 @@ function gatherForm() {
     windowWidth: Number($('cfg-win-w').value) || 460,
     windowHeight: Number($('cfg-win-h').value) || 660,
     alwaysOnTop: $('cfg-always-on-top').checked,
-    chatVisible: $('cfg-chat-visible').checked
+    chatVisible: $('cfg-chat-visible').checked,
+    lookAtCursor: $('cfg-look-cursor').checked
   };
 }
 

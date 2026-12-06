@@ -323,6 +323,17 @@
                   <span id="tts-test-status" class="status-text"></span>
                 </div>
               </div>
+
+              <div class="sub-section">
+                <label class="checkbox-field">
+                  <input id="cfg-tts-normalize" type="checkbox" />
+                  <span>Chuẩn hóa phát âm từ kỹ thuật / tiếng Anh khi đọc TTS (không đổi chữ hiển thị)</span>
+                </label>
+                <label class="field">
+                  <span>Từ điển phát âm riêng (mỗi dòng 1 cặp: <code>từ gốc = cách đọc</code>)</span>
+                  <textarea id="cfg-tts-dict" rows="3" placeholder="VD:&#10;MiniMax = mi ni mắc&#10;Antigravity = an ti gờ ra vi ti"></textarea>
+                </label>
+              </div>
             </div>
           </section>
 
@@ -454,6 +465,10 @@
                   <span>Hiện thanh chat dưới chân nhân vật</span>
                 </label>
               </div>
+              <label class="checkbox-field">
+                <input id="cfg-look-cursor" type="checkbox" />
+                <span>Nhân vật liếc mắt và quay đầu nhẹ theo con trỏ chuột</span>
+              </label>
             </div>
           </section>
 

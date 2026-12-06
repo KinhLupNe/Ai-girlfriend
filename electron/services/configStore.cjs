@@ -42,6 +42,7 @@ const DEFAULT_CONFIG = {
   corner: 'left',
   alwaysOnTop: true,
   fadeOnHover: false,
+  lookAtCursor: true,
   ttsEnabled: true,
   chatVisible: true,
   gameWatchIntervalSec: 30,
@@ -64,11 +65,13 @@ const DEFAULT_CONFIG = {
   vadSensitivity: 0.55,
   vadSilenceMs: 750,
   bargeInEnabled: true,
-  bargeInHoldMs: 220,
+  bargeInHoldMs: 160,
 
   // TTS Provider
   ttsProvider: 'minimax',
   ttsAutoFallback: true,
+  ttsNormalizeEnabled: true,
+  ttsPronunciationDict: {},
   minimaxBaseUrl: 'https://api.minimax.io/v1/t2a_v2',
   minimaxApiKey: '',
   minimaxGroupId: '',
@@ -135,14 +138,20 @@ function normalizeConfig(raw = {}) {
   merged.visionCooldownSec = clampNum(Number(merged.visionCooldownSec) || 50, 10, 600);
   merged.vadSensitivity = clampFloat(merged.vadSensitivity, 0.1, 0.95, 0.55);
   merged.vadSilenceMs = clampNum(Number(merged.vadSilenceMs) || 750, 300, 2500);
-  merged.bargeInHoldMs = clampNum(Number(merged.bargeInHoldMs) || 220, 100, 800);
+  merged.bargeInHoldMs = clampNum(Number(merged.bargeInHoldMs) || 160, 80, 800);
   merged.minimaxSpeed = clampFloat(merged.minimaxSpeed, 0.5, 2.0, 1.0);
   merged.bargeInEnabled = Boolean(merged.bargeInEnabled);
   merged.visionUseSeparateModel = Boolean(merged.visionUseSeparateModel);
   merged.ttsAutoFallback = Boolean(merged.ttsAutoFallback);
+  merged.ttsNormalizeEnabled = merged.ttsNormalizeEnabled !== false;
+  merged.ttsPronunciationDict =
+    merged.ttsPronunciationDict && typeof merged.ttsPronunciationDict === 'object'
+      ? merged.ttsPronunciationDict
+      : {};
   merged.ttsEnabled = Boolean(merged.ttsEnabled);
   merged.alwaysOnTop = Boolean(merged.alwaysOnTop);
   merged.fadeOnHover = Boolean(merged.fadeOnHover);
+  merged.lookAtCursor = merged.lookAtCursor !== false;
   merged.chatVisible = merged.chatVisible !== false;
 
   if (!['gemini', 'groq', 'openai', 'custom', 'webspeech'].includes(merged.sttProvider)) {

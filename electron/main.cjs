@@ -30,6 +30,8 @@ let mainWindow = null;
 let settingsWindow = null;
 let chatWindow = null;
 let hudWindow = null;
+let cursorTrackTimer = null;
+let lastSentCursor = { x: 0, y: 0 };
 let currentWinSize = { width: DEFAULT_WIN_WIDTH, height: DEFAULT_WIN_HEIGHT };
 let dragState = null;
 let resizeState = null;
@@ -119,9 +121,11 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     createHudWindow();
+    startCursorTracker();
   });
 
   mainWindow.on('closed', () => {
+    stopCursorTracker();
     mainWindow = null;
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       settingsWindow.close();
@@ -133,6 +137,34 @@ function createWindow() {
       hudWindow.close();
     }
   });
+}
+
+function startCursorTracker() {
+  stopCursorTracker();
+  cursorTrackTimer = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getBounds();
+    const anchorX = bounds.x + bounds.width * 0.5;
+    const anchorY = bounds.y + bounds.height * 0.32;
+    const nx = Math.max(-1, Math.min(1, (cursor.x - anchorX) / 550));
+    const ny = Math.max(-1, Math.min(1, (cursor.y - anchorY) / 420));
+
+    if (
+      Math.abs(nx - lastSentCursor.x) > 0.005 ||
+      Math.abs(ny - lastSentCursor.y) > 0.005
+    ) {
+      lastSentCursor = { x: nx, y: ny };
+      mainWindow.webContents.send('cursor:position', lastSentCursor);
+    }
+  }, 40);
+}
+
+function stopCursorTracker() {
+  if (cursorTrackTimer) {
+    clearInterval(cursorTrackTimer);
+    cursorTrackTimer = null;
+  }
 }
 
 function createHudWindow() {

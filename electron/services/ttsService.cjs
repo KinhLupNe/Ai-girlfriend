@@ -1,4 +1,5 @@
 const { MsEdgeTTS, OUTPUT_FORMAT, ProsodyOptions } = require('msedge-tts');
+const { normalizeForTts } = require('./ttsNormalizer.cjs');
 
 function linkAbortSignal(controller, externalSignal) {
   if (!externalSignal) return () => {};
@@ -138,7 +139,10 @@ async function synthesizeEdgeTts(text, cfg, externalSignal) {
 }
 
 async function synthesizeSpeech(text, cfg, externalSignal) {
-  const cleanText = String(text || '').trim();
+  const rawText = String(text || '').trim();
+  if (!rawText) return { ok: false, error: 'Empty text' };
+
+  const cleanText = normalizeForTts(rawText, cfg);
   if (!cleanText) return { ok: false, error: 'Empty text' };
 
   if (externalSignal?.aborted) {

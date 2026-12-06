@@ -82,7 +82,7 @@ export class VadController {
     this.sensitivity = 0.55;
     this.silenceMs = 750;
     this.bargeInEnabled = true;
-    this.bargeInHoldMs = 220;
+    this.bargeInHoldMs = 160;
 
     this.stream = null;
     this.audioCtx = null;
@@ -97,7 +97,7 @@ export class VadController {
     this.noiseFloor = 0.008;
     this.lastVoiceTs = 0;
     this.speechStartTs = 0;
-    this.bargeInCandidateTs = 0;
+    this.bargeInSpeechMs = 0;
     this.bargeInFiredForSegment = false;
 
     this.preRollChunks = [];
@@ -117,7 +117,7 @@ export class VadController {
     this.sensitivity = Number(opts.vadSensitivity ?? 0.55);
     this.silenceMs = Number(opts.vadSilenceMs ?? 750);
     this.bargeInEnabled = opts.bargeInEnabled !== false;
-    this.bargeInHoldMs = Number(opts.bargeInHoldMs ?? 220);
+    this.bargeInHoldMs = Number(opts.bargeInHoldMs ?? 160);
 
     if (this.mode === 'off') {
       this.stopStream();
@@ -138,7 +138,7 @@ export class VadController {
   setAiSpeaking(speaking) {
     this.aiSpeaking = Boolean(speaking);
     if (!this.aiSpeaking) {
-      this.bargeInCandidateTs = 0;
+      this.bargeInSpeechMs = 0;
     }
   }
 
@@ -189,7 +189,7 @@ export class VadController {
   stopStream() {
     this.isSpeaking = false;
     this.pttRecording = false;
-    this.bargeInCandidateTs = 0;
+    this.bargeInSpeechMs = 0;
     this.preRollChunks = [];
     this.preRollSamples = 0;
     this.speechChunks = [];
@@ -296,16 +296,16 @@ export class VadController {
     if (!this.isSpeaking) {
       if (this.aiSpeaking) {
         if (!this.bargeInEnabled) return;
-        const bargeThreshold = threshold * 1.45;
+        const frameMs = (frame.length / sampleRate) * 1000;
+        const bargeThreshold = threshold * 1.15;
         if (rms >= bargeThreshold) {
-          if (!this.bargeInCandidateTs) {
-            this.bargeInCandidateTs = now;
-          } else if (now - this.bargeInCandidateTs >= this.bargeInHoldMs) {
-            this.bargeInCandidateTs = 0;
+          this.bargeInSpeechMs += frameMs;
+          if (this.bargeInSpeechMs >= this.bargeInHoldMs) {
+            this.bargeInSpeechMs = 0;
             this._beginSpeechSegment(now, true);
           }
         } else {
-          this.bargeInCandidateTs = 0;
+          this.bargeInSpeechMs = Math.max(0, this.bargeInSpeechMs - frameMs * 0.6);
         }
         return;
       }

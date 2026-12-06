@@ -77,9 +77,15 @@ export class VrmStage {
     this.lipSyncLevel = 0;
     this.smoothedLip = 0;
 
-    // Procedural gesture state
+    // Procedural gesture & look-at state
     this.gesture = null;
     this.gestureIndex = 0;
+    this.lookAtAnchor = new THREE.Object3D();
+    this.lookAtAnchor.position.set(0, 1.32, 1.4);
+    this.scene.add(this.lookAtAnchor);
+    this.lookAtEnabled = true;
+    this.targetLook = { x: 0, y: 0 };
+    this.currentLook = { x: 0, y: 0 };
 
     this.resize();
     this._onResize = () => this.resize();
@@ -132,6 +138,9 @@ export class VrmStage {
 
       this.currentVrm = vrm;
       this.modelPivot.add(vrm.scene);
+      if (vrm.lookAt) {
+        vrm.lookAt.target = this.lookAtAnchor;
+      }
       this.mixer = new THREE.AnimationMixer(vrm.scene);
 
       // Apply arms-down pose immediately before framing
@@ -253,6 +262,31 @@ export class VrmStage {
     this.lipSyncLevel = THREE.MathUtils.clamp(level || 0, 0, 1);
   }
 
+  setLookAtEnabled(enabled) {
+    this.lookAtEnabled = Boolean(enabled);
+  }
+
+  setLookAtTarget(nx, ny) {
+    this.targetLook = {
+      x: THREE.MathUtils.clamp(Number(nx) || 0, -1, 1),
+      y: THREE.MathUtils.clamp(Number(ny) || 0, -1, 1)
+    };
+  }
+
+  _updateLookAt(dt) {
+    const goalX = this.lookAtEnabled ? this.targetLook.x : 0;
+    const goalY = this.lookAtEnabled ? this.targetLook.y : 0;
+    const rate = Math.min(1, dt * 8);
+    this.currentLook.x = THREE.MathUtils.lerp(this.currentLook.x, goalX, rate);
+    this.currentLook.y = THREE.MathUtils.lerp(this.currentLook.y, goalY, rate);
+
+    this.lookAtAnchor.position.set(
+      this.currentLook.x * 0.95,
+      this.baseCamera.focusY + 0.04 - this.currentLook.y * 0.55,
+      1.4
+    );
+  }
+
   playRandomGesture() {
     const kinds = ['wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
     const kind = kinds[this.gestureIndex % kinds.length];
@@ -289,8 +323,8 @@ export class VrmStage {
     // Base natural idle pose (arms down, relaxed shoulders & elbows)
     let spineX = 0.02 + breath * 0.015;
     let spineZ = sway * 0.018;
-    let headX = Math.sin(t * 0.7) * 0.025;
-    let headY = Math.sin(t * 0.45) * 0.05;
+    let headX = Math.sin(t * 0.7) * 0.025 + this.currentLook.y * 0.14;
+    let headY = Math.sin(t * 0.45) * 0.05 + this.currentLook.x * 0.24;
     let headZ = sway * 0.03;
 
     let lUpperZ = -1.18 + breath * 0.02;
@@ -434,6 +468,7 @@ export class VrmStage {
     this.elapsed += dt;
 
     if (this.currentVrm) {
+      this._updateLookAt(dt);
       if (this.vrmaOverrideActive && this.mixer) {
         this.mixer.update(dt);
       } else {
