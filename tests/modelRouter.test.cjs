@@ -146,7 +146,7 @@ test('429 có fallback → không retry primary', async () => {
   assert.equal(router.usedInLastMinute(FALLBACK.model), 1);
 });
 
-test('không truyền router → hành vi cũ (retry primary)', async () => {
+test('có fallback (kể cả không có router) → không retry primary, chuyển ngay', async () => {
   const calls = [];
   const out = await runWithRetryAndFallback({
     primaryTarget: PRIMARY,
@@ -158,7 +158,7 @@ test('không truyền router → hành vi cũ (retry primary)', async () => {
       return 'ok';
     }
   });
-  assert.deepEqual(calls, [PRIMARY.model, PRIMARY.model, FALLBACK.model]);
+  assert.deepEqual(calls, [PRIMARY.model, FALLBACK.model]);
   assert.equal(out.value, 'ok');
 });
 
@@ -199,4 +199,98 @@ test('canUseForBackground chừa 10% RPD cho chat', () => {
   assert.equal(router.canUseForBackground('m'), true);
   router.record('m');
   assert.equal(router.canUseForBackground('m'), false);
+});
+
+
+test('fallback nhanh: lỗi 500/mạng ở primary → sang fallback ngay, không ngủ chờ', async () => {
+  for (const err of [httpError(500, 'boom'), Object.assign(new Error('fetch failed'), {})]) {
+    const calls = [];
+    const t0 = Date.now();
+    const out = await runWithRetryAndFallback({
+      primaryTarget: PRIMARY,
+      fallbackTarget: FALLBACK,
+      maxRetries: 3,
+      router: createModelRouter(),
+      execute: async (target) => {
+        calls.push(target.model);
+        if (target === PRIMARY) throw err;
+        return 'ok';
+      }
+    });
+    assert.deepEqual(calls, [PRIMARY.model, FALLBACK.model]);
+    assert.equal(out.usedFallback, true);
+    assert.ok(Date.now() - t0 < 200, 'không có sleep trước khi chuyển');
+  }
+});
+
+test('không có fallback → vẫn retry primary như cũ', async () => {
+  const calls = [];
+  const out = await runWithRetryAndFallback({
+    primaryTarget: PRIMARY,
+    maxRetries: 1,
+    execute: async (target) => {
+      calls.push(target.model);
+      if (calls.length === 1) throw httpError(503, 'busy');
+      return 'ok';
+    }
+  });
+  assert.deepEqual(calls, [PRIMARY.model, PRIMARY.model]);
+  assert.equal(out.value, 'ok');
+});
+
+test('primary đã dùng hết RPM trong phút này → bỏ qua, không tốn request bị 429', async () => {
+  const router = createModelRouter({ now: fakeClock('2026-12-08T10:00:00Z') });
+  for (let i = 0; i < 15; i += 1) router.record(PRIMARY.model);
+  const calls = [];
+  await runWithRetryAndFallback({
+    primaryTarget: PRIMARY,
+    fallbackTarget: FALLBACK,
+    router,
+    execute: async (target) => {
+      calls.push(target.model);
+      return 'ok';
+    }
+  });
+  assert.deepEqual(calls, [FALLBACK.model]);
+});
+
+test('primary bị treo (stalled) → sang fallback và primary nghỉ 60s', async () => {
+  const now = fakeClock('2026-12-08T10:00:00Z');
+  const router = createModelRouter({ now });
+  const out = await runWithRetryAndFallback({
+    primaryTarget: PRIMARY,
+    fallbackTarget: FALLBACK,
+    router,
+    execute: async (target) => {
+      if (target === PRIMARY) throw Object.assign(new Error('LLM không phản hồi sau 8s'), { name: 'AbortError', stalled: true });
+      return 'ok';
+    }
+  });
+  assert.equal(out.usedFallback, true);
+  assert.equal(router.cooldownUntil(PRIMARY.model), Date.parse('2026-12-08T10:01:00Z'));
+});
+
+test('createStallWatchdog: không có chunk đầu trong hạn → abort và đánh dấu stalled', async () => {
+  const { createStallWatchdog } = require('../electron/services/resilience.cjs');
+  const controller = new AbortController();
+  const dog = createStallWatchdog({ controller, firstChunkMs: 30, idleMs: 1000 });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(dog.stalled, true);
+  dog.stop();
+});
+
+test('createStallWatchdog: chunk đến đều thì không abort; im quá idleMs thì abort', async () => {
+  const { createStallWatchdog } = require('../electron/services/resilience.cjs');
+  const controller = new AbortController();
+  const dog = createStallWatchdog({ controller, firstChunkMs: 40, idleMs: 40 });
+  for (let i = 0; i < 4; i += 1) {
+    await new Promise((r) => setTimeout(r, 20));
+    dog.touch();
+  }
+  assert.equal(controller.signal.aborted, false);
+  await new Promise((r) => setTimeout(r, 70));
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(dog.stalled, true);
+  dog.stop();
 });

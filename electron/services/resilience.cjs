@@ -1,4 +1,3 @@
-const { errorStatus } = require('./modelRouter.cjs');
 
 function createAbortError() {
   const err = new Error('Aborted');
@@ -60,6 +59,39 @@ function sleepWithSignal(ms, signal) {
   });
 }
 
+// Aborts a request that goes quiet: nothing within firstChunkMs of the start, or
+// a gap longer than idleMs between chunks. Call touch() on every chunk received.
+function createStallWatchdog({ controller, firstChunkMs = 8000, idleMs = 10000 } = {}) {
+  let timer = null;
+  let stalled = false;
+  let stopped = false;
+  const arm = (ms) => {
+    clearTimeout(timer);
+    if (stopped) return;
+    timer = setTimeout(() => {
+      stalled = true;
+      controller?.abort();
+    }, ms);
+    timer.unref?.();
+  };
+  arm(firstChunkMs);
+  return {
+    touch() {
+      if (!stalled) arm(idleMs);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+    get stalled() {
+      return stalled;
+    }
+  };
+}
+
+// How long a primary that went quiet rests before chat tries it again.
+const STALL_COOLDOWN_MS = 60 * 1000;
+
 async function runWithRetryAndFallback({
   moduleName = 'service',
   primaryTarget,
@@ -82,18 +114,24 @@ async function runWithRetryAndFallback({
     try {
       return await execute(target);
     } catch (err) {
-      if (router && target?.model && !isUserAborted(signal)) router.markFailure(target.model, err);
+      if (router && target?.model && !isUserAborted(signal)) {
+        if (err?.stalled) router.markTimeout?.(target.model, STALL_COOLDOWN_MS);
+        else router.markFailure(target.model, err);
+      }
       throw err;
     }
   };
-  const isBlockedStatus = (err) => {
-    const status = errorStatus(err);
-    return status === 429 || status === 503;
-  };
-  const skipPrimary =
-    Boolean(router && fallbackTarget && primaryTarget?.model && router.isCoolingDown(primaryTarget.model));
+  // Skip the primary without spending a request when we already know it would
+  // fail: it is cooling down, or this minute's/day's free-tier quota is used up.
+  const primaryCooling = Boolean(router && primaryTarget?.model && router.isCoolingDown(primaryTarget.model));
+  const primarySaturated = Boolean(
+    router && primaryTarget?.model && !primaryCooling && router.isSaturated?.(primaryTarget.model)
+  );
+  const skipPrimary = Boolean(fallbackTarget) && (primaryCooling || primarySaturated);
   if (skipPrimary) {
-    lastError = new Error(`${primaryTarget.label || primaryTarget.model} đang tạm nghỉ (cooldown)`);
+    lastError = new Error(
+      `${primaryTarget.label || primaryTarget.model} ${primaryCooling ? 'đang tạm nghỉ (cooldown)' : 'đã hết lượt trong phút/ngày'}`
+    );
   }
 
   for (let attempt = 1; !skipPrimary && attempt <= 1 + retries; attempt += 1) {
@@ -114,7 +152,9 @@ async function runWithRetryAndFallback({
         throw err;
       }
       lastError = err;
-      if (router && fallbackTarget && isBlockedStatus(err)) break;
+      // With a fallback configured, never spend time retrying the primary:
+      // switch at once (no sleep). Retries are only for setups without one.
+      if (fallbackTarget) break;
       const shouldRetry =
         attempt <= retries && Boolean(canRetry()) && isRetryableError(err, signal);
       if (shouldRetry) {
@@ -168,6 +208,8 @@ async function runWithRetryAndFallback({
 }
 
 module.exports = {
+  createStallWatchdog,
+  STALL_COOLDOWN_MS,
   isUserAborted,
   isRetryableError,
   sleepWithSignal,

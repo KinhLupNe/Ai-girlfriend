@@ -4,7 +4,11 @@ const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
-const { runWithRetryAndFallback, isUserAborted } = require('./resilience.cjs');
+const { runWithRetryAndFallback, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
+
+// When a fallback model exists, the primary gets this long to start answering
+// before we give up on it and switch (measured p50 ≈ 3s on Gemini Flash Lite).
+const PRIMARY_FIRST_CHUNK_MS = 8000;
 const { defaultRouter, buildHttpError } = require('./modelRouter.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
@@ -355,7 +359,8 @@ async function runSingleLlmStreamRequest({
   tools = [],
   signal,
   startedAt,
-  onDelta
+  onDelta,
+  firstChunkTimeoutMs = 0
 }) {
   const endpoint = `${target.baseUrl}/chat/completions`;
   const requestBody = {
@@ -378,6 +383,12 @@ async function runSingleLlmStreamRequest({
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45000);
   const unlink = linkSignal(controller, signal);
+  // Fast-fail watchdog: only until the model starts answering. Once text has been
+  // shown we cannot switch models anymore, so the 45s cap applies from there.
+  const watchdog =
+    firstChunkTimeoutMs > 0
+      ? createStallWatchdog({ controller, firstChunkMs: firstChunkTimeoutMs, idleMs: firstChunkTimeoutMs })
+      : null;
 
   let content = '';
   let usage = null;
@@ -446,6 +457,8 @@ async function runSingleLlmStreamRequest({
         const { done, value } = await reader.read();
         if (done) break;
         sseBuffer += decoder.decode(value, { stream: true });
+        if (watchdog && /"(content|tool_calls)"\s*:\s*("[^"]|\[)/.test(sseBuffer)) watchdog.stop();
+        else watchdog?.touch();
 
         const lines = sseBuffer.split(/\r?\n/);
         sseBuffer = lines.pop() || '';
@@ -535,7 +548,18 @@ async function runSingleLlmStreamRequest({
       usage,
       firstTokenMs
     };
+  } catch (err) {
+    if (watchdog?.stalled && !isUserAborted(signal)) {
+      const stalledErr = new Error(
+        `LLM ${target.model} không phản hồi sau ${Math.round(firstChunkTimeoutMs / 1000)}s`
+      );
+      stalledErr.name = 'AbortError';
+      stalledErr.stalled = true;
+      throw stalledErr;
+    }
+    throw err;
   } finally {
+    watchdog?.stop();
     clearTimeout(timer);
     unlink();
   }
@@ -748,7 +772,10 @@ async function streamChatTurn({
             tools: roundTools,
             signal,
             startedAt,
-            onDelta: emitDelta
+            onDelta: emitDelta,
+            // Only the first request to the primary may fail fast: after that there
+            // is either no fallback left or text/tools already happened.
+            firstChunkTimeoutMs: fallbackTarget && target === primaryTarget && round === 0 ? PRIMARY_FIRST_CHUNK_MS : 0
           });
         } catch (err) {
           if (
@@ -1299,5 +1326,6 @@ module.exports = {
   evaluateScreenWatch,
   fetchLlmModels,
   testLlmConnection,
-  testLlmFallbackConnection
+  testLlmFallbackConnection,
+  runSingleLlmStreamRequest
 };

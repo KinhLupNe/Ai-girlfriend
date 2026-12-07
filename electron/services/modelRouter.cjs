@@ -166,9 +166,20 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
     s.cooldownUntil = Math.max(s.cooldownUntil, until);
   }
 
-  function markTimeout(model) {
+  function markTimeout(model, ms = TIMEOUT_COOLDOWN_MS) {
     const s = entry(model);
-    s.cooldownUntil = Math.max(s.cooldownUntil, now() + TIMEOUT_COOLDOWN_MS);
+    s.cooldownUntil = Math.max(s.cooldownUntil, now() + Math.max(0, Number(ms) || 0));
+  }
+
+  // True when one more request right now would certainly be rejected: the
+  // per-minute or per-day count we sent already reached the free-tier limit.
+  function isSaturated(model) {
+    const limit = limitFor(model);
+    if (!limit) return false;
+    const s = entry(model);
+    prune(s, now());
+    if (limit.rpd && s.dayCount >= limit.rpd) return true;
+    return Boolean(limit.rpm) && s.recent.length >= limit.rpm;
   }
 
   return {
@@ -177,6 +188,7 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
     canUseForBackground,
     markFailure,
     markTimeout,
+    isSaturated,
     isCoolingDown,
     cooldownUntil
   };
