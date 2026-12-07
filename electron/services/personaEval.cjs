@@ -85,7 +85,8 @@ function ruleCheck(reply) {
   return problems;
 }
 
-function buildJudgeMessages({ personality = 'tsundere', history = [], reply = '' } = {}) {
+// history: earlier turns; user: what the user just said (the line Lym is answering).
+function buildJudgeMessages({ personality = 'tsundere', history = [], user = '', reply = '' } = {}) {
   const persona = PERSONA_FOR_JUDGE[personality] || PERSONA_FOR_JUDGE.tsundere;
   const transcript = history
     .slice(-8)
@@ -106,7 +107,13 @@ function buildJudgeMessages({ personality = 'tsundere', history = [], reply = ''
     },
     {
       role: 'user',
-      content: `[LỊCH SỬ GẦN ĐÂY]\n${transcript || '(trống)'}\n\n[CÂU TRẢ LỜI CẦN CHẤM]\nLym: ${stripTags(reply)}`
+      content: [
+        `[LỊCH SỬ GẦN ĐÂY]\n${transcript || '(trống)'}`,
+        user ? `[ANH VỪA NÓI]\nAnh: ${user}` : '',
+        `[CÂU TRẢ LỜI CẦN CHẤM]\nLym: ${stripTags(reply)}`
+      ]
+        .filter(Boolean)
+        .join('\n\n')
     }
   ];
 }
@@ -156,6 +163,17 @@ function summarize(results = []) {
   };
 }
 
+// Before/after numbers only mean something for the same character, model and length.
+function isComparableRun(prev, cur) {
+  return Boolean(
+    prev &&
+      cur &&
+      prev.character === cur.character &&
+      prev.model === cur.model &&
+      prev.summary?.turns === cur.summary?.turns
+  );
+}
+
 const METRIC_LABELS = { in_character: 'đúng vai', continuity: 'liền mạch', natural: 'tự nhiên' };
 
 function compareSummaries(prev, cur) {
@@ -187,5 +205,6 @@ module.exports = {
   parseJudge,
   summarize,
   compareSummaries,
+  isComparableRun,
   METRIC_LABELS
 };

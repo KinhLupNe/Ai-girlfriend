@@ -80,3 +80,24 @@ test('compareSummaries ghi rõ thay đổi', () => {
   const lines = compareSummaries(prev, cur).join('\n');
   assert.ok(lines.includes('+0.25'));
 });
+
+test('giám khảo thấy câu anh vừa nói ở lượt đang chấm', () => {
+  const msgs = buildJudgeMessages({
+    personality: 'tsundere',
+    history: [['user', 'cảm ơn em'], ['assistant', 'Hừ, không có gì.']],
+    user: 'em phiền quá, im đi',
+    reply: 'Hừ, anh nói vậy em buồn đó.'
+  });
+  const last = msgs[msgs.length - 1].content;
+  assert.ok(last.includes('em phiền quá, im đi'));
+  assert.ok(last.indexOf('em phiền quá, im đi') < last.indexOf('Hừ, anh nói vậy em buồn đó.'));
+});
+
+test('isComparableRun: chỉ so với lần chạy cùng nhân vật, model và số lượt', () => {
+  const { isComparableRun } = require('../electron/services/personaEval.cjs');
+  const cur = { character: 'Lym', model: 'gemini-3.5-flash-lite', summary: { turns: 30 } };
+  assert.equal(isComparableRun({ ...cur }, cur), true);
+  assert.equal(isComparableRun({ ...cur, character: 'Neko' }, cur), false);
+  assert.equal(isComparableRun({ ...cur, model: 'adadd' }, cur), false);
+  assert.equal(isComparableRun({ ...cur, summary: { turns: 10 } }, cur), false);
+});

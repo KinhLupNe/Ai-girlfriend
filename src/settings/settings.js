@@ -751,7 +751,19 @@ function renderPersonaHistory(charObj) {
     schedulePersonaPreview();
   });
 });
-$('cfg-personality').addEventListener('change', schedulePersonaPreview);
+// A new preset brings its own default sliders (sweet with tsundere-level
+// teasing would contradict itself), like the preset prompt it also brings.
+$('cfg-personality').addEventListener('change', async () => {
+  if (api.previewPersona) {
+    try {
+      const res = await api.previewPersona({ personality: $('cfg-personality').value });
+      if (res?.sliders) setExpressionSliders(res.sliders.openness, res.sliders.teasing);
+    } catch {
+      // keep current slider values
+    }
+  }
+  schedulePersonaPreview();
+});
 
 function renderCharacterCards() {
   const grid = $('character-cards-grid');

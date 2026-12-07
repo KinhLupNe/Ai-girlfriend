@@ -1079,6 +1079,7 @@ function registerIpcHandlers() {
     const sliders = personaExpression.normalizeSliders({ openness, teasing }, turnCfg.personality);
     return {
       tierLabel: mood?.relationshipTier?.label || '',
+      sliders,
       expression: personaExpression.describeExpression({ personality: turnCfg.personality, tierId, sliders }),
       card: personaExpression.personaForTurn({ cfg: turnCfg, mood }).personaCard
     };

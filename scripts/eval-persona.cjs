@@ -22,6 +22,7 @@ const {
   ruleCheck,
   buildJudgeMessages,
   parseJudge,
+  isComparableRun,
   summarize,
   compareSummaries
 } = require('../electron/services/personaEval.cjs');
@@ -105,19 +106,23 @@ async function callModel({ baseUrl, apiKey, model, messages, maxTokens }) {
   return '';
 }
 
-function latestPreviousRun(dir, exceptFile) {
+// Newest earlier run with the same character, model and number of turns.
+function latestPreviousRun(dir, exceptFile, current) {
   if (!fs.existsSync(dir)) return null;
   const files = fs
     .readdirSync(dir)
     .filter((f) => /^persona-.*\.json$/.test(f) && f !== exceptFile)
     .map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
-  if (!files.length) return null;
-  try {
-    return { file: files[0].f, data: JSON.parse(fs.readFileSync(path.join(dir, files[0].f), 'utf8')) };
-  } catch {
-    return null;
+  for (const { f } of files) {
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      if (isComparableRun(data, current)) return { file: f, data };
+    } catch {
+      // skip unreadable files
+    }
   }
+  return null;
 }
 
 function stamp(d = new Date()) {
@@ -224,7 +229,7 @@ async function main() {
             baseUrl,
             apiKey,
             model: JUDGE_MODEL,
-            messages: buildJudgeMessages({ personality: cfg.personality, history, reply }),
+            messages: buildJudgeMessages({ personality: cfg.personality, history, user: step.user, reply }),
             maxTokens: 200
           })
         );
@@ -258,7 +263,7 @@ async function main() {
   const dir = path.join(DATA_DIR, 'evals');
   fs.mkdirSync(dir, { recursive: true });
   const file = `persona-${args.label}-${stamp()}.json`;
-  const prev = latestPreviousRun(dir, file);
+  const prev = latestPreviousRun(dir, file, { character: ch.name, model: chatModel, summary });
   fs.writeFileSync(
     path.join(dir, file),
     JSON.stringify({ label: args.label, model: chatModel, character: ch.name, persona: args.persona, judgeModel: args.judge ? JUDGE_MODEL : null, startedAt: new Date().toISOString(), results, summary }, null, 2)
