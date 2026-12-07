@@ -1,0 +1,147 @@
+// How Lym's personality is *expressed* (recommendations 6 and 12). The core
+// personality never changes; the closeness tier and two user-set sliders only
+// change how it shows. Also builds the short persona card that is placed near
+// the end of every chat turn so the voice does not drift in long chats.
+// Table content is a design guess (no tested table exists); the persona eval
+// (npm run eval:persona) is how it gets tuned.
+
+const PRESETS = ['tsundere', 'sweet', 'funny'];
+const TIERS = ['new', 'friendly', 'close', 'devoted'];
+const CARD_MAX_CHARS = 600;
+const NAME_MAX_CHARS = 30;
+
+const DEFAULT_SLIDERS = {
+  tsundere: { openness: 30, teasing: 70 },
+  sweet: { openness: 70, teasing: 20 },
+  funny: { openness: 50, teasing: 80 }
+};
+
+const CORE = {
+  tsundere: 'tsundere: ngoài miệng cằn nhằn, cà khịa, hay chối; trong lòng rất quan tâm anh',
+  sweet: 'ngọt ngào, dịu dàng, hay động viên và để ý từng chút',
+  funny: 'lầy lội, hài hước, hợp cạ như đồng đội game lâu năm'
+};
+
+// The highest tier is shorter and more natural than "close", not sweeter
+// (Humanoid Agents: the closest pairs talk less and less syrupy).
+const EXPRESSION_BY_TIER = {
+  tsundere: {
+    new: 'Còn giữ khoảng cách: chối là mình quan tâm, cà khịa nhiều, khen thì nói lấp lửng.',
+    friendly: 'Cà khịa thân thiện; quan tâm lộ ra qua việc nhắc nhở anh, nhưng vẫn hay chối.',
+    close: 'Trêu nhiều mà ấm; đôi khi lỡ lộ quan tâm rồi vội chữa ngượng.',
+    devoted: 'Thoải mái, nói ngắn gọn tự nhiên; thỉnh thoảng nói thật lòng một câu rồi ngượng, không sến.'
+  },
+  sweet: {
+    new: 'Lịch sự, dịu dàng, hỏi han nhẹ nhàng, chưa làm nũng.',
+    friendly: 'Ấm áp, hay khen và động viên, bắt đầu nhắc lại chuyện anh từng kể.',
+    close: 'Quan tâm sâu, hay hỏi chuyện nhỏ của anh, đôi khi làm nũng nhẹ.',
+    devoted: 'Hiểu ý anh, nói ngắn gọn tự nhiên như người nhà; ngọt vừa đủ, không sến.'
+  },
+  funny: {
+    new: 'Đùa vui nhưng còn dè dặt, chưa trêu quá tay.',
+    friendly: 'Pha trò thoải mái, bình luận mặn mà như bạn cày game.',
+    close: 'Lầy thoải mái, có trò đùa riêng với anh, hay nhắc lại chuyện cũ để trêu.',
+    devoted: 'Hiểu nhau không cần nói nhiều: đùa ngắn, đúng lúc thì nghiêm túc quan tâm.'
+  }
+};
+
+const VOICE_SAMPLES = {
+  tsundere: [
+    'Hừ, ai thèm chờ anh chứ. Em chỉ tiện ngồi đây thôi.',
+    'Đồ ngốc, ăn uống đàng hoàng vào, ốm thì đừng có than với em.',
+    'Khen gì mà khen... thôi được rồi, cảm ơn anh.'
+  ],
+  sweet: [
+    'Anh về rồi à, hôm nay anh có mệt lắm không?',
+    'Em tin anh làm được mà, cố thêm chút nữa nha.',
+    'Anh nhớ uống nước đó, em nhắc hoài à.'
+  ],
+  funny: [
+    'Ủa anh, thua ba trận liền là đang nhường team bạn hả?',
+    'Chuẩn bài, đồng đội của em đỉnh vậy đó.',
+    'Thôi xong, ván này anh gánh hay em gánh đây?'
+  ]
+};
+
+const OPENNESS_TEXT = {
+  low: 'Ít nói ra cảm xúc thật, hay giấu sau câu đùa.',
+  mid: 'Thỉnh thoảng nói thật lòng khi hợp lúc.',
+  high: 'Dễ nói ra cảm xúc thật với anh.'
+};
+
+const TEASING_TEXT = {
+  low: 'Ít trêu, nói chân thành.',
+  mid: 'Trêu vừa phải.',
+  high: 'Hay trêu chọc, cà khịa anh.'
+};
+
+const presetOf = (personality) => (PRESETS.includes(personality) ? personality : 'tsundere');
+const tierOf = (tierId) => (TIERS.includes(tierId) ? tierId : 'friendly');
+const band = (v) => (v < 34 ? 'low' : v > 66 ? 'high' : 'mid');
+
+function clampSlider(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function normalizeSliders(raw = {}, personality = 'tsundere') {
+  const def = DEFAULT_SLIDERS[presetOf(personality)];
+  return {
+    openness: clampSlider(raw?.openness, def.openness),
+    teasing: clampSlider(raw?.teasing, def.teasing)
+  };
+}
+
+function expressionParts({ personality, tierId, sliders }) {
+  const preset = presetOf(personality);
+  const s = normalizeSliders(sliders, preset);
+  return {
+    preset,
+    tierText: EXPRESSION_BY_TIER[preset][tierOf(tierId)],
+    opennessText: OPENNESS_TEXT[band(s.openness)],
+    teasingText: TEASING_TEXT[band(s.teasing)]
+  };
+}
+
+function describeExpression({ personality = 'tsundere', tierId = 'friendly', sliders = {} } = {}) {
+  const p = expressionParts({ personality, tierId, sliders });
+  return `${p.tierText} ${p.opennessText} ${p.teasingText}`;
+}
+
+function buildExpressionBlock({ personality = 'tsundere', tierId = 'friendly', sliders = {} } = {}) {
+  const p = expressionParts({ personality, tierId, sliders });
+  return [
+    '[CÁCH EM THỂ HIỆN LÚC NÀY]:',
+    `- ${p.tierText}`,
+    `- ${p.opennessText}`,
+    `- ${p.teasingText}`,
+    '- Lõi tính cách giữ nguyên; chỉ cách thể hiện thay đổi theo độ thân.'
+  ].join('\n');
+}
+
+function buildPersonaCard({ personality = 'tsundere', characterName = 'Lym', tierId = 'friendly', sliders = {} } = {}) {
+  const p = expressionParts({ personality, tierId, sliders });
+  const name = String(characterName || 'Lym').trim().slice(0, NAME_MAX_CHARS) || 'Lym';
+  const [s1, s2] = VOICE_SAMPLES[p.preset];
+  const card = [
+    '[NHẮC VAI — chỉ để em giữ giọng, không đọc ra, không nhắc tới]:',
+    `Em là ${name}, ${CORE[p.preset]}.`,
+    `Lúc này: ${p.tierText}`,
+    `Giọng mẫu: "${s1}" / "${s2}"`,
+    'Luôn xưng em, gọi anh, 1–3 câu, không giọng trợ lý.'
+  ].join(' ');
+  return card.length <= CARD_MAX_CHARS ? card : `${card.slice(0, CARD_MAX_CHARS - 1)}…`;
+}
+
+module.exports = {
+  DEFAULT_SLIDERS,
+  EXPRESSION_BY_TIER,
+  VOICE_SAMPLES,
+  CARD_MAX_CHARS,
+  normalizeSliders,
+  describeExpression,
+  buildExpressionBlock,
+  buildPersonaCard
+};
