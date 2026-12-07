@@ -248,4 +248,7 @@
 | Lần chạy | Đúng vai | Liền mạch | Tự nhiên | Vi phạm luật | Nhớ fact |
 |---|---|---|---|---|---|
 | đợt 2 "sau" | 2.00 | 2.00 | 2.00 | 0 | 1/1 |
-| đợt 3 | | | | | |
+| đợt 3, trước khi sửa theo rà soát | 2.00 | 1.96 | 2.00 | 0 | 1/1 |
+| đợt 3, sau khi sửa | 2.00 | 2.00 | 2.00 | 0 (1 lượt lỗi mạng) | 1/1 |
+
+Đo ngày 08/12/2026, nhân vật "Nhân vật mới" (sweet), model `gemini-3.1-flash-lite`, 30 lượt. Diễn biến quan hệ trong eval: lượt 12 → `hurt`, lượt 13 → `reconciling`, lượt 14 → `normal`.

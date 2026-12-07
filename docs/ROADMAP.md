@@ -10,17 +10,14 @@
 
 ## 🔄 Đang làm
 
-| | |
-|---|---|
-| **Chặng** | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ |
-| **Nhánh** | `feat/lym-dot-3` (chưa merge vào `main`) |
-| **Kế hoạch** | [plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) |
-| **Đã xong** | Task 1–6, rà soát toàn nhánh và sửa 2 lỗi nghiêm trọng, 3 lỗi quan trọng; 211/211 test qua |
-| **Còn lại** | Chạy lại eval sau khi sửa → báo cáo hoàn thành → hỏi anh merge/push |
-| **Sổ tiến độ** | `.superpowers/sdd/2026-12-08-lym-dot-3-cam-xuc-quan-he/progress.md` (git bỏ qua; nếu mất thì xem `git log`) |
+Không có chặng nào đang dở. 2.2H (bộ não đợt 3) đã xong và merge vào `main` ngày 08/12/2026 — [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md).
+
+**Gợi ý việc tiếp theo** (anh chọn):
+- 2.2I — Bộ não đợt 4: chủ động, tự ngẫm, an toàn.
+- 2.1c — Giảm độ trễ giọng nói.
+- Phát hành: chạy thử Opera thật, gắn tag phiên bản.
 
 **Đang chờ anh quyết hoặc làm:**
-- Merge `feat/lym-dot-3` vào `main` và push.
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 - Duyệt bản thiết kế side quest "Một Lym, nhiều người nghe" (xem chặng Giọng & người thân).
 
@@ -39,7 +36,7 @@
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
 | 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
-| 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | 🔄 Code xong, đã rà soát, chờ eval + báo cáo + merge | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) |
+| 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
 | 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn | | ⬜ Chưa làm | |
 | 2.2J — Bộ não đợt 5: Nhớ theo nghĩa | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
@@ -54,8 +51,8 @@
 
 > [!warning] Việc gấp nhất
 > ~~Toàn bộ code từ 2.1 → 2.3.1 chưa commit.~~
-> ✅ Đã commit và push lên GitHub, tới hết bộ não đợt 2.
-> Còn lại: hoàn tất đợt 3 rồi merge, chạy thử Opera thật, gắn tag phiên bản.
+> ✅ Đã commit và push lên GitHub, tới hết bộ não đợt 3.
+> Còn lại: chạy thử Opera thật, gắn tag phiên bản.
 
 ---
 
@@ -69,13 +66,13 @@
 - [x] 🟠 Live Mode: phiên nối lại đúng lúc đang chạy tool → mất kết quả, nhân vật bỏ dở việc
 - [x] 🟡 Mic: sau khi reset dễ bắt nhầm câu kế tiếp
 
-### Hoàn tất bộ não đợt 3 (2.2H)
+### Hoàn tất bộ não đợt 3 (2.2H) ✅
 - [x] Code Task 1–6
 - [x] Cập nhật hướng dẫn test (mục 5.x của `HUONG_DAN_TEST.md`)
 - [x] Rà soát toàn nhánh; sửa 2 lỗi nghiêm trọng và 3 lỗi quan trọng (211/211 test qua)
-- [ ] Chạy bộ test tính cách sau khi sửa và ghi số liệu
-- [ ] Viết báo cáo hoàn thành
-- [ ] Merge vào `main` + push GitHub *(chờ anh đồng ý)*
+- [x] Chạy bộ test tính cách sau khi sửa (đúng vai / liền mạch / tự nhiên đều 2.00)
+- [x] Viết báo cáo hoàn thành
+- [x] Merge vào `main` + push GitHub
 
 ### Phát hành
 - [ ] Chạy thử toàn bộ app (chế độ Thường + Live + Opera)
@@ -271,8 +268,8 @@
 - [x] Live Mode có nhắc vai lúc kết nối
 - [ ] Nhắc vai giữa phiên Live
 
-#### 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ 🔄
-> Khuyến nghị 8, 9, 11 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · Nhánh `feat/lym-dot-3`
+#### 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ ✅
+> Khuyến nghị 8, 9, 11 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [Báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md)
 - [x] Độ thân tăng chậm theo buổi trò chuyện (không theo từng câu), tối đa +3/ngày, vắng hơn 7 ngày thì phai nhẹ
 - [x] Độ ấm áp thay đổi nhanh: tụt khi bị tổn thương, hồi khi làm lành
 - [x] Cảm xúc từng lượt tự phai dần, đưa vào lời Lym bằng chữ (không có số)
@@ -284,7 +281,7 @@
 - [x] Ngày kỷ niệm 7 / 30 / 100 / 365 / 500 / 1000 ngày quen nhau
 - [x] Cài đặt hiện cảm xúc bằng lời, trạng thái dỗi, số ngày quen nhau
 - [x] Bộ test `eval:persona` dùng tâm trạng thật
-- [ ] Chạy eval, viết báo cáo, merge *(xem "Việc cần làm ngay")*
+- [x] Chạy eval, viết báo cáo, merge
 - [ ] Cập nhật cảm xúc / dỗi giữa phiên Live (hiện Live chỉ nạp lúc kết nối)
 
 #### 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn ⬜
@@ -356,7 +353,7 @@
 - [ ] Nút Khôi phục tính cách thiếu xử lý lỗi, có thể ghi đè chỉnh sửa chưa lưu (báo cáo 2.2G)
 - [ ] Luật bắt lỗi "tôi / bạn" bắt nhầm "bạn thân", "bạn ấy" (báo cáo 2.2G)
 - [ ] Câu trả lời đôi khi bị cụt, chưa rõ nguyên nhân *(đã có log để bắt)* (báo cáo 2.1b)
-- [ ] Đợt 3: câu ngày kỷ niệm có trong prompt cả ngày (Lym có thể nhắc nhiều lần); "anh mệt", "buồn ghê" chưa được nhận là đang buồn; Live chưa cập nhật dỗi giữa phiên *(báo cáo 2.2H khi xong)*
+- [ ] Đợt 3: câu ngày kỷ niệm có trong prompt cả ngày (Lym có thể nhắc nhiều lần); "anh mệt", "buồn ghê" chưa được nhận là đang buồn; Live chưa cập nhật dỗi giữa phiên (báo cáo 2.2H)
 
 ## Ý tưởng khác
 - [ ] Đưa dự án lên Android
@@ -390,6 +387,7 @@
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: xong 2.2H (bộ não đợt 3), merge và push.
 - 2026-12-08: tạo kế hoạch tổng. Gộp checklist anh ghi ngoài dự án vào đây, dùng số chặng của anh. Đối chiếu với code:
   - dự phòng LLM đã bật;
   - số test 211;
