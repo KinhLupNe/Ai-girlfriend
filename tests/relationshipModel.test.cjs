@@ -37,3 +37,47 @@ test('nextWarmth: phai về 0 theo half-life 12h, kẹp, đồng hồ lùi khôn
   near(rm.nextWarmth(0, -2, -5), -0.3);
   assert.ok(Number.isFinite(rm.nextWarmth(NaN, 0, 1)));
 });
+
+const MIN = 60 * 1000;
+
+test('cảm xúc phai với half-life 90 phút, hết hẳn sau vài giờ', () => {
+  const t0 = 1_000_000_000_000;
+  const e = { label: 'sad', intensity: 0.8, at: t0 };
+  near(rm.currentEmotion(e, t0 + 90 * MIN).intensity, 0.4);
+  assert.equal(rm.currentEmotion(e, t0 + 6 * 60 * MIN), null);
+  assert.equal(rm.currentEmotion(null, t0), null);
+});
+
+test('nextEmotion: cường độ theo |dp|, cùng nhãn thì cộng dồn ≤ 1, neutral giữ cảm xúc cũ', () => {
+  const t0 = 1_000_000_000_000;
+  const a = rm.nextEmotion(null, 'happy', 1, t0);
+  near(a.intensity, 0.6);
+  const b = rm.nextEmotion(a, 'happy', 3, t0 + 1000);
+  assert.ok(b.intensity > a.intensity && b.intensity <= 1);
+  assert.equal(rm.nextEmotion(null, 'sad', null, t0).intensity, 0.5);
+  const kept = rm.nextEmotion(a, 'neutral', null, t0 + 1000);
+  assert.equal(kept.label, 'happy');
+  assert.equal(rm.nextEmotion(null, 'neutral', null, t0), null);
+});
+
+test('pullPleasure kéo tâm trạng về phía cảm xúc', () => {
+  near(rm.pullPleasure(0, { label: 'sad', intensity: 1 }), -0.075);
+  assert.equal(rm.pullPleasure(0.2, null), 0.2);
+  assert.equal(rm.pullPleasure(0.2, { label: 'neutral', intensity: 1 }), 0.2);
+});
+
+test('describeFeeling: bằng lời, không có chữ số', () => {
+  assert.ok(rm.describeFeeling({ moodLabel: 'bình tĩnh', emotion: { label: 'sad', intensity: 0.8 }, warmth: 0 }).includes('rất tủi thân'));
+  const labels = ['happy', 'excited', 'teasing', 'shy', 'tsundere', 'sad', 'angry'];
+  for (const label of labels) {
+    for (const intensity of [0.2, 0.5, 0.9]) {
+      for (const warmth of [-0.5, 0, 0.5]) {
+        const s = rm.describeFeeling({ moodLabel: 'ấm áp & vui vẻ', emotion: { label, intensity }, warmth });
+        assert.ok(!/\d/.test(s), s);
+        assert.ok(s.length > 5);
+      }
+    }
+  }
+  assert.ok(rm.describeFeeling({ moodLabel: 'x', emotion: null, warmth: -0.5 }).includes('chạnh lòng'));
+  assert.ok(rm.describeFeeling({ moodLabel: 'x', emotion: null, warmth: 0.5 }).includes('ấm lòng'));
+});
