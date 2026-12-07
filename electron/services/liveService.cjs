@@ -1,6 +1,7 @@
 const memoryStore = require('./memoryStore.cjs');
 const moodService = require('./moodService.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
+const personaExpression = require('./personaExpression.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const telemetry = require('./telemetry.cjs');
 
@@ -131,8 +132,10 @@ function buildLiveSystemInstruction({
   toolsHint = '',
   weatherText = '',
   sceneSummary = '',
-  selfMemory = null
+  selfMemory = null,
+  mood = null
 } = {}) {
+  const persona = personaExpression.personaForTurn({ cfg, mood });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
     memory,
@@ -141,6 +144,7 @@ function buildLiveSystemInstruction({
     sceneSummary,
     selfMemory,
     moodBlock,
+    expressionBlock: persona.expressionBlock,
     toolsHint
   });
 
@@ -156,7 +160,8 @@ function buildLiveSystemInstruction({
     '- Muốn biểu cảm khuôn mặt hay động tác 3D hãy gọi tool vrm_action.'
   ].join('\n');
 
-  return `${baseText}\n\n${liveRules}`;
+  // Live loads the brain once per connection, so the persona card goes last.
+  return `${baseText}\n\n${liveRules}\n\n${persona.personaCard}`;
 }
 
 function buildLiveConnectConfig({
@@ -315,7 +320,8 @@ class LiveSessionManager {
       memory,
       moodBlock: moodService.formatMoodPromptBlock(currentMood),
       toolsHint,
-      selfMemory: memoryStore.loadSelfMemoryForPrompt(this.activeCharId, '')
+      selfMemory: memoryStore.loadSelfMemoryForPrompt(this.activeCharId, ''),
+      mood: currentMood
     });
     const liveConfig = buildLiveConnectConfig({
       cfg,

@@ -114,3 +114,46 @@ test('buildTurnMessages: system → lịch sử → câu của anh', () => {
   assert.equal(out[0].content, 'SYS');
   assert.equal(out[3].content, '[10:00] chào em');
 });
+
+test('buildTurnMessages: thẻ nhắc vai đứng trước câu của anh (chuỗi)', () => {
+  const out = buildTurnMessages({
+    systemInstruction: 'SYS',
+    historyMessages: [{ role: 'user', content: '[09:00] hôm qua' }],
+    userContent: '[10:00] chào em',
+    personaCard: 'CARD'
+  });
+  assert.ok(out[2].content.startsWith('CARD\n\n[10:00] chào em'));
+  assert.equal(out[1].content, '[09:00] hôm qua', 'lịch sử không bị chèn thẻ');
+});
+
+test('buildTurnMessages: tin có ảnh → thẻ là phần text đầu, ảnh giữ nguyên', () => {
+  const img = { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } };
+  const out = buildTurnMessages({
+    systemInstruction: 'SYS',
+    historyMessages: [],
+    userContent: [{ type: 'text', text: 'x' }, img],
+    personaCard: 'CARD'
+  });
+  const last = out[out.length - 1].content;
+  assert.equal(last.length, 3);
+  assert.deepEqual(last[0], { type: 'text', text: 'CARD' });
+  assert.deepEqual(last[2], img);
+});
+
+test('buildTurnMessages: thẻ rỗng thì giữ nguyên', () => {
+  const out = buildTurnMessages({ systemInstruction: 'S', historyMessages: [], userContent: 'u', personaCard: '' });
+  assert.equal(out[1].content, 'u');
+});
+
+test('expressionBlock nằm sau moodBlock trong system instruction', () => {
+  const { systemInstruction } = assembleChatContext({
+    cfg: { personality: 'tsundere' },
+    memory: memory(),
+    currentUserText: 'chào',
+    moodBlock: 'MOODBLOCK',
+    expressionBlock: 'EXPRBLOCK',
+    nowInfo: NOW_INFO
+  });
+  assert.ok(systemInstruction.includes('EXPRBLOCK'));
+  assert.ok(systemInstruction.indexOf('EXPRBLOCK') > systemInstruction.indexOf('MOODBLOCK'));
+});

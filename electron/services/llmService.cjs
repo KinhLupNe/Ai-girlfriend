@@ -2,6 +2,7 @@ const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const memoryStore = require('./memoryStore.cjs');
 const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
+const personaExpression = require('./personaExpression.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
 const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
@@ -666,6 +667,7 @@ async function streamChatTurn({
 
   const weatherText = await fetchWeatherSummary(cfg.weatherCity);
   const currentMood = moodService.getMood(targetCharId, cfg.personality);
+  const persona = personaExpression.personaForTurn({ cfg, mood: currentMood });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
     memory,
@@ -675,6 +677,7 @@ async function streamChatTurn({
     moodBlock: moodService.formatMoodPromptBlock(currentMood, {
       isFarewell: !payload.isGreeting && moodService.detectFarewell(payload.text || '')
     }),
+    expressionBlock: persona.expressionBlock,
     toolsHint,
     nowInfo,
     selfMemory: memoryStore.loadSelfMemoryForPrompt(targetCharId, payload.isGreeting ? '' : payload.text)
@@ -709,7 +712,12 @@ async function streamChatTurn({
     userContent = `[${nowInfo.time}] ${savedUserText}`;
   }
 
-  const messages = contextAssembler.buildTurnMessages({ systemInstruction, historyMessages, userContent });
+  const messages = contextAssembler.buildTurnMessages({
+    systemInstruction,
+    historyMessages,
+    userContent,
+    personaCard: persona.personaCard
+  });
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
   const modelName = (cfg.llmModel || 'google/gemini-2.5-flash').trim();

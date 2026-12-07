@@ -192,6 +192,7 @@ function assembleChatContext({
   weatherText = '',
   sceneSummary = '',
   moodBlock = '',
+  expressionBlock = '',
   toolsHint = '',
   nowInfo,
   selfMemory = null
@@ -272,6 +273,7 @@ function assembleChatContext({
       ? `[THỜI TIẾT BÊN NGOÀI]: ${weatherText}`
       : '[THỜI TIẾT BÊN NGOÀI]: (Không có dữ liệu)',
     moodBlock || '',
+    expressionBlock || '',
     currentSelfBlock,
     selfBlock,
     `[TRÍ NHỚ LÕI VỀ ANH]:\n${factsBlock}${episodesBlock}${localSummaryBlock}${sceneBlock}`,
@@ -338,11 +340,20 @@ function assembleChatContext({
 
 // The messages sent for one chat turn: system → history → the user's line.
 // Shared by llmService and the persona eval so both build turns the same way.
-function buildTurnMessages({ systemInstruction = '', historyMessages = [], userContent = '' } = {}) {
+// personaCard (recommendation 6) goes in front of the user's line in the last
+// message only, so it sits near the end of the context; history never holds it.
+function buildTurnMessages({ systemInstruction = '', historyMessages = [], userContent = '', personaCard = '' } = {}) {
+  const card = String(personaCard || '').trim();
+  let content = userContent;
+  if (card) {
+    content = Array.isArray(userContent)
+      ? [{ type: 'text', text: card }, ...userContent]
+      : `${card}\n\n${userContent}`;
+  }
   return [
     { role: 'system', content: systemInstruction },
     ...historyMessages,
-    { role: 'user', content: userContent }
+    { role: 'user', content }
   ];
 }
 

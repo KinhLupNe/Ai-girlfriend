@@ -135,7 +135,23 @@ function buildPersonaCard({ personality = 'tsundere', characterName = 'Lym', tie
   return card.length <= CARD_MAX_CHARS ? card : `${card.slice(0, CARD_MAX_CHARS - 1)}…`;
 }
 
+// Everything one turn needs, from the effective config (personality, name,
+// expression sliders) and the current mood (closeness tier).
+function personaForTurn({ cfg = {}, mood = null } = {}) {
+  const personality = cfg.personality;
+  const tierId = mood?.relationshipTier?.id;
+  const sliders = normalizeSliders(
+    { openness: cfg.expressionOpenness, teasing: cfg.expressionTeasing },
+    personality
+  );
+  return {
+    expressionBlock: buildExpressionBlock({ personality, tierId, sliders }),
+    personaCard: buildPersonaCard({ personality, characterName: cfg.characterName, tierId, sliders })
+  };
+}
+
 module.exports = {
+  personaForTurn,
   DEFAULT_SLIDERS,
   EXPRESSION_BY_TIER,
   VOICE_SAMPLES,

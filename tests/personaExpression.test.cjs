@@ -71,3 +71,17 @@ test('đủ 3 preset × 4 mức: có nội dung, thẻ ≤ 600 ký tự, 3 câu 
     }
   }
 });
+
+test('personaForTurn: lấy preset, tên, thanh trượt từ cfg và mức thân từ mood', () => {
+  const { personaForTurn } = require('../electron/services/personaExpression.cjs');
+  const out = personaForTurn({
+    cfg: { personality: 'sweet', characterName: 'Mây', expressionOpenness: 10, expressionTeasing: 90 },
+    mood: { relationshipTier: { id: 'devoted' } }
+  });
+  assert.ok(out.personaCard.includes('Mây'));
+  assert.ok(out.personaCard.includes(EXPRESSION_BY_TIER.sweet.devoted));
+  assert.ok(out.expressionBlock.includes('Ít nói ra cảm xúc thật'));
+  assert.ok(out.expressionBlock.includes('Hay trêu chọc'));
+  const fallback = personaForTurn({});
+  assert.ok(fallback.personaCard.includes(EXPRESSION_BY_TIER.tsundere.friendly));
+});

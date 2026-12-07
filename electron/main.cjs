@@ -156,7 +156,9 @@ function loadEffectiveConfig() {
     systemPrompt: activeChar.systemPrompt,
     defaultVrmPath: activeChar.vrmPath || cfg.defaultVrmPath,
     activeCharacterAvatar: activeChar.avatar || '',
-    activeCharacterVoiceOverride: Boolean(activeChar.voiceOverride)
+    activeCharacterVoiceOverride: Boolean(activeChar.voiceOverride),
+    expressionOpenness: activeChar.expressionOpenness,
+    expressionTeasing: activeChar.expressionTeasing
   };
 }
 

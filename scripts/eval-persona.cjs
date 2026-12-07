@@ -6,6 +6,8 @@
 //   npm run eval:persona -- --label truoc
 //   npm run eval:persona -- --turns 10 --label nhanh
 //   npm run eval:persona -- --no-judge
+//   npm run eval:persona -- --model gemini-3.5-flash-lite --character Neko
+//   npm run eval:persona -- --no-persona   (chạy kiểu cũ: không thẻ nhắc vai, không bảng thể hiện)
 const fs = require('fs');
 const path = require('path');
 const { loadConfig, DATA_DIR } = require('../electron/services/configStore.cjs');
@@ -13,6 +15,7 @@ const characterStore = require('../electron/services/characterStore.cjs');
 const { assembleChatContext, buildTurnMessages } = require('../electron/services/contextAssembler.cjs');
 const { formatMoodPromptBlock, getRelationshipTier } = require('../electron/services/moodService.cjs');
 const { requestTuning } = require('../electron/services/modelRouter.cjs');
+const { personaForTurn } = require('../electron/services/personaExpression.cjs');
 const {
   PERSONA_SCENARIO,
   stripTags,
@@ -29,11 +32,14 @@ const STEP_MINUTES = 2;
 const BASE_AFFECTION = 60;
 
 function parseArgs(argv) {
-  const out = { turns: PERSONA_SCENARIO.length, label: 'run', judge: true };
+  const out = { turns: PERSONA_SCENARIO.length, label: 'run', judge: true, persona: true, model: '', character: '' };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--turns') out.turns = Math.max(1, Math.min(PERSONA_SCENARIO.length, Number(argv[++i]) || 30));
     else if (argv[i] === '--label') out.label = String(argv[++i] || 'run').replace(/[^\w-]+/g, '-');
     else if (argv[i] === '--no-judge') out.judge = false;
+    else if (argv[i] === '--no-persona') out.persona = false;
+    else if (argv[i] === '--model') out.model = String(argv[++i] || '').trim();
+    else if (argv[i] === '--character') out.character = String(argv[++i] || '').trim();
   }
   return out;
 }
@@ -127,19 +133,30 @@ async function main() {
     console.error('Thiếu llmApiKey trong config, không chạy được.');
     process.exit(2);
   }
-  const ch = characterStore.getActiveCharacter(globalCfg);
+  const pick = args.character.toLowerCase();
+  const ch = pick
+    ? characterStore
+        .listCharacters(globalCfg)
+        .characters.find((c) => c.id.toLowerCase() === pick || c.name.toLowerCase() === pick)
+    : characterStore.getActiveCharacter(globalCfg);
+  if (!ch) {
+    console.error(`Không tìm thấy nhân vật "${args.character}".`);
+    process.exit(2);
+  }
   const cfg = {
     ...globalCfg,
     characterName: ch.name,
     personality: ch.personality,
-    systemPrompt: ch.systemPrompt
+    systemPrompt: ch.systemPrompt,
+    expressionOpenness: ch.expressionOpenness,
+    expressionTeasing: ch.expressionTeasing
   };
   const baseUrl = String(cfg.llmBaseUrl || '').replace(/\/+$/, '');
-  const chatModel = String(cfg.llmModel || '').trim();
+  const chatModel = args.model || String(cfg.llmModel || '').trim();
   const steps = pickSteps(args.turns);
   const totalCalls = steps.length * (args.judge ? 2 : 1);
   console.log(
-    `Nhân vật: ${ch.name} (${ch.personality}) · model chat: ${chatModel} · giám khảo: ${args.judge ? JUDGE_MODEL : 'tắt'}`
+    `Nhân vật: ${ch.name} (${ch.personality}) · model chat: ${chatModel} · giám khảo: ${args.judge ? JUDGE_MODEL : 'tắt'} · thẻ nhắc vai: ${args.persona ? 'bật' : 'tắt'}`
   );
   console.log(`${steps.length} lượt, ${totalCalls} lần gọi, khoảng ${Math.ceil((totalCalls * GAP_MS) / 60000) + 1} phút.\n`);
 
@@ -166,17 +183,22 @@ async function main() {
         updatedAt: clock
       });
     }
+    // Same persona pieces as llmService.streamChatTurn builds for a real turn.
+    const mood = moodFor(step, prevPhase);
+    const persona = args.persona ? personaForTurn({ cfg, mood }) : { expressionBlock: '', personaCard: '' };
     const assembled = assembleChatContext({
       cfg,
       memory,
       currentUserText: step.user,
-      moodBlock: formatMoodPromptBlock(moodFor(step, prevPhase)),
+      moodBlock: formatMoodPromptBlock(mood),
+      expressionBlock: persona.expressionBlock,
       nowInfo
     });
     const messages = buildTurnMessages({
       systemInstruction: assembled.systemInstruction,
       historyMessages: assembled.historyMessages,
-      userContent: `[${nowInfo.time}] ${step.user}`
+      userContent: `[${nowInfo.time}] ${step.user}`,
+      personaCard: persona.personaCard
     });
 
     if (i > 0) await sleep(GAP_MS);
@@ -219,6 +241,11 @@ async function main() {
     prevPhase = step.phase;
 
     results.push({ n: i + 1, phase: step.phase, user: step.user, reply: text, problems, judge, recallOk, error });
+    if (results.length === 3 && results.every((r) => r.problems.includes('api_error'))) {
+      console.error(`\n3 lượt đầu đều lỗi gọi model (${error}). Dừng để khỏi phí lượt gọi.`);
+      console.error('Kiểm tra "Model chat" trong Cài đặt, hoặc chạy với --model gemini-3.5-flash-lite.');
+      process.exit(1);
+    }
     const score = judge ? `${judge.in_character}/${judge.continuity}/${judge.natural}` : '—';
     const flag = problems.length ? `✗ ${problems.join(',')}` : 'OK';
     console.log(`#${String(i + 1).padStart(2)} [${step.phase.padEnd(7)}] ${flag.padEnd(22)} điểm ${score}`);
@@ -234,7 +261,7 @@ async function main() {
   const prev = latestPreviousRun(dir, file);
   fs.writeFileSync(
     path.join(dir, file),
-    JSON.stringify({ label: args.label, model: chatModel, judgeModel: args.judge ? JUDGE_MODEL : null, startedAt: new Date().toISOString(), results, summary }, null, 2)
+    JSON.stringify({ label: args.label, model: chatModel, character: ch.name, persona: args.persona, judgeModel: args.judge ? JUDGE_MODEL : null, startedAt: new Date().toISOString(), results, summary }, null, 2)
   );
 
   const fmt = (v) => (typeof v === 'number' ? v.toFixed(2) : '—');
