@@ -1,0 +1,248 @@
+# Hướng dẫn setup và tự test từng tính năng
+
+Mỗi tính năng có 4 phần:
+- **Cài đặt**: cần chỉnh gì trước.
+- **Làm**: các bước thao tác.
+- **Đúng là khi**: dấu hiệu tính năng chạy đúng.
+- **Log**: dòng log để đối chiếu.
+
+Test xong, chỉ cần nói "check log", Claude sẽ đọc log và báo lại.
+
+## 0. Chuẩn bị chung
+
+**Chạy app:** bấm đúp `start.bat` trong thư mục `lym-companion`. Hoặc chạy:
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run build; .\start.bat
+```
+
+**Sau khi sửa code hoặc đổi cài đặt lớn:** tắt hẳn app, kể cả biểu tượng ở khay hệ thống, rồi mở lại. Cửa sổ Cài đặt đang mở giữ giá trị cũ, nên đóng nó rồi mở lại trước khi bấm Lưu.
+
+**Chỗ xem kết quả:**
+
+| Ở đâu | Có gì |
+|---|---|
+| Cài đặt → **Tổng quan** | Dịch vụ nào ổn hay lỗi, lượt gọi từng model hôm nay, 3 lỗi mới nhất |
+| Cài đặt → **Thống kê và nhật ký** | Độ trễ từng lượt, toàn bộ log lỗi, nút "Mở thư mục log" |
+| `data/logs/app.log` | Log đầy đủ, giờ ghi theo UTC (giờ Việt Nam trừ 7 tiếng) |
+| `data/logs/metrics.jsonl` | Độ trễ từng lượt: chữ đầu, tiếng đầu, cả lượt |
+| `data/router-state.json` | Bộ đếm lượt gọi và thời gian nghỉ của từng model |
+
+**Chạy toàn bộ test tự động** (không gọi mạng, không đụng dữ liệu thật):
+
+```powershell
+cd "D:\My gf\lym-companion"; npm test
+```
+
+Đúng là khi: dòng cuối báo `fail 0`.
+
+---
+
+## Đợt 1: Trí nhớ và quan hệ
+
+### 1.1 Lym tự ghi nhớ khi chat (trích fact chạy nền)
+
+- **Cài đặt:** Trí nhớ của Lym → Nén ký ức → bật "Tự động nén". Model AI → "Model ghi nhớ chạy nền" có thể để trống (dùng mặc định).
+- **Làm:**
+  1. Chat 3 câu có thông tin mới về anh, ví dụ "anh mới mua con mèo tên Mướp".
+  2. Đợi 10–30 giây.
+  3. Mở Trí nhớ của Lym.
+- **Đúng là khi:**
+  - Mục "Điều Lym nhớ về anh" có dòng mới.
+  - Mục "Lym đang nhớ gì" ghi lần quét gần nhất và số thay đổi.
+  - Lượt quét chạy sau 3 câu chat, khi anh chào tạm biệt, hoặc sau 10 phút không chat.
+- **Log:** `[memory] Trích ký ức (turns): 1 thay đổi về anh...`
+  - Nếu thấy `hoãn lại: models_busy` thì model nền đang bận; app sẽ tự thử lại sau.
+
+### 1.2 Bấm "Quét ngay"
+
+- **Làm:** Trí nhớ của Lym → 🔎 Quét ngay.
+- **Đúng là khi:** dòng trạng thái đổi trong vài giây sang một trong các câu sau:
+  - "Đã quét xong: …"
+  - "Không có tin nhắn mới nào để quét."
+  - "Đang có một lượt quét khác chạy…"
+  - "Chưa quét được: …"
+
+  Không được đứng mãi ở "Đang quét đoạn chat…".
+
+### 1.3 Fact đã ghim không bị tự xóa
+
+- **Làm:**
+  1. Bấm "Ghim" ở một fact.
+  2. Chat nhiều để kho đầy (trên 80 fact), hoặc nói điều mâu thuẫn với fact đó.
+- **Đúng là khi:**
+  - Fact đã ghim vẫn còn.
+  - Lịch sử thay đổi trí nhớ có thể có dòng "− xóa (đầy)", nhưng chỉ ở fact thường.
+- Fact anh tự thêm tay cũng được bảo vệ như fact đã ghim.
+
+### 1.4 Ký ức của chính Lym (lời hứa, biệt danh, kỷ niệm)
+
+- **Làm:**
+  1. Nói "cuối tuần em nhắc anh đi cắt tóc nhé" hoặc "từ giờ anh gọi em là Mèo".
+  2. Đợi lượt quét (xem mục 1.1).
+- **Đúng là khi:**
+  - Mục "Ký ức của Lym" có lời hứa hoặc biệt danh mới.
+  - Ngày kỷ niệm được lưu dạng ngày cụ thể (ví dụ 20/12), không lưu kiểu "thứ bảy tới".
+- Thêm tay: chọn loại → gõ nội dung → (ngày) → **+ Thêm**.
+
+### 1.5 Chào tạm biệt không níu kéo
+
+- **Làm:** nói "thôi anh đi ngủ đây" hoặc "anh đi làm đây, bye em".
+- **Đúng là khi:**
+  - Lym đáp ngắn, ấm áp, chúc anh.
+  - Lym không nói "đừng đi", "ở lại với em thêm", và không hỏi vặn để giữ anh lại.
+- **Test tự động bằng model thật** (8 tình huống, khoảng 1 phút):
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:goodbye
+```
+
+Đúng là khi: dòng cuối báo `Kết quả: 8/8 PASS`.
+
+### 1.6 Chỉnh tâm trạng và mức thân bằng tay (dùng để test)
+
+- **Làm:** Trí nhớ của Lym → Tâm trạng và mối quan hệ → kéo "Độ thân thiết" → 💾 Cập nhật tâm trạng.
+- **Mức thân theo điểm:**
+
+| Điểm | Mức |
+|---|---|
+| < 25 | Mới quen |
+| 25–49 | Thân quen |
+| 50–74 | Rất thân thiết |
+| ≥ 75 | Cực kỳ gắn bó |
+
+---
+
+## Model và độ ổn định
+
+### 2.1 Chọn model bằng danh sách
+
+- **Làm:** Model AI → bấm vào ô "Model chat", "Model dự phòng" hoặc "Ưu tiên 1/2/3".
+- **Đúng là khi:** danh sách sổ xuống hiện ra, không có model đọc giọng hay tạo ảnh. Muốn có danh sách mới nhất thì bấm "↻ Tải lại danh sách model".
+
+### 2.2 Tự chuyển sang dự phòng khi model chính lỗi
+
+- **Cài đặt:**
+  - Model AI → "Dự phòng khi model chính lỗi" → bật.
+  - Model dự phòng = `gemini-3.1-flash-lite`.
+- **Làm:**
+  1. Đặt "Model chat" thành `gemini-khong-ton-tai` (gõ tay vào ô).
+  2. Bấm Lưu.
+  3. Chat vài câu.
+- **Đúng là khi:** Lym vẫn trả lời. Chữ đầu ra sau khoảng 2–4 giây.
+- **Log:** `Chuyển dự phòng LLM: gemini-khong-ton-tai → gemini-3.1-flash-lite (LLM HTTP 404 …)`
+- **Xong nhớ đổi lại** "Model chat" về `gemini-3.5-flash-lite`.
+
+### 2.3 Gửi song song khi model dự phòng chậm
+
+- **Cài đặt:** như mục 2.2 (đang chạy bằng dự phòng).
+- **Làm:** chat nhiều câu, lúc Google đông người (thường buổi tối giờ Việt Nam).
+- **Đúng là khi:** nếu dự phòng chưa có chữ sau 3 giây, app gửi thêm 1 yêu cầu; câu trả lời ra sau khoảng 5 giây thay vì khoảng 10 giây. Lúc Google rảnh thì không có gì xảy ra, như vậy là đúng.
+- **Log:** `[llm] gemini-3.1-flash-lite chưa trả lời sau 3s: gửi thêm 1 yêu cầu song song`
+
+### 2.4 Bộ đếm lượt gọi và model đang nghỉ
+
+- **Làm:** xem Tổng quan → bảng "Model Gemini". Tắt app rồi mở lại.
+- **Đúng là khi:**
+  - Số lượt hôm nay vẫn giữ sau khi mở lại.
+  - Model vừa lỗi 503 hiện "Đang nghỉ tới …".
+  - Số lượt về 0 lúc 14–15 giờ chiều giờ Việt Nam, khi Google reset hạn mức.
+- Đây là số lượt do app này gọi; con số trên trang Google còn tính các chỗ khác dùng cùng key.
+
+---
+
+## Cài đặt mới
+
+### 3.1 Tìm cài đặt
+
+- **Làm:** gõ vào ô "🔍 Tìm cài đặt..." ở đầu thanh bên, ví dụ "fallback", "micro", "base url".
+- **Đúng là khi:**
+  - Danh sách kết quả hiện ra.
+  - Bấm một kết quả (hoặc Enter) thì app nhảy đúng mục, tự mở phần "Nâng cao" nếu ô nằm trong đó, và ô nháy sáng.
+
+### 3.2 Thanh Lưu
+
+- **Đúng là khi:** thanh Lưu chỉ hiện khi có thay đổi chưa lưu, kèm số thay đổi. Bấm "Lưu và áp dụng" thì thanh biến mất.
+
+### 3.3 Thẻ trạng thái ở Tổng quan
+
+- **Làm:** bấm thẻ "Giọng đọc" hoặc "Bộ não LLM".
+- **Đúng là khi:** app nhảy sang mục tương ứng.
+
+---
+
+## Đợt 2: Tính cách ổn định
+
+Các phần dưới đây sẽ có sau khi làm xong kế hoạch
+`docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md`.
+
+### 4.1 Bộ test đánh giá tính cách
+
+- **Cài đặt:**
+  - Có API key Gemini.
+  - Chat chính đang chạy `gemini-3.5-flash-lite`.
+  - Giám khảo tự dùng `gemini-3.1-flash-lite`.
+- **Làm** (khoảng 5 phút, khoảng 60 lượt gọi):
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:persona -- --label thu
+```
+
+Chạy nhanh 10 lượt:
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:persona -- --turns 10 --label nhanh
+```
+
+- **Đúng là khi:**
+  - Có bảng điểm `đúng vai`, `liền mạch`, `tự nhiên` (thang 0–2).
+  - Có số lần vi phạm luật và `nhớ fact: x/1`.
+  - Có dòng so sánh với lần chạy trước.
+  - Có file kết quả trong `data/evals/`.
+- **Đọc kết quả:**
+  - `assistant_voice` hoặc `toi_ban` > 0 nghĩa là Lym rơi về giọng trợ lý.
+  - `nhớ fact: 0/1` nghĩa là Lym quên chuyện anh đã chuyển sang ca đêm.
+
+### 4.2 Thẻ nhắc vai (chống trôi tính cách)
+
+- **Làm:**
+  1. Chat dài hơn 20 câu, nhất là chuyện tâm sự buồn.
+  2. Mở Trí nhớ của Lym → Hội thoại gần đây.
+- **Đúng là khi:**
+  - Lym giữ giọng (xưng em, gọi anh, đúng kiểu tsundere/ngọt/lầy) tới cuối.
+  - Không có câu kiểu "Tôi hiểu cảm giác của bạn".
+  - Lịch sử chat **không** chứa đoạn "[NHẮC VAI …]".
+- **Đo bằng số:** chạy mục 4.1 trước và sau; `đúng vai` không được giảm.
+
+### 4.3 Tính cách lớn dần theo mức thân
+
+- **Làm:**
+  1. Kéo Độ thân thiết về 10 (mục 1.6).
+  2. Vào Nhân vật và cửa sổ, xem khung "Lym đang thể hiện".
+  3. Chat vài câu.
+  4. Kéo Độ thân thiết lên 90, rồi xem lại khung và chat lại.
+- **Đúng là khi:**
+  - Khung xem trước đổi theo mức thân.
+  - Ở 10, tsundere chối nhiều và hay cà khịa. Ở 90, Lym thỉnh thoảng nói thật lòng rồi ngượng, nhưng không sến và không dài dòng hơn.
+  - Lõi tính cách và cách xưng hô giữ nguyên.
+
+### 4.4 Thanh trượt "Mở lòng" và "Trêu chọc"
+
+- **Làm:**
+  1. Nhân vật và cửa sổ → Hồ sơ nhân vật → kéo "Trêu chọc" lên 95.
+  2. 💾 Lưu nhân vật này.
+  3. Chat vài câu. Làm lại với "Trêu chọc" ở 5.
+- **Đúng là khi:**
+  - Ở 95, Lym trêu nhiều hơn rõ rệt; ở 5, Lym chân thành, ít cà khịa.
+  - Khung "Lym đang thể hiện" đổi ngay khi kéo, chưa cần Lưu.
+
+### 4.5 Khôi phục phiên bản tính cách
+
+- **Làm:**
+  1. Đổi tính cách mẫu hoặc thanh trượt, rồi Lưu.
+  2. Xem danh sách lịch sử phiên bản bên dưới.
+  3. Bấm "Khôi phục" ở bản cũ.
+- **Đúng là khi:**
+  - Các giá trị quay về bản cũ.
+  - Danh sách có thêm bản vừa bị thay, tức là khôi phục cũng hoàn tác được.
+  - Danh sách giữ tối đa 10 bản.
