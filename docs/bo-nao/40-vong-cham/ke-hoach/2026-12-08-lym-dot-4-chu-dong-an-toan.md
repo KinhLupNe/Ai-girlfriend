@@ -1,5 +1,7 @@
 # Bộ não Lym đợt 4 (2.2I): chủ động, tự ngẫm, an toàn — kế hoạch làm
 
+> ⚠️ **Đã bị thay (08/12/2026), chưa code.** Theo thứ tự mới anh chốt, lõi nhân cách làm trước. Phần A (chủ động) và B (tự ngẫm, thêm bước anh duyệt) sẽ được viết lại thu gọn trên lõi mới; phần C (an toàn) tách thành gói an toàn nhỏ, độc lập. Xem [lộ trình bộ não](../../README.md). File này chỉ để tham khảo.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Trạng thái:** chờ anh duyệt. Chưa làm task nào.
@@ -22,7 +24,7 @@ Các phần nối vào app:
 
 **Tech Stack:** Electron 45 (`powerMonitor`), CommonJS, `node --test`, Vite.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md`
+**Spec:** `docs/bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md`
 
 ## Global Constraints
 

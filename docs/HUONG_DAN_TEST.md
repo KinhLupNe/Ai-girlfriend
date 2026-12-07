@@ -173,7 +173,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ## Đợt 2: Tính cách ổn định
 
-Kế hoạch: `docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md`. Số liệu trước/sau ghi ở cuối file đó.
+Kế hoạch: `docs/bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md`. Số liệu trước/sau ghi ở cuối file đó.
 
 ### 4.1 Bộ test đánh giá tính cách
 
@@ -268,7 +268,7 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --no-persona --label khong-
 
 ## Đợt 3: Cảm xúc và quan hệ
 
-Kế hoạch: `docs/superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md`. Chỗ xem kết quả: Cài đặt → **Trí nhớ của Lym** → "Tâm trạng và mối quan hệ". Bảng này có các viên trạng thái (dỗi, số ngày quen nhau) và dòng "💗 Cảm xúc".
+Kế hoạch: `docs/bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md`. Chỗ xem kết quả: Cài đặt → **Trí nhớ của Lym** → "Tâm trạng và mối quan hệ". Bảng này có các viên trạng thái (dỗi, số ngày quen nhau) và dòng "💗 Cảm xúc".
 
 ### 5.1 Độ thân tăng chậm theo từng buổi
 

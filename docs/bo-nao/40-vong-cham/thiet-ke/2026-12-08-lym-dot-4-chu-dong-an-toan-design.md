@@ -1,6 +1,8 @@
 # Bộ não Lym, đợt 4: chủ động, tự ngẫm, an toàn (thiết kế)
 
-Ngày: 2026-12-08 · Chặng: **2.2I** · Nguồn: `reports/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 13, 10 và 14, cùng phần "Chủ động tốt nhất là nhắc lại chuyện cũ" và "37% lời tạm biệt là thao túng".
+> ⚠️ **Đã bị thay (08/12/2026), chưa code.** Theo thứ tự mới anh chốt, lõi nhân cách làm trước. Phần A (chủ động) và B (tự ngẫm, thêm bước anh duyệt) sẽ được viết lại thu gọn trên lõi mới; phần C (an toàn) tách thành gói an toàn nhỏ, độc lập. Xem [lộ trình bộ não](../../README.md). File này chỉ để tham khảo.
+
+Ngày: 2026-12-08 · Chặng: **2.2I** · Nguồn: `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 13, 10 và 14, cùng phần "Chủ động tốt nhất là nhắc lại chuyện cũ" và "37% lời tạm biệt là thao túng".
 Trạng thái: **chờ anh duyệt**. Chưa có code.
 
 ## Vì sao làm

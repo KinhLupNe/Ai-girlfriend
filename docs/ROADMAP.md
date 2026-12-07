@@ -10,41 +10,27 @@
 
 ## 🔄 Đang làm
 
+**Bộ não có lộ trình riêng, duy nhất: [`docs/bo-nao/README.md`](bo-nao/README.md).** Lộ trình này xếp theo 9 khối và gộp cả 15 khuyến nghị cũ, kế hoạch "nhiều người nghe" và kiến trúc tổng quát.
+
 | | |
 |---|---|
-| **Chặng** | 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn |
-| **Nhánh** | `feat/lym-dot-4` |
-| **Trạng thái** | 📝 Đã viết thiết kế và kế hoạch, **chờ anh duyệt**. Chưa code |
-| **Thiết kế** | [specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
-| **Kế hoạch** | [plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md) (6 task) |
+| **Vừa xong** | Tổ chức lại tài liệu bộ não thành cây `docs/bo-nao/` và gộp ba kế hoạch thành một (08/12/2026, chỉ tài liệu) |
+| **Tiếp theo** | **2.2K — Lõi nhân cách dày** (khối K1 + K6). Thiết kế và nội dung nháp đã có. **Chờ anh chốt 7 câu C1–C7** rồi mới viết kế hoạch |
+| **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
+| **Nhánh** | `feat/lym-dot-4` đang chứa các commit tài liệu này. Sẽ merge khi anh đồng ý; code lõi nhân cách sẽ làm ở nhánh riêng |
 
-Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026 — [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md).
+**Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest):
+1. Tài liệu ✅
+2. Lõi nhân cách dày
+3. Đợt 4 thu gọn (chủ động nhắn + tự ngẫm có duyệt)
+4. "Một Lym, nhiều người nghe"
 
-**Việc xếp hàng ngay sau đợt 4** (anh đã đồng ý qua phiên side quest: "tài liệu trước, đợi phiên chính xong đợt 4"). Đây là **tổ chức lại tài liệu bộ não thành cây phân cấp, chưa đụng code**:
-- **Cấu trúc:**
-  - `docs/bo-nao/README.md`: bản đồ tầng, khối, trạng thái, link.
-  - `00-kien-truc/`
-  - `01-nghien-cuu/{thiet-ke-bo-nao, nhan-giong-xung-ho, nhan-cach-nhieu-vai}/`
-  - `10-tang-ben/{loi-nhan-cach, chuan-muc-ranh-gioi}/`
-  - `20-tang-trung/{nguoi-va-quan-he, tri-nho, cam-xuc-trang-thai}/`
-  - `30-tang-nhanh/{tinh-huong, ghep-ngu-canh-soat-cau}/`
-  - `40-vong-cham/` (đợt 4)
-- **Mỗi khối** có `thiet-ke/ke-hoach/bao-cao`, giữ ngày trong tên file.
-- **Theo 9 khối** của `docs/superpowers/specs/2026-12-08-kien-truc-bo-nao-tong-quat.md` (do phiên side quest viết, chưa commit).
-- **Cách làm:**
-  - Dùng `git mv` để giữ lịch sử.
-  - Sửa mọi link trong ROADMAP, CLAUDE.md, HUONG_DAN_TEST.md và các báo cáo.
-  - Tài liệu không thuộc bộ não (thiết kế Cài đặt, báo cáo 2.1b/2.3b) giữ nguyên chỗ.
-  - **Không xóa** các file side quest chưa commit:
-    - `kien-truc-bo-nao-tong-quat.md`
-    - `loi-nhan-cach-design.md`
-    - `nhan-cach-nhieu-vai-design.md`
-    - `reports/Nhân cách nhiều vai xã hội.md` và `research_notes/Nhân cách nhiều vai xã hội/`
-  - Hỏi anh trước khi push.
+Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
 **Đang chờ anh quyết hoặc làm:**
+- Trả lời 7 câu C1–C7 về lõi nhân cách.
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
-- Duyệt bản thiết kế side quest "Một Lym, nhiều người nghe" (xem chặng Giọng & người thân).
+- Merge các commit tài liệu này vào `main` và push.
 
 ---
 
@@ -59,15 +45,17 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 | 2.1c — Giảm độ trễ giọng nói | | ⬜ Chưa làm | |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
-| 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
-| 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
-| 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
-| 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn | | 📝 Kế hoạch chờ duyệt | [thiết kế](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md) |
-| 2.2J — Bộ não đợt 5: Nhớ theo nghĩa | | ⬜ Chưa làm | |
+| 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
+| 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
+| 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
+| 2.2K — Lõi nhân cách dày (K1 + K6) | | 📝 Thiết kế xong, chờ anh chốt 7 câu | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
+| 2.2I — Bộ não đợt 4 thu gọn: chủ động nhắn + tự ngẫm có duyệt (K9) | | 📝 Sẽ viết lại sau 2.2K | [bản cũ, bị thay](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
+| 2.2I-AT — Gói an toàn nhỏ (K2) | | 📝 Độc lập | phần C của [bản đợt 4 cũ](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
+| 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 📝 Thiết kế xong, làm sau cùng | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
+| 2.2J — Nhớ theo nghĩa (K4) | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
 | 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
 | 2.3b — Thiết kế lại cửa sổ Cài đặt | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [báo cáo](bao-cao/2026-12-08-2.3b-cai-dat-thiet-ke-lai.md) |
-| Giọng & người thân (side quest) | | 🔍 Nghiên cứu xong, có bản thiết kế chờ duyệt | xem chặng ở dưới |
 | 2.4 — Tính năng lớn & Cloud | v2.0.0 | ⬜ Chưa làm | |
 
 **Ghi chú phiên bản:**
@@ -260,8 +248,8 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 - [x] Đọc trước câu kế tiếp để nói liền mạch hơn
 
 #### 2.2F — Nâng cấp bộ não (đợt 1) ✅
-> Nghiên cứu: `reports/Thiết kế bộ não bạn gái ảo.md` (Mem0, Letta, Zep, LD-Agent, Replika, Nomi…) — 15 khuyến nghị, đợt 1 làm khuyến nghị 1–5
-> [Thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [Báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md)
+> Nghiên cứu: `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md` (Mem0, Letta, Zep, LD-Agent, Replika, Nomi…) — 15 khuyến nghị, đợt 1 làm khuyến nghị 1–5
+> [Thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [Kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [Báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md)
 - [x] Task 0 — Định tuyến model cho gói free:
   - lượt nền chạy chuỗi model riêng, không ăn quota chat;
   - model bị 429/503 thì "nghỉ" và chuyển dự phòng ngay.
@@ -284,7 +272,7 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 > - Reset lúc 0h giờ Pacific, khoảng 14–15h chiều giờ VN.
 
 #### 2.2G — Bộ não đợt 2: Tính cách ổn định ✅
-> Khuyến nghị 6, 12, 15 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [Báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md)
+> Khuyến nghị 6, 12, 15 · [Thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md) · [Kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md) · [Báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md)
 - [x] Thẻ nhắc vai mỗi lượt, để chat lâu không trôi về giọng trợ lý
 - [x] Cách thể hiện tính cách đổi theo 4 mức thân, lõi tính cách giữ nguyên
 - [x] Thanh trượt "Mở lòng" và "Trêu chọc" (đổi tính cách mẫu thì về mặc định)
@@ -294,7 +282,7 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 - [ ] Nhắc vai giữa phiên Live
 
 #### 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ ✅
-> Khuyến nghị 8, 9, 11 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [Báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md)
+> Khuyến nghị 8, 9, 11 · [Thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [Kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [Báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md)
 - [x] Độ thân tăng chậm theo buổi trò chuyện (không theo từng câu), tối đa +3/ngày, vắng hơn 7 ngày thì phai nhẹ
 - [x] Độ ấm áp thay đổi nhanh: tụt khi bị tổn thương, hồi khi làm lành
 - [x] Cảm xúc từng lượt tự phai dần, đưa vào lời Lym bằng chữ (không có số)
@@ -309,16 +297,42 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 - [x] Chạy eval, viết báo cáo, merge
 - [ ] Cập nhật cảm xúc / dỗi giữa phiên Live (hiện Live chỉ nạp lúc kết nối)
 
-#### 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn 📝 (kế hoạch chờ duyệt)
-> Khuyến nghị 13, 10, 14 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md)
-- [ ] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ ("hôm qua anh đi phỏng vấn sao rồi?")
-- [ ] Im lặng khi anh đang chơi game / gõ / họp; có công tắc và thanh tần suất
-- [ ] Tự ngẫm: rút ra nhận định về mối quan hệ từ nhật ký
-- [ ] Gợi ý đi ngủ khi chat khuya dài, thống kê giờ dùng mỗi ngày
-- [ ] Thoát vai và đưa đường dây nóng khi có dấu hiệu tự hại
-- [ ] Lym được phép không đồng ý, không chiều theo mọi thứ
+> **Từ 2.2I trở đi, xem chi tiết ở [lộ trình bộ não](bo-nao/README.md).** Dưới đây chỉ là checklist rút gọn.
 
-#### 2.2J — Bộ não đợt 5: Nhớ theo nghĩa ⬜
+#### 2.2K — Lõi nhân cách dày 📝 (K1 + K6)
+> [Thiết kế và nội dung nháp 3 preset](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md), 10 task dự kiến
+- [ ] Anh chốt 7 câu C1–C7 (câu chuyện của Lym, preset chính, mức trêu, ghen nhẹ, prompt tự viết, sở thích, màn sửa lõi)
+- [ ] Viết kế hoạch, anh duyệt
+- [ ] Lõi 6 lớp: ranh giới, nét tính cách, giá trị và mong muốn, câu chuyện, luật nếu–thì, câu mẫu
+- [ ] Bộ nhận diện tình huống thống nhất (gom các cờ rải rác)
+- [ ] Đo bằng `eval:persona` trước và sau
+
+#### 2.2I — Bộ não đợt 4 thu gọn 📝 (K9, viết lại sau 2.2K)
+> Bản cũ (bị thay, chỉ tham khảo): [thiết kế](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [kế hoạch](bo-nao/40-vong-cham/ke-hoach/2026-12-08-lym-dot-4-chu-dong-an-toan.md)
+- [ ] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ ("hôm qua anh đi phỏng vấn sao rồi?"); im khi anh bận; có công tắc và thanh tần suất
+- [ ] Tự ngẫm: rút ra nhận định về mối quan hệ từ nhật ký, **anh duyệt** trước khi đưa vào prompt
+
+#### 2.2I-AT — Gói an toàn nhỏ 📝 (K2, độc lập)
+- [ ] Gợi ý đi ngủ khi chat khuya dài, thống kê giờ dùng mỗi ngày
+- [ ] Thẻ hỗ trợ (115 + đường dây đã xác minh) khi có dấu hiệu tự hại; Lym gác vai dỗi/trêu
+- [ ] Lym được phép không đồng ý, không chiều theo mọi thứ, không ghen khi anh đi chơi với bạn bè
+
+#### 2.2L — Một Lym, nhiều người nghe 📝 (K2–K8, làm sau cùng)
+> [Thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md).
+> Nghiên cứu:
+> - [nhân cách nhiều vai](bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/Nh%C3%A2n%20c%C3%A1ch%20nhi%E1%BB%81u%20vai%20x%C3%A3%20h%E1%BB%99i.md)
+> - [nhận giọng và xưng hô](bo-nao/01-nghien-cuu/nhan-giong-xung-ho/Nh%E1%BA%ADn%20gi%E1%BB%8Dng%20v%C3%A0%20x%C6%B0ng%20h%C3%B4.md)
+>
+> Anh đã chốt:
+> - Lym là "bạn gái ảo";
+> - không giữ bí mật với anh;
+> - **bỏ nhận giọng**;
+> - phần gọi điện bật loa để sau.
+- [ ] Giai đoạn A–B: bảng người, khung quan hệ, cổng lọc, đổi người nghe bằng lời hoặc bằng tay
+- [ ] Giai đoạn C: xưng hô đúng (cháu–bác, con–mẹ), soát câu, nói rõ mình là AI
+- [ ] Giai đoạn D: nhớ riêng từng người, độ thân từng người, đồ thị gia đình nhỏ
+
+#### 2.2J — Nhớ theo nghĩa ⬜ (K4)
 > Khuyến nghị 7
 - [ ] Tìm ký ức theo nghĩa (embedding) kết hợp từ khóa, thử với tiếng Việt không dấu và teencode
 
@@ -355,18 +369,8 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 - [ ] Discord: tham gia voice chat, nghe và trả lời mọi người
 - [ ] Chơi game Minecraft, dùng chung tính cách và ký ức
 
-### Giọng & người thân 🔍 (side quest, anh trao đổi ở phiên riêng)
-> Nghiên cứu:
-> - `reports/Nhận giọng và xưng hô.md`
-> - `reports/Nhân cách nhiều vai xã hội.md` *(chưa commit)*
->
-> Thiết kế: `docs/superpowers/specs/2026-12-08-nhan-cach-nhieu-vai-design.md`: "Một Lym, nhiều người nghe". Chờ anh duyệt, chưa commit.
-- [ ] Nói chuyện với mẹ anh qua loa ngoài:
-  - biết đang nói với ai: code giữ chế độ `solo` / `guest` / `shared`, không để LLM đoán;
-  - xưng hô đúng (cháu–bác, con–mẹ);
-  - nhớ riêng từng người, lọc chuyện riêng của anh bằng code;
-  - nói rõ mình là AI.
-- [ ] Nhận ra giọng của anh, chạy trên máy *(bản thiết kế hiện tại chốt **không** nhận giọng; cần khử vọng trước nếu làm sau)*
+### Giọng & người thân → đã gộp vào 2.2L
+Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên.
 
 ---
 
@@ -395,11 +399,12 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 | Thư mục / file | Dùng để |
 |---|---|
 | `docs/ROADMAP.md` (file này) | Kế hoạch tổng + checklist: chặng → tính năng → việc nhỏ, kèm link |
-| `docs/superpowers/specs/` | Thiết kế từng tính năng: vì sao, mục tiêu, không làm gì, quyết định |
-| `docs/superpowers/plans/` | Kế hoạch chi tiết từng task (test trước, rồi code) |
-| `docs/bao-cao/` | **Báo cáo hoàn thành** mỗi chặng. Tên file: `YYYY-MM-DD-<mã chặng>-<tên>.md`, theo mẫu [`_MAU.md`](bao-cao/_MAU.md) |
+| `docs/bo-nao/README.md` | **Lộ trình duy nhất của bộ não**: 9 khối, ba tầng, trạng thái, link. Tài liệu bộ não (thiết kế, kế hoạch, báo cáo, nghiên cứu) nằm trong cây `docs/bo-nao/` |
+| `docs/superpowers/specs/` | Thiết kế tính năng **ngoài bộ não** (ví dụ Cài đặt) |
+| `docs/superpowers/plans/` | Kế hoạch chi tiết tính năng ngoài bộ não |
+| `docs/bao-cao/` | **Báo cáo hoàn thành** của chặng ngoài bộ não (báo cáo bộ não nằm trong khối của nó). Tên file: `YYYY-MM-DD-<mã chặng>-<tên>.md`, theo mẫu [`_MAU.md`](bao-cao/_MAU.md) |
 | `docs/HUONG_DAN_TEST.md` | Cách anh tự setup và test từng tính năng |
-| `reports/`, `research_notes/` | Báo cáo nghiên cứu |
+| `docs/bo-nao/01-nghien-cuu/` | Nghiên cứu về bộ não (báo cáo + `ghi-chu/`) |
 | `CLAUDE.md` (gốc repo) | Quy tắc và quy trình làm việc cho Claude |
 
 **Ký hiệu trạng thái:**
@@ -413,6 +418,7 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: tổ chức lại tài liệu bộ não thành `docs/bo-nao/` và gộp ba kế hoạch (15 khuyến nghị, "nhiều người nghe" A–E, kiến trúc V1–V11) thành một lộ trình theo 9 khối. Thứ tự mới: lõi nhân cách (2.2K) → đợt 4 thu gọn (2.2I) → nhiều người nghe (2.2L); gói an toàn nhỏ độc lập. Bỏ nhận giọng. Bản đợt 4 cũ bị thay.
 - 2026-12-08: xếp hàng "tổ chức lại tài liệu bộ não thành cây phân cấp" ngay sau đợt 4 (yêu cầu của anh, chuyển qua phiên side quest).
 - 2026-12-08: viết thiết kế và kế hoạch 2.2I (đợt 4), chờ anh duyệt.
 - 2026-12-08: xong 2.2H (bộ não đợt 3), merge và push.
