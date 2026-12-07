@@ -16,6 +16,7 @@ let charName = 'Lym';
 let fadeTimer = null;
 let hideTimer = null;
 let userQuoteTimer = null;
+let listeningDelayTimer = null;
 let currentMode = 'IDLE';
 let userQuoteActive = false;
 let replyStarted = false;
@@ -67,12 +68,20 @@ function showStatus(kind, text) {
 
 function setStatusState(state, hint) {
   currentMode = state || 'IDLE';
+  clearTimeout(listeningDelayTimer);
+  listeningDelayTimer = null;
 
   if (state === 'LISTENING') {
     clearTimeout(userQuoteTimer);
     userQuoteActive = false;
     replyStarted = false;
-    showStatus('wave', hint || `${charName} đang nghe...`);
+    const msg = hint || `${charName} đang nghe...`;
+    listeningDelayTimer = setTimeout(() => {
+      listeningDelayTimer = null;
+      if (currentMode === 'LISTENING') {
+        showStatus('wave', msg);
+      }
+    }, 350);
     return;
   }
 
@@ -136,6 +145,12 @@ api.onHudEvent((ev = {}) => {
     if (!userQuoteActive) {
       hideNow(0);
     }
+  } else if (ev.type === 'toast') {
+    clearTimeout(listeningDelayTimer);
+    clearTimeout(userQuoteTimer);
+    userQuoteActive = false;
+    showStatus('wave', String(ev.text || ''));
+    hideNow(1500);
   } else if (ev.type === 'fade' || ev.type === 'hide') {
     if (!userQuoteActive) {
       hideNow(0);

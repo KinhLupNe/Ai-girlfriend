@@ -1,6 +1,9 @@
 import './style.css';
 import { VrmStage } from './vrmStage.js';
 import { TurnManager, TURN_STATES } from './voice/turnManager.js';
+import { LiveAudioClient } from './voice/liveAudioClient.js';
+import { AudioQueue } from './voice/audioQueue.js';
+import { SentenceChunker } from './voice/sentenceChunker.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
 
 const api = window.lymAPI;
@@ -12,6 +15,7 @@ const stage = new VrmStage(canvas);
 // Top bar & menu DOM
 const topBar = document.getElementById('top-bar');
 const dragHandle = document.getElementById('drag-handle');
+const btnLiveMode = document.getElementById('btn-live-mode');
 const btnGameWatch = document.getElementById('btn-game-watch');
 const btnTts = document.getElementById('btn-tts');
 const iconTtsOn = document.getElementById('icon-tts-on');
@@ -81,11 +85,20 @@ let canvasLastMouse = { x: 0, y: 0 };
 let attachScreenNext = false;
 let vadMutedTemporarily = true;
 let isChatWindowOpen = false;
+let isLiveModeActive = false;
+let isLiveConnecting = false;
+let liveMicMuted = false;
+let liveVadSpeaking = false;
+let liveTurnSeq = 0;
+let activeLiveTurnId = '';
+let liveChunker = null;
+let lastLiveTranscriptText = '';
 
 function animateMicButton(level) {
   const clamped = Math.max(0, Math.min(1, level));
   btnMic.style.setProperty('--mic-level', clamped.toFixed(3));
   if (
+    (isLiveModeActive && !liveMicMuted) ||
     turnManager.state === TURN_STATES.LISTENING ||
     turnManager.state === TURN_STATES.TRANSCRIBING
   ) {
@@ -100,6 +113,7 @@ btnToggleDrawer.addEventListener('click', async () => {
   btnToggleDrawer.classList.toggle('drawer-open', isChatWindowOpen);
   if (isChatWindowOpen) {
     speechBubble.classList.add('hidden');
+    syncMicUi();
   }
 });
 
@@ -108,6 +122,7 @@ api.onChatWindowState(({ open }) => {
   btnToggleDrawer.classList.toggle('drawer-open', isChatWindowOpen);
   if (isChatWindowOpen) {
     speechBubble.classList.add('hidden');
+    syncMicUi();
   }
 });
 
@@ -240,13 +255,280 @@ const turnManager = new TurnManager({
   }
 });
 
+function isLiveHybridVoice() {
+  return config.liveOutputVoiceMode === 'minimax';
+}
+
+const liveTtsQueue = new AudioQueue({
+  api,
+  stage,
+  onSpeakingChange: (speaking) => {
+    if (!isLiveModeActive) return;
+    btnStopTurn.classList.toggle('hidden', !speaking);
+    api.pushChatLive({
+      type: 'state',
+      state: speaking ? TURN_STATES.SPEAKING : TURN_STATES.LISTENING
+    });
+  }
+});
+
+function resetLiveTtsTurn() {
+  liveChunker = null;
+  lastLiveTranscriptText = '';
+  activeLiveTurnId = '';
+}
+
+function stopLiveOutputPlayback() {
+  liveAudioClient.interruptPlayback();
+  liveTtsQueue.stopAndClear();
+  resetLiveTtsTurn();
+}
+
+const liveAudioClient = new LiveAudioClient({
+  api,
+  stage,
+  onSpeakingChange: (speaking) => {
+    if (!isLiveModeActive || isLiveHybridVoice()) return;
+    btnStopTurn.classList.toggle('hidden', !speaking);
+    api.pushChatLive({
+      type: 'state',
+      state: speaking ? TURN_STATES.SPEAKING : TURN_STATES.LISTENING
+    });
+  },
+  onMicVolume: (lvl) => {
+    if (isLiveModeActive && !liveMicMuted) {
+      animateMicButton(lvl);
+    }
+  },
+  onVadStateChange: (speaking) => {
+    liveVadSpeaking = Boolean(speaking);
+    if (isLiveModeActive) {
+      syncMicUi();
+    }
+  },
+  onError: (msg) => {
+    showBubble(`Lỗi Live Micro: ${msg}`, 'Live');
+    scheduleBubbleFade(5000);
+  }
+});
+
+function syncLiveButtonUi() {
+  if (!btnLiveMode) return;
+  btnLiveMode.classList.toggle('live-active', isLiveModeActive);
+  btnLiveMode.classList.toggle('live-connecting', isLiveConnecting);
+  btnLiveMode.title = isLiveConnecting
+    ? 'Đang kết nối Gemini 3.8 Live...'
+    : isLiveModeActive
+      ? 'Đang bật Gemini 3.8 Live — bấm để quay về Standard Mode'
+      : 'Bật chế độ Live Mode (Gemini 3.8 Live thời gian thực)';
+}
+
+async function sendToLiveSession(text, attachScreen = false) {
+  const promptText = String(text || '').trim() || 'Nhìn màn hình giúp anh xem sao.';
+  api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen } });
+  if (attachScreen && api.captureScreenOnce) {
+    const shot = await api.captureScreenOnce(config.visionSourceId || '');
+    if (shot?.ok && shot.base64) {
+      await api.liveSendVideo(shot.base64);
+    }
+  }
+  const res = await api.liveSendText(promptText);
+  if (!res?.ok && res?.error) {
+    showBubble(`Lỗi Live Mode: ${res.error}`, 'Live');
+    scheduleBubbleFade(5000);
+  }
+}
+
+async function enterLiveMode() {
+  if (isLiveConnecting || isLiveModeActive) return;
+  if (typeof api.liveConnect !== 'function') {
+    showBubble('Cần đóng và mở lại app Lym Companion để nạp backend Live Mode mới.', 'Live');
+    scheduleBubbleFade(6000);
+    return;
+  }
+  isLiveConnecting = true;
+  syncLiveButtonUi();
+
+  turnManager.interruptCurrentTurn('live_switch');
+  await turnManager.applyConfig({ ...config, micMode: 'off' });
+
+  let res;
+  try {
+    res = await api.liveConnect();
+  } catch (err) {
+    res = { ok: false, error: err?.message || 'Không kết nối được Gemini 3.8 Live.' };
+  }
+  if (!res?.ok) {
+    isLiveConnecting = false;
+    isLiveModeActive = false;
+    syncLiveButtonUi();
+    await applyRuntimeConfig(config, false);
+    showBubble(res?.error || 'Không kết nối được Gemini 3.8 Live.', 'Live');
+    scheduleBubbleFade(7000);
+    return;
+  }
+
+  liveMicMuted = false;
+  liveVadSpeaking = false;
+  resetLiveTtsTurn();
+  liveTtsQueue.setTtsEnabled(config.ttsEnabled !== false);
+  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? config.liveOutputVoiceMode : '');
+  await liveAudioClient.startMic(config.micDeviceId || '', {
+    vadGateEnabled: config.liveVadGateEnabled !== false,
+    vadSensitivity: config.vadSensitivity ?? 0.55,
+    vadSilenceMs: config.vadSilenceMs ?? 750
+  });
+  isLiveConnecting = false;
+  isLiveModeActive = true;
+  syncLiveButtonUi();
+  syncMicUi();
+  const voiceNotice =
+    config.liveOutputVoiceMode === 'minimax'
+      ? 'Đã bật Gemini Live (giọng clone MiniMax) — anh nói chuyện nha!'
+      : 'Đã kết nối Gemini 3.8 Live — anh nói chuyện trực tiếp luôn nha!';
+  showBubble(voiceNotice, 'Live Mode');
+  scheduleBubbleFade(4500);
+}
+
+async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình thường.') {
+  isLiveModeActive = false;
+  isLiveConnecting = false;
+  liveMicMuted = false;
+  liveVadSpeaking = false;
+  stopLiveOutputPlayback();
+  liveAudioClient.destroy();
+  await api.liveDisconnect().catch(() => {});
+  btnStopTurn.classList.add('hidden');
+  syncLiveButtonUi();
+  await applyRuntimeConfig(config, false);
+  if (notice) {
+    showBubble(notice, 'Standard');
+    scheduleBubbleFade(3500);
+  }
+}
+
+btnLiveMode?.addEventListener('click', () => {
+  if (isLiveModeActive || isLiveConnecting) {
+    exitLiveMode();
+  } else {
+    enterLiveMode();
+  }
+});
+
+api.onLiveEvent?.((evt = {}) => {
+  if (!evt || typeof evt !== 'object') return;
+  if (evt.type === 'audio' && evt.base64) {
+    if (isLiveModeActive && config.ttsEnabled !== false && !isLiveHybridVoice()) {
+      liveAudioClient.enqueuePcm24k(evt.base64);
+    }
+    return;
+  }
+  if (evt.type === 'interrupted') {
+    stopLiveOutputPlayback();
+    return;
+  }
+  if (evt.type === 'input_transcript' && evt.text) {
+    api.pushHudEvent({ type: 'user', text: evt.text });
+    return;
+  }
+  if (evt.type === 'output_transcript' && evt.text) {
+    const badge = `${config.badgePrefix || 'Gatebox'} · Live`;
+    api.pushHudEvent({ type: 'reply', text: evt.text });
+    api.pushChatLive({
+      type: 'stream',
+      text: evt.text,
+      meta: { emotion: 'neutral', turnId: 'live' }
+    });
+    showBubble(evt.text, badge);
+
+    if (isLiveModeActive && isLiveHybridVoice() && config.ttsEnabled !== false) {
+      if (!liveChunker) {
+        activeLiveTurnId = `live-${++liveTurnSeq}`;
+        lastLiveTranscriptText = '';
+        liveTtsQueue.startTurn(activeLiveTurnId);
+        const turnRef = activeLiveTurnId;
+        liveChunker = new SentenceChunker({
+          onSentence: (sentence) => {
+            liveTtsQueue.enqueue(turnRef, sentence, config.personality || 'neutral');
+          }
+        });
+      }
+      const nextText = String(evt.text || '');
+      let delta = '';
+      if (nextText.startsWith(lastLiveTranscriptText)) {
+        delta = nextText.slice(lastLiveTranscriptText.length);
+      } else if (nextText.length > lastLiveTranscriptText.length) {
+        let k = 0;
+        const limit = Math.min(nextText.length, lastLiveTranscriptText.length);
+        while (k < limit && nextText[k] === lastLiveTranscriptText[k]) k += 1;
+        delta = nextText.slice(k);
+      }
+      lastLiveTranscriptText = nextText;
+      if (delta) {
+        liveChunker.push(delta);
+      }
+    }
+    return;
+  }
+  if (evt.type === 'tool') {
+    if (evt.phase === 'start') {
+      showBubble(`${evt.label || evt.toolName}...`, 'Live · tool');
+    }
+    return;
+  }
+  if (evt.type === 'turn_complete') {
+    if (liveChunker) {
+      const doneTurnId = activeLiveTurnId;
+      liveChunker.finish();
+      liveTtsQueue.markStreamDone(doneTurnId);
+      resetLiveTtsTurn();
+    }
+    if (evt.userText) {
+      api.pushChatLive({ type: 'user', text: evt.userText, meta: { source: 'live' } });
+    }
+    if (evt.assistantText) {
+      api.pushChatLive({
+        type: 'final',
+        text: evt.assistantText,
+        meta: { turnId: 'live', emotion: 'neutral' }
+      });
+    }
+    scheduleBubbleFade(6000);
+    return;
+  }
+  if (evt.type === 'status') {
+    if (evt.status === 'reconnecting') {
+      isLiveConnecting = true;
+      syncLiveButtonUi();
+      showBubble('Đang nối lại phiên Gemini Live...', 'Live');
+    } else if (evt.status === 'connected') {
+      isLiveConnecting = false;
+      syncLiveButtonUi();
+    } else if (evt.status === 'error' && isLiveModeActive) {
+      showBubble(`Lỗi Live Mode: ${evt.error || 'Mất kết nối'}`, 'Live');
+      scheduleBubbleFade(6000);
+    } else if (evt.status === 'disconnected' && isLiveModeActive) {
+      exitLiveMode(evt.reason ? `Live đã ngắt (${evt.reason}), quay về Standard.` : '');
+    }
+  }
+});
+
 api.onChatExternalSend((payload = {}) => {
+  if (isLiveModeActive) {
+    sendToLiveSession(payload.text || '', Boolean(payload.attachScreen));
+    return;
+  }
   turnManager.sendText(payload.text || '', {
     attachScreen: Boolean(payload.attachScreen)
   });
 });
 
 api.onChatExternalInterrupt(() => {
+  if (isLiveModeActive) {
+    stopLiveOutputPlayback();
+    scheduleBubbleFade(3000);
+    return;
+  }
   turnManager.interruptCurrentTurn('manual');
   scheduleBubbleFade(3000);
 });
@@ -427,6 +709,10 @@ async function sendUserMessage() {
   const shouldAttach = attachScreenNext;
   attachScreenNext = false;
   btnAttachScreen.classList.remove('screen-attached');
+  if (isLiveModeActive) {
+    await sendToLiveSession(text || 'Nhìn màn hình giúp anh xem sao.', shouldAttach);
+    return;
+  }
   await turnManager.sendText(text || 'Nhìn màn hình giúp anh xem sao.', {
     attachScreen: shouldAttach
   });
@@ -441,6 +727,11 @@ chatInput.addEventListener('keydown', (e) => {
 });
 
 btnStopTurn.addEventListener('click', () => {
+  if (isLiveModeActive) {
+    stopLiveOutputPlayback();
+    scheduleBubbleFade(3000);
+    return;
+  }
   turnManager.interruptCurrentTurn('manual');
   scheduleBubbleFade(3000);
 });
@@ -517,6 +808,25 @@ if (SpeechRecognition) {
 }
 
 function syncMicUi() {
+  if (isLiveModeActive) {
+    const liveActive = !liveMicMuted;
+    const gateOpen = config.liveVadGateEnabled === false || liveVadSpeaking;
+    btnMic.classList.toggle('vad-ready', liveActive);
+    btnMic.classList.toggle('listening', liveActive && gateOpen);
+    btnMic.title = liveMicMuted
+      ? 'Mic Live đang tắt — bấm để bật lại'
+      : config.liveVadGateEnabled !== false
+        ? 'Live Mode (Silero VAD bảo vệ) — chỉ gửi khi anh nói'
+        : 'Gemini 3.8 Live đang nghe trực tiếp — bấm để tắt tiếng mic';
+    api.pushChatLive({
+      type: 'mic',
+      active: liveActive,
+      micMode: 'live',
+      muted: liveMicMuted
+    });
+    return;
+  }
+
   const isVadActive =
     config.micMode === 'vad' &&
     config.sttProvider !== 'webspeech' &&
@@ -535,6 +845,13 @@ function syncMicUi() {
       ? 'Mic đang tắt — bấm để bật nghe (VAD)'
       : 'VAD tự nghe đang bật — bấm để tạm tắt mic';
   }
+
+  api.pushChatLive({
+    type: 'mic',
+    active: isVadActive || webListening,
+    micMode: config.micMode || 'vad',
+    muted: vadMutedTemporarily
+  });
 }
 
 btnMic.addEventListener('pointerdown', async (e) => {
@@ -559,7 +876,13 @@ const stopPtt = (e) => {
 btnMic.addEventListener('pointerup', stopPtt);
 btnMic.addEventListener('pointercancel', stopPtt);
 
-btnMic.addEventListener('click', async () => {
+async function toggleMicFromUi() {
+  if (isLiveModeActive) {
+    liveMicMuted = !liveMicMuted;
+    liveAudioClient.setMuted(liveMicMuted);
+    syncMicUi();
+    return;
+  }
   if (config.micMode === 'off') {
     api.openSettings();
     return;
@@ -577,6 +900,7 @@ btnMic.addEventListener('click', async () => {
       btnMic.classList.add('listening');
       webRecognition.start();
     }
+    syncMicUi();
     return;
   }
 
@@ -587,6 +911,20 @@ btnMic.addEventListener('click', async () => {
       micMode: vadMutedTemporarily ? 'off' : 'vad'
     });
     syncMicUi();
+  }
+}
+
+btnMic.addEventListener('click', toggleMicFromUi);
+api.onChatExternalToggleMic?.(() => {
+  toggleMicFromUi();
+});
+api.onGlobalMicHotkey?.(async () => {
+  await toggleMicFromUi();
+  if (config.micMode === 'vad') {
+    api.pushHudEvent({
+      type: 'toast',
+      text: vadMutedTemporarily ? '🔇 Đã tắt micro' : '🎤 Đã bật micro'
+    });
   }
 });
 
@@ -793,7 +1131,12 @@ async function loadModelFromPath(filePath, resetTransformOnLoad = false) {
 }
 
 async function applyRuntimeConfig(nextCfg, isInitial = false) {
+  const prevCharId = config?.activeCharacterId;
   config = nextCfg || {};
+  if (!isInitial && config.activeCharacterId && prevCharId && config.activeCharacterId !== prevCharId) {
+    clearTimeout(bubbleHideTimer);
+    speechBubble.classList.add('hidden');
+  }
   syncTtsUi();
   syncFadeOnHoverUi();
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
@@ -813,15 +1156,18 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
   const effectiveMicCfg = {
     ...config,
     micMode:
-      config.sttProvider === 'webspeech'
+      isLiveModeActive || isLiveConnecting || config.sttProvider === 'webspeech'
         ? 'off'
         : vadMutedTemporarily && config.micMode === 'vad'
           ? 'off'
           : config.micMode
   };
   await turnManager.applyConfig(effectiveMicCfg);
+  liveTtsQueue.setTtsEnabled(config.ttsEnabled !== false);
+  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? config.liveOutputVoiceMode : '');
   screenWatcher.configure(config);
   syncMicUi();
+  syncLiveButtonUi();
 
   if (!isInitial && config.visionMode === 'ondemand' && screenWatcher.active) {
     screenWatcher.stop({ silent: true });
@@ -836,9 +1182,28 @@ api.onCursorPosition(({ x, y }) => {
   stage.setLookAtTarget(x, y);
 });
 
+api.onMoodUpdated?.((mood) => {
+  stage.setMoodBaseline(mood);
+});
+
+api.onVrmToolAction?.((action = {}) => {
+  if (action.emotion) {
+    stage.setEmotion(action.emotion, Number(action.holdSeconds) || 3.5);
+  }
+  if (action.gesture && action.gesture !== 'none') {
+    stage.playGesture(action.gesture, Number(action.holdSeconds) || 2.5);
+  }
+});
+
 // Boot
 async function init() {
-  const initialCfg = await api.getConfig();
+  const [initialCfg, initialMood] = await Promise.all([
+    api.getConfig(),
+    api.getMood ? api.getMood() : Promise.resolve(null)
+  ]);
+  if (initialMood) {
+    stage.setMoodBaseline(initialMood);
+  }
   await applyRuntimeConfig(initialCfg, true);
   await turnManager.sendText('', { isGreeting: true });
 }

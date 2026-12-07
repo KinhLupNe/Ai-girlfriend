@@ -54,6 +54,11 @@ let config = {};
 let fetchedLlmModels = [];
 let fetchedMinimaxVoices = [];
 let isDirty = false;
+let currentUsagePeriod = 'today';
+let lastUsageSummary = null;
+let charactersState = { characters: [], activeCharacterId: '' };
+let editingCharacterId = '';
+let editingAvatarDataUrl = '';
 let previewAudioCtx = null;
 let previewSource = null;
 
@@ -253,16 +258,24 @@ function createSearchableCombo({
 }
 
 // Tabs
+function switchTab(tab) {
+  document.querySelectorAll('.nav-item').forEach((b) =>
+    b.classList.toggle('active', b.dataset.tab === tab)
+  );
+  document.querySelectorAll('.tab-panel').forEach((p) =>
+    p.classList.toggle('active', p.id === `tab-${tab}`)
+  );
+  if (tab === 'overview') {
+    refreshTelemetry();
+    refreshUsageSummary();
+  }
+  if (tab === 'vision') refreshScreenSources();
+  if (tab === 'character') refreshCharacters();
+  if (tab === 'memory') refreshMoodPanel();
+}
+
 document.querySelectorAll('.nav-item').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.tab-panel').forEach((p) =>
-      p.classList.toggle('active', p.id === `tab-${tab}`)
-    );
-    if (tab === 'overview') refreshTelemetry();
-    if (tab === 'vision') refreshScreenSources();
-  });
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
 // Show/hide password
@@ -375,6 +388,35 @@ function populateForm(cfg) {
   $('cfg-mm-group').value = config.minimaxGroupId || '';
   $('cfg-mm-key').value = config.minimaxApiKey || '';
 
+  // Operations, Resilience & Pricing
+  $('cfg-resilience-retries').value = config.resilienceMaxRetries ?? 1;
+  $('cfg-llm-fb-enabled').checked = Boolean(config.llmFallbackEnabled);
+  $('cfg-llm-fb-url').value = config.llmFallbackBaseUrl || '';
+  $('cfg-llm-fb-model').value = config.llmFallbackModel || '';
+  $('cfg-llm-fb-key').value = config.llmFallbackApiKey || '';
+
+  $('cfg-stt-fb-enabled').checked = Boolean(config.sttFallbackEnabled);
+  $('cfg-stt-fb-provider').value = config.sttFallbackProvider || 'gemini';
+  $('cfg-stt-fb-url').value = config.sttFallbackBaseUrl || '';
+  $('cfg-stt-fb-model').value = config.sttFallbackModel || '';
+  $('cfg-stt-fb-key').value = config.sttFallbackApiKey || '';
+
+  const pricing = config.usagePricing || {};
+  $('cfg-price-llm-in').value = pricing.llmInputPer1M ?? 0.15;
+  $('cfg-price-llm-out').value = pricing.llmOutputPer1M ?? 0.6;
+  $('cfg-price-minimax').value = pricing.minimaxPer1MChars ?? 50.0;
+  $('cfg-price-stt').value = pricing.sttPerHour ?? 0.04;
+  $('cfg-price-vision').value = pricing.visionPerImage ?? 0.0005;
+
+  // 4-Tier Memory Settings
+  $('cfg-mem-auto-compress').checked = config.memoryAutoCompress !== false;
+  $('cfg-mem-threshold').value = config.memoryCompressThreshold ?? 16;
+  $('cfg-mem-working').value = config.memoryWorkingMessages ?? 12;
+  $('cfg-mem-budget').value = config.memoryContextBudget ?? 8000;
+  $('cfg-mem-sep-model').checked = Boolean(config.memorySeparateModel);
+  $('cfg-mem-model').value = config.memoryModel || '';
+  $('cfg-mem-chain').value = (config.memoryModelChain || []).join(', ');
+
   // Voice & Chat
   $('cfg-llm-model').value = config.llmModel || '';
   $('cfg-mic-mode').value = config.micMode || 'vad';
@@ -383,6 +425,9 @@ function populateForm(cfg) {
   $('val-vad-sens').textContent = Number($('cfg-vad-sens').value).toFixed(2);
   $('cfg-vad-silence').value = config.vadSilenceMs ?? 750;
   $('val-vad-silence').textContent = `${$('cfg-vad-silence').value}ms`;
+  $('cfg-vad-engine').value = config.vadEngine || 'silero';
+  $('cfg-vad-sys-audio').value = config.vadSystemAudioMode || 'adaptive';
+  $('cfg-mic-hotkey').value = config.micGlobalHotkey ?? 'Alt+V';
   $('cfg-barge-in').checked = config.bargeInEnabled !== false;
   $('cfg-barge-hold').value = config.bargeInHoldMs ?? 220;
 
@@ -404,7 +449,22 @@ function populateForm(cfg) {
   $('cfg-edge-voice').value = config.edgeVoice || 'vi-VN-HoaiMyNeural';
   $('cfg-tts-normalize').checked = config.ttsNormalizeEnabled !== false;
   $('cfg-tts-dict').value = formatPronunciationDict(config.ttsPronunciationDict);
-  $('minimax-section').classList.toggle('hidden', $('cfg-tts-provider').value !== 'minimax');
+
+  // Live Mode
+  $('cfg-live-model').value = config.liveModel || 'gemini-3.8-live';
+  $('cfg-live-voice').value = config.liveVoice || 'Aoede';
+  $('cfg-live-output-voice-mode').value = config.liveOutputVoiceMode || 'native';
+  $('cfg-live-thinking-level').value = config.liveThinkingLevel || 'low';
+  $('cfg-live-api-key').value = config.liveApiKey || '';
+  $('cfg-live-vad-gate').checked = config.liveVadGateEnabled !== false;
+  $('cfg-live-compression').checked = config.liveContextCompression !== false;
+  $('cfg-live-reconnect').checked = config.liveAutoReconnect !== false;
+  $('cfg-live-tools').checked = config.liveToolsEnabled !== false;
+  syncTtsProviderVisibility();
+  $('live-thinking-row').classList.toggle(
+    'hidden',
+    $('cfg-live-model').value !== 'gemini-3.8-live-extended-thinking'
+  );
 
   // Vision
   $('cfg-vision-mode').value = config.visionMode || 'smart';
@@ -419,11 +479,6 @@ function populateForm(cfg) {
     : 'Mặc định: Màn hình chính';
 
   // Character & Overlay
-  $('cfg-char-name').value = config.characterName || 'Lym';
-  $('cfg-badge-prefix').value = config.badgePrefix || 'Gatebox';
-  $('cfg-personality').value = config.personality || 'tsundere';
-  $('cfg-system-prompt').value = config.systemPrompt || PRESET_PROMPTS.tsundere;
-  $('cfg-vrm-path').value = config.defaultVrmPath || '';
   $('cfg-corner').value = config.corner || 'left';
   $('cfg-win-w').value = config.windowWidth || 460;
   $('cfg-win-h').value = config.windowHeight || 660;
@@ -431,9 +486,179 @@ function populateForm(cfg) {
   $('cfg-chat-visible').checked = config.chatVisible !== false;
   $('cfg-look-cursor').checked = config.lookAtCursor !== false;
 
+  // Tools & Opera Extension Bridge
+  $('cfg-tools-enabled').checked = config.toolsEnabled !== false;
+  $('cfg-tools-vrm-enabled').checked = config.toolsVrmEnabled !== false;
+  $('cfg-tools-reply-mode').value = config.toolsReplyMode || 'normal';
+  $('cfg-tools-max-rounds').value = config.toolsMaxRounds ?? 6;
+  $('cfg-tools-filler-enabled').checked = Boolean(config.toolsFillerEnabled);
+  $('cfg-tools-media-enabled').checked = config.toolsMediaEnabled !== false;
+  $('cfg-tools-shell-enabled').checked = Boolean(config.toolsShellEnabled);
+  $('cfg-tools-shell-safeguard').checked = config.toolsShellSafeGuard !== false;
+  $('cfg-tools-shell-confirm').checked = config.toolsShellConfirm !== false;
+  $('cfg-tools-web-enabled').checked = config.toolsWebEnabled !== false;
+  $('cfg-tools-opera-ext-enabled').checked = Boolean(config.toolsOperaExtEnabled);
+  $('cfg-opera-bridge-port').value = config.operaBridgePort || 17325;
+  $('cfg-opera-bridge-token').value = config.operaBridgeToken || '';
+  $('cfg-opera-use-debugger').checked = config.operaUseDebugger !== false;
+  $('cfg-opera-reuse-tabs').checked = config.operaReuseTabs !== false;
+  $('cfg-opera-prune-snapshots').checked = config.operaPruneOldSnapshots !== false;
+  $('cfg-opera-confirm-send').checked = Boolean(config.operaConfirmSendAndCall);
+  $('cfg-opera-auto-detach').value = config.operaAutoDetachSec ?? 15;
+  $('cfg-opera-max-elements').value = config.operaMaxElements ?? 60;
+  $('cfg-opera-blocked-domains').value = config.operaBlockedDomains || '';
+
+  if (!editingCharacterId || editingCharacterId === config.activeCharacterId) {
+    const activeChar = charactersState.characters.find(
+      (c) => c.id === (config.activeCharacterId || charactersState.activeCharacterId)
+    );
+    if (activeChar) {
+      populateCharacterEditor(activeChar);
+    } else {
+      $('cfg-char-name').value = config.characterName || 'Lym';
+      $('cfg-badge-prefix').value = config.badgePrefix || 'Gatebox';
+      $('cfg-personality').value = config.personality || 'tsundere';
+      $('cfg-system-prompt').value = config.systemPrompt || PRESET_PROMPTS.tsundere;
+      $('cfg-vrm-path').value = config.defaultVrmPath || '';
+    }
+  }
+
   renderOverviewCards(config);
   syncModuleProviderBadges();
   setDirty(false);
+}
+
+function getCharInitials(name = 'L') {
+  const parts = String(name || 'L').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'L';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function renderCharAvatarBox(el, charObj) {
+  if (!el) return;
+  el.innerHTML = '';
+  if (charObj?.avatar) {
+    const img = document.createElement('img');
+    img.src = charObj.avatar;
+    img.alt = charObj.name || '';
+    el.appendChild(img);
+    el.style.background = 'transparent';
+  } else {
+    el.textContent = getCharInitials(charObj?.name || 'L');
+    el.style.background = '';
+  }
+}
+
+function populateCharacterEditor(charObj) {
+  if (!charObj) return;
+  editingCharacterId = charObj.id;
+  editingAvatarDataUrl = charObj.avatar || '';
+  const isActive = charObj.id === charactersState.activeCharacterId;
+  $('char-editor-title').textContent = isActive
+    ? `Hồ sơ & Giọng nói: ${charObj.name} (Đang dùng)`
+    : `Hồ sơ & Giọng nói: ${charObj.name}`;
+  renderCharAvatarBox($('char-avatar-preview'), charObj);
+  $('cfg-char-name').value = charObj.name || 'Lym';
+  $('cfg-badge-prefix').value = charObj.badgePrefix || 'Gatebox';
+  $('cfg-personality').value = charObj.personality || 'tsundere';
+  $('cfg-system-prompt').value = charObj.systemPrompt || PRESET_PROMPTS.tsundere;
+  $('cfg-vrm-path').value = charObj.vrmPath || '';
+
+  const voiceOn = Boolean(charObj.voiceOverride);
+  $('cfg-char-voice-override').checked = voiceOn;
+  $('char-voice-override-box').classList.toggle('hidden', !voiceOn);
+  $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'minimax';
+  $('cfg-char-mm-speed').value = charObj.minimaxSpeed ?? config.minimaxSpeed ?? 1.0;
+  $('cfg-char-mm-voice').value = charObj.minimaxVoiceId || config.minimaxVoiceId || '';
+  $('cfg-char-edge-voice').value = charObj.edgeVoice || config.edgeVoice || 'vi-VN-HoaiMyNeural';
+
+  const delBtn = $('btn-char-delete');
+  if (delBtn) delBtn.disabled = charactersState.characters.length <= 1;
+  const actBtn = $('btn-char-activate');
+  if (actBtn) actBtn.disabled = isActive;
+}
+
+function gatherCharacterForm() {
+  return {
+    name: $('cfg-char-name').value.trim() || 'Lym',
+    badgePrefix: $('cfg-badge-prefix').value.trim() || 'Gatebox',
+    avatar: editingAvatarDataUrl,
+    personality: $('cfg-personality').value,
+    systemPrompt: $('cfg-system-prompt').value.trim(),
+    vrmPath: $('cfg-vrm-path').value.trim(),
+    voiceOverride: $('cfg-char-voice-override').checked,
+    ttsProvider: $('cfg-char-tts-provider').value,
+    minimaxSpeed: Number($('cfg-char-mm-speed').value) || 1.0,
+    minimaxVoiceId: $('cfg-char-mm-voice').value.trim(),
+    edgeVoice: $('cfg-char-edge-voice').value
+  };
+}
+
+function renderCharacterCards() {
+  const grid = $('character-cards-grid');
+  if (!grid) return;
+  const list = charactersState.characters || [];
+  grid.innerHTML = '';
+
+  list.forEach((c) => {
+    const isActive = c.id === charactersState.activeCharacterId;
+    const isSelected = c.id === editingCharacterId;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'char-card' + (isSelected ? ' selected' : '');
+
+    const avatar = document.createElement('div');
+    avatar.className = 'char-avatar-circle';
+    renderCharAvatarBox(avatar, c);
+
+    const meta = document.createElement('div');
+    meta.className = 'char-card-meta';
+
+    const top = document.createElement('div');
+    top.className = 'char-card-top';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'char-card-name';
+    nameSpan.textContent = c.name || 'Lym';
+    top.appendChild(nameSpan);
+    if (isActive) {
+      const badge = document.createElement('span');
+      badge.className = 'char-badge-active';
+      badge.textContent = 'Đang dùng';
+      top.appendChild(badge);
+    }
+
+    const sub = document.createElement('div');
+    sub.className = 'char-card-sub';
+    sub.textContent = `${c.personality || 'tsundere'}${c.voiceOverride ? ' · Giọng riêng' : ''}`;
+
+    meta.appendChild(top);
+    meta.appendChild(sub);
+    card.appendChild(avatar);
+    card.appendChild(meta);
+
+    card.addEventListener('click', () => {
+      populateCharacterEditor(c);
+      renderCharacterCards();
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+async function refreshCharacters(preferId = null) {
+  if (!api.listCharacters) return;
+  const state = await api.listCharacters();
+  charactersState = state || { characters: [], activeCharacterId: '' };
+  const targetId = preferId || editingCharacterId || charactersState.activeCharacterId;
+  const targetChar =
+    charactersState.characters.find((c) => c.id === targetId) ||
+    charactersState.characters.find((c) => c.id === charactersState.activeCharacterId) ||
+    charactersState.characters[0];
+  if (targetChar) {
+    populateCharacterEditor(targetChar);
+  }
+  renderCharacterCards();
 }
 
 function formatPronunciationDict(dict) {
@@ -503,6 +728,9 @@ function gatherForm() {
     micDeviceId: $('cfg-mic-device').value,
     vadSensitivity: Number($('cfg-vad-sens').value),
     vadSilenceMs: Number($('cfg-vad-silence').value),
+    vadEngine: $('cfg-vad-engine').value || 'silero',
+    vadSystemAudioMode: $('cfg-vad-sys-audio').value || 'adaptive',
+    micGlobalHotkey: $('cfg-mic-hotkey').value.trim(),
     bargeInEnabled: $('cfg-barge-in').checked,
     bargeInHoldMs: Number($('cfg-barge-hold').value) || 220,
 
@@ -519,6 +747,16 @@ function gatherForm() {
     ttsNormalizeEnabled: $('cfg-tts-normalize').checked,
     ttsPronunciationDict: parsePronunciationDict($('cfg-tts-dict').value),
 
+    liveModel: $('cfg-live-model').value || 'gemini-3.8-live',
+    liveVoice: $('cfg-live-voice').value || 'Aoede',
+    liveOutputVoiceMode: $('cfg-live-output-voice-mode').value || 'native',
+    liveThinkingLevel: $('cfg-live-thinking-level').value || 'low',
+    liveApiKey: $('cfg-live-api-key').value.trim(),
+    liveVadGateEnabled: $('cfg-live-vad-gate').checked,
+    liveContextCompression: $('cfg-live-compression').checked,
+    liveAutoReconnect: $('cfg-live-reconnect').checked,
+    liveToolsEnabled: $('cfg-live-tools').checked,
+
     visionMode: $('cfg-vision-mode').value,
     weatherCity: $('cfg-weather-city').value.trim(),
     visionIntervalSec: Number($('cfg-vision-interval').value) || 20,
@@ -528,23 +766,103 @@ function gatherForm() {
     visionUseSeparateModel: $('cfg-vision-sep-model').checked,
     visionModel: $('cfg-vision-model').value.trim(),
 
-    characterName: $('cfg-char-name').value.trim() || 'Lym',
-    badgePrefix: $('cfg-badge-prefix').value.trim() || 'Gatebox',
-    personality: $('cfg-personality').value,
-    systemPrompt: $('cfg-system-prompt').value.trim(),
-    defaultVrmPath: $('cfg-vrm-path').value.trim(),
+    characterName:
+      !editingCharacterId || editingCharacterId === charactersState.activeCharacterId
+        ? $('cfg-char-name').value.trim() || 'Lym'
+        : config.characterName || 'Lym',
+    badgePrefix:
+      !editingCharacterId || editingCharacterId === charactersState.activeCharacterId
+        ? $('cfg-badge-prefix').value.trim() || 'Gatebox'
+        : config.badgePrefix || 'Gatebox',
+    personality:
+      !editingCharacterId || editingCharacterId === charactersState.activeCharacterId
+        ? $('cfg-personality').value
+        : config.personality || 'tsundere',
+    systemPrompt:
+      !editingCharacterId || editingCharacterId === charactersState.activeCharacterId
+        ? $('cfg-system-prompt').value.trim()
+        : config.systemPrompt || '',
+    defaultVrmPath:
+      !editingCharacterId || editingCharacterId === charactersState.activeCharacterId
+        ? $('cfg-vrm-path').value.trim()
+        : config.defaultVrmPath || '',
     corner: $('cfg-corner').value,
     windowWidth: Number($('cfg-win-w').value) || 460,
     windowHeight: Number($('cfg-win-h').value) || 660,
     alwaysOnTop: $('cfg-always-on-top').checked,
     chatVisible: $('cfg-chat-visible').checked,
-    lookAtCursor: $('cfg-look-cursor').checked
+    lookAtCursor: $('cfg-look-cursor').checked,
+
+    resilienceMaxRetries: Math.max(0, Math.min(3, Number($('cfg-resilience-retries').value) || 0)),
+    llmFallbackEnabled: $('cfg-llm-fb-enabled').checked,
+    llmFallbackBaseUrl: $('cfg-llm-fb-url').value.trim(),
+    llmFallbackModel: $('cfg-llm-fb-model').value.trim(),
+    llmFallbackApiKey: $('cfg-llm-fb-key').value.trim(),
+    sttFallbackEnabled: $('cfg-stt-fb-enabled').checked,
+    sttFallbackProvider: $('cfg-stt-fb-provider').value,
+    sttFallbackBaseUrl: $('cfg-stt-fb-url').value.trim(),
+    sttFallbackModel: $('cfg-stt-fb-model').value.trim(),
+    sttFallbackApiKey: $('cfg-stt-fb-key').value.trim(),
+    usagePricing: {
+      llmInputPer1M: Math.max(0, Number($('cfg-price-llm-in').value) || 0),
+      llmOutputPer1M: Math.max(0, Number($('cfg-price-llm-out').value) || 0),
+      minimaxPer1MChars: Math.max(0, Number($('cfg-price-minimax').value) || 0),
+      sttPerHour: Math.max(0, Number($('cfg-price-stt').value) || 0),
+      visionPerImage: Math.max(0, Number($('cfg-price-vision').value) || 0)
+    },
+    memoryAutoCompress: $('cfg-mem-auto-compress').checked,
+    memoryCompressThreshold: Math.max(8, Math.min(40, Number($('cfg-mem-threshold').value) || 16)),
+    memoryWorkingMessages: Math.max(6, Math.min(30, Number($('cfg-mem-working').value) || 12)),
+    memoryContextBudget: Math.max(2000, Math.min(32000, Number($('cfg-mem-budget').value) || 8000)),
+    memorySeparateModel: $('cfg-mem-sep-model').checked,
+    memoryModel: $('cfg-mem-model').value.trim(),
+    memoryModelChain: $('cfg-mem-chain').value.split(',').map((m) => m.trim()).filter(Boolean),
+
+    toolsEnabled: $('cfg-tools-enabled').checked,
+    toolsVrmEnabled: $('cfg-tools-vrm-enabled').checked,
+    toolsReplyMode: $('cfg-tools-reply-mode').value || 'normal',
+    toolsMaxRounds: Math.max(
+      2,
+      Math.min(10, Math.round(Number($('cfg-tools-max-rounds').value) || 6))
+    ),
+    toolsFillerEnabled: $('cfg-tools-filler-enabled').checked,
+    toolsMediaEnabled: $('cfg-tools-media-enabled').checked,
+    toolsShellEnabled: $('cfg-tools-shell-enabled').checked,
+    toolsShellSafeGuard: $('cfg-tools-shell-safeguard').checked,
+    toolsShellConfirm: $('cfg-tools-shell-confirm').checked,
+    toolsWebEnabled: $('cfg-tools-web-enabled').checked,
+    toolsOperaExtEnabled: $('cfg-tools-opera-ext-enabled').checked,
+    operaBridgePort: Math.max(
+      1024,
+      Math.min(65535, Math.round(Number($('cfg-opera-bridge-port').value) || 17325))
+    ),
+    operaBridgeToken: $('cfg-opera-bridge-token').value.trim(),
+    operaUseDebugger: $('cfg-opera-use-debugger').checked,
+    operaReuseTabs: $('cfg-opera-reuse-tabs').checked,
+    operaPruneOldSnapshots: $('cfg-opera-prune-snapshots').checked,
+    operaConfirmSendAndCall: $('cfg-opera-confirm-send').checked,
+    operaAutoDetachSec: Math.max(
+      0,
+      Math.min(120, Math.round(Number($('cfg-opera-auto-detach').value ?? 15)))
+    ),
+    operaMaxElements: Math.max(
+      20,
+      Math.min(120, Math.round(Number($('cfg-opera-max-elements').value ?? 60)))
+    ),
+    operaBlockedDomains: $('cfg-opera-blocked-domains').value.trim()
   };
 }
 
 // Mark dirty on input change
 document.querySelectorAll('input, select, textarea').forEach((el) => {
-  if (el.id === 'input-new-fact') return;
+  if (
+    el.id === 'input-new-fact' ||
+    el.id === 'cfg-mood-pleasure' ||
+    el.id === 'cfg-mood-energy' ||
+    el.id === 'cfg-mood-affection'
+  ) {
+    return;
+  }
   el.addEventListener('change', () => setDirty(true));
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
     el.addEventListener('input', () => setDirty(true));
@@ -588,9 +906,12 @@ $('cfg-stt-preset').addEventListener('change', () => {
   setDirty(true);
 });
 
-$('cfg-tts-provider').addEventListener('change', () => {
-  $('minimax-section').classList.toggle('hidden', $('cfg-tts-provider').value !== 'minimax');
-});
+function syncTtsProviderVisibility() {
+  const ttsProv = $('cfg-tts-provider')?.value || 'minimax';
+  $('minimax-section')?.classList.toggle('hidden', ttsProv !== 'minimax');
+}
+
+$('cfg-tts-provider').addEventListener('change', syncTtsProviderVisibility);
 
 $('cfg-personality').addEventListener('change', () => {
   const p = PRESET_PROMPTS[$('cfg-personality').value];
@@ -646,6 +967,62 @@ $('btn-test-tts-provider').addEventListener('click', () =>
   runTtsTest($('status-test-tts-provider'))
 );
 $('btn-test-tts').addEventListener('click', () => runTtsTest($('tts-test-status')));
+
+$('cfg-live-model')?.addEventListener('change', () => {
+  $('live-thinking-row')?.classList.toggle(
+    'hidden',
+    $('cfg-live-model').value !== 'gemini-3.8-live-extended-thinking'
+  );
+});
+
+$('btn-test-live')?.addEventListener('click', async () => {
+  const btn = $('btn-test-live');
+  const st = $('status-test-live');
+  if (typeof api.liveTest !== 'function') {
+    setStatus(st, false, 'Cần đóng và mở lại app Lym Companion để nạp backend Live Mode mới.');
+    return;
+  }
+  btn.disabled = true;
+  setStatus(st, null, 'Đang kết nối WebSocket Gemini Live...');
+  try {
+    const res = await api.liveTest(gatherForm());
+    setStatus(
+      st,
+      res?.ok,
+      res?.ok ? `Kết nối thành công (${res.model})` : `Lỗi: ${res?.error || 'Không rõ'}`
+    );
+  } catch (err) {
+    setStatus(st, false, `Lỗi: ${err?.message || 'Không thể kiểm tra Live Mode'}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btn-test-llm-fb').addEventListener('click', async () => {
+  const btn = $('btn-test-llm-fb');
+  const st = $('status-test-llm-fb');
+  btn.disabled = true;
+  setStatus(st, null, 'Đang kiểm tra...');
+  try {
+    const res = await api.testLlmFallback(gatherForm());
+    setStatus(st, res.ok, res.ok ? res.message : res.error);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btn-test-stt-fb').addEventListener('click', async () => {
+  const btn = $('btn-test-stt-fb');
+  const st = $('status-test-stt-fb');
+  btn.disabled = true;
+  setStatus(st, null, 'Đang kiểm tra...');
+  try {
+    const res = await api.testSttFallback(gatherForm());
+    setStatus(st, res.ok, res.ok ? res.message : res.error);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // Fetch models & voices
 $('btn-fetch-llm-models').addEventListener('click', async () => {
@@ -894,13 +1271,17 @@ function renderOverviewCards(cfg) {
     },
     {
       title: 'Giọng nói (TTS)',
-      ready:
-        cfg.ttsProvider === 'edge' || Boolean((cfg.minimaxApiKey || '').trim()),
+      ready: cfg.ttsProvider === 'edge' ? true : Boolean((cfg.minimaxApiKey || '').trim()),
       label:
-        cfg.ttsProvider === 'edge' || (cfg.minimaxApiKey || '').trim()
-          ? 'Sẵn sàng'
-          : 'Thiếu MiniMax Key',
-      sub: cfg.ttsProvider === 'edge' ? cfg.edgeVoice : cfg.minimaxVoiceName || cfg.minimaxVoiceId
+        cfg.ttsProvider === 'edge'
+          ? 'Edge TTS · Sẵn sàng'
+          : (cfg.minimaxApiKey || '').trim()
+            ? 'MiniMax · Sẵn sàng'
+            : 'Thiếu MiniMax Key',
+      sub:
+        cfg.ttsProvider === 'edge'
+          ? cfg.edgeVoice
+          : cfg.minimaxVoiceName || cfg.minimaxVoiceId
     },
     {
       title: 'Xem màn hình',
@@ -912,6 +1293,22 @@ function renderOverviewCards(cfg) {
             ? 'Cổ vũ game'
             : 'Khi cần mới nói',
       sub: cfg.visionSourceName || 'Màn hình chính'
+    },
+    {
+      title: 'Gemini Live Mode',
+      ready: Boolean(
+        (cfg.liveApiKey || '').trim() ||
+          (cfg.sttProvider === 'gemini' && (cfg.sttApiKey || '').trim()) ||
+          (cfg.sttFallbackProvider === 'gemini' && (cfg.sttFallbackApiKey || '').trim()) ||
+          ((cfg.llmBaseUrl || '').includes('generativelanguage.googleapis.com') && (cfg.llmApiKey || '').trim())
+      ),
+      label:
+        (cfg.liveApiKey || '').trim() ||
+        (cfg.sttProvider === 'gemini' && (cfg.sttApiKey || '').trim()) ||
+        ((cfg.llmBaseUrl || '').includes('generativelanguage.googleapis.com') && (cfg.llmApiKey || '').trim())
+          ? 'Sẵn sàng (Bấm LIVE)'
+          : 'Thiếu Gemini Key',
+      sub: `${cfg.liveModel || 'gemini-3.8-live'} · ${cfg.liveOutputVoiceMode === 'minimax' ? 'Giọng clone MiniMax' : cfg.liveVoice || 'Aoede'}`
     }
   ];
 
@@ -927,6 +1324,74 @@ function renderOverviewCards(cfg) {
     grid.appendChild(el);
   });
 }
+
+function formatCompactNum(n) {
+  const num = Number(n) || 0;
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}k`;
+  return String(Math.round(num));
+}
+
+function formatAudioDuration(sec) {
+  const s = Math.round(Number(sec) || 0);
+  if (s >= 60) {
+    return `${Math.floor(s / 60)}m ${s % 60}s`;
+  }
+  return `${s}s`;
+}
+
+function renderUsageGrid(summary) {
+  const grid = $('usage-metrics-grid');
+  if (!grid || !summary) return;
+  const bucket = summary[currentUsagePeriod] || summary.today || {};
+  const totalTok = (bucket.llmInputTokens || 0) + (bucket.llmOutputTokens || 0);
+  const usd = Number(bucket.estimatedUsd || 0).toFixed(4);
+
+  grid.innerHTML = `
+    <div class="metric-box">
+      <div class="metric-label">LLM (${bucket.llmCalls || 0} lượt)</div>
+      <div class="metric-value">${formatCompactNum(totalTok)} tok</div>
+      <div class="metric-sub">In ${formatCompactNum(bucket.llmInputTokens)} · Out ${formatCompactNum(bucket.llmOutputTokens)}</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">TTS (${bucket.ttsCalls || 0} câu)</div>
+      <div class="metric-value">${formatCompactNum(bucket.ttsMinimaxChars)} ký tự</div>
+      <div class="metric-sub">MiniMax · Edge ${formatCompactNum(bucket.ttsEdgeChars)} ký tự</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">STT &amp; Vision</div>
+      <div class="metric-value">${formatAudioDuration(bucket.sttAudioSec)} · ${bucket.visionCalls || 0} ảnh</div>
+      <div class="metric-sub">Dự phòng: ${bucket.fallbackCount || 0} lần</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Ước tính chi phí</div>
+      <div class="metric-value">$${usd}</div>
+      <div class="metric-sub">Theo đơn giá cấu hình</div>
+    </div>
+  `;
+}
+
+async function refreshUsageSummary() {
+  if (!api.getUsageSummary) return;
+  lastUsageSummary = await api.getUsageSummary();
+  renderUsageGrid(lastUsageSummary);
+}
+
+document.querySelectorAll('.period-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentUsagePeriod = btn.dataset.usagePeriod || 'today';
+    document.querySelectorAll('.period-btn').forEach((b) =>
+      b.classList.toggle('active', b === btn)
+    );
+    if (lastUsageSummary) renderUsageGrid(lastUsageSummary);
+    else refreshUsageSummary();
+  });
+});
+
+$('btn-reset-usage').addEventListener('click', async () => {
+  lastUsageSummary = await api.resetUsage();
+  renderUsageGrid(lastUsageSummary);
+});
 
 async function refreshTelemetry() {
   const snap = await api.getTelemetry();
@@ -965,30 +1430,340 @@ async function refreshTelemetry() {
   errList.innerHTML = '';
   const errs = snap?.errors || [];
   if (errs.length === 0) {
-    errList.innerHTML = '<div class="log-item" style="color:#86efac">Không có lỗi nào được ghi nhận.</div>';
+    errList.innerHTML = '<div class="log-item" style="color:#86efac">Không có lỗi hoặc cảnh báo nào được ghi nhận.</div>';
   } else {
     errs.slice(0, 15).forEach((e) => {
       const div = document.createElement('div');
-      div.className = 'log-item';
+      const lvl = e.level === 'warn' ? 'warn' : 'error';
+      div.className = `log-item ${lvl}`;
       const time = new Date(e.ts).toLocaleTimeString('vi-VN', { hour12: false });
-      div.textContent = `[${time}] [${e.module}] ${e.message}`;
+      div.textContent = `[${time}] [${lvl.toUpperCase()}] [${e.module}] ${e.message}`;
       errList.appendChild(div);
     });
   }
 }
 
-$('btn-refresh-telemetry').addEventListener('click', refreshTelemetry);
+$('btn-refresh-telemetry').addEventListener('click', () => {
+  refreshTelemetry();
+  refreshUsageSummary();
+});
 $('btn-clear-telemetry').addEventListener('click', async () => {
   await api.clearTelemetry();
   refreshTelemetry();
 });
+$('btn-open-log-dir').addEventListener('click', async () => {
+  const res = await api.openLogDir();
+  if (!res?.ok) {
+    setStatus($('diag-status'), false, res?.error || 'Không mở được thư mục log');
+  }
+});
+$('btn-export-diag').addEventListener('click', async () => {
+  const st = $('diag-status');
+  const res = await api.exportDiagnostics();
+  if (res?.ok) setStatus(st, true, `Đã xuất: ${res.filePath}`);
+  else if (!res?.canceled) setStatus(st, false, res?.error || 'Lỗi xuất báo cáo');
+});
+
+// ---- "Lym đang nhớ gì" panel ----
+const SELF_KIND_LABELS = {
+  promise: 'Lời hứa',
+  nickname: 'Biệt danh',
+  anniversary: 'Kỷ niệm',
+  opinion: 'Quan điểm',
+  inside_joke: 'Chuyện riêng',
+  ritual: 'Thói quen'
+};
+const SELF_KIND_ORDER = ['promise', 'nickname', 'anniversary', 'opinion', 'inside_joke', 'ritual'];
+let lastRenderedMemory = null;
+
+function formatClock(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+}
+
+const LOG_REASON_LABELS = {
+  turns: 'sau vài lượt chat',
+  hint: 'theo gợi ý của Lym',
+  farewell: 'khi anh chào tạm biệt',
+  idle: 'sau 10 phút im lặng',
+  retry: 'thử lại',
+  manual: 'anh bấm Quét ngay'
+};
+
+const LOG_ERROR_LABELS = {
+  models_busy: 'các model trí nhớ đang bận, sẽ thử lại',
+  no_api_key: 'chưa có API key',
+  invalid_json: 'model trả kết quả hỏng, sẽ thử lại',
+  skipped_batch: 'bỏ qua 1 đoạn chat sau 3 lần model trả kết quả hỏng'
+};
+
+function logErrorLabel(code) {
+  return LOG_ERROR_LABELS[code] || code || '';
+}
+
+function renderMemOverview(mem) {
+  const runs = Array.isArray(mem?.memoryLog) ? mem.memoryLog : [];
+  const lastExtract = runs.find((r) => r.kind === 'extract');
+  const st = $('mem-scan-status');
+  if (!lastExtract) {
+    setStatus(st, null, 'Lần quét gần nhất: chưa có');
+  } else if (lastExtract.error) {
+    setStatus(st, false, `Lần quét gần nhất: ${formatClock(lastExtract.ts)} · lỗi: ${logErrorLabel(lastExtract.error)}`);
+  } else {
+    const n = (Number(lastExtract.userOps) || 0) + (Number(lastExtract.selfOps) || 0);
+    setStatus(st, true, `Lần quét gần nhất: ${formatClock(lastExtract.ts)} · ${n} thay đổi${lastExtract.model ? ` · ${lastExtract.model}` : ''}`);
+  }
+  const used = mem?.lastUsage;
+  $('mem-last-used').textContent = used
+    ? `Câu trả lời gần nhất (${formatClock(used.ts)}) dùng ${used.factIds.length} ghi nhớ về anh, ${used.episodeIds.length} nhật ký, ${used.selfIds.length} ký ức của Lym.`
+    : 'Chưa có câu trả lời nào từ lúc mở app.';
+}
+
+function renderSelfMemory(mem) {
+  const items = Array.isArray(mem?.selfMemory?.items) ? mem.selfMemory.items.slice() : [];
+  const usedIds = new Set(mem?.lastUsage?.selfIds || []);
+  const onlyUsed = $('mem-only-used').checked;
+  const shown = onlyUsed ? items.filter((i) => usedIds.has(i.id)) : items;
+  shown.sort((a, b) => SELF_KIND_ORDER.indexOf(a.kind) - SELF_KIND_ORDER.indexOf(b.kind));
+  $('self-count').textContent = String(items.length);
+
+  const list = $('self-memory-list');
+  list.innerHTML = '';
+  if (shown.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'log-item';
+    empty.style.color = '#94a3b8';
+    empty.textContent = onlyUsed ? 'Câu trả lời gần nhất không dùng ký ức nào của Lym.' : 'Lym chưa có ký ức riêng nào.';
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const item of shown) {
+    const row = document.createElement('div');
+    row.className = 'memory-row' + (item.pinned ? ' pinned' : '') + (usedIds.has(item.id) ? ' used' : '') + (item.status === 'done' ? ' done' : '');
+
+    const kind = document.createElement('span');
+    kind.className = 'fact-cat';
+    kind.textContent = SELF_KIND_LABELS[item.kind] || item.kind;
+
+    const src = document.createElement('span');
+    src.className = 'src-badge' + (item.source === 'user' ? ' user' : '');
+    src.textContent = item.source === 'user' ? 'anh thêm' : 'tự nhớ';
+
+    const dateInput = document.createElement('input');
+    dateInput.type = 'date';
+    dateInput.value = item.date || '';
+    dateInput.className = 'memory-date';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'memory-text-input';
+    input.value = item.text || '';
+
+    row.appendChild(kind);
+    row.appendChild(src);
+    if (usedIds.has(item.id)) {
+      const usedTag = document.createElement('span');
+      usedTag.className = 'used-badge';
+      usedTag.textContent = 'vừa dùng';
+      row.appendChild(usedTag);
+    }
+    row.appendChild(dateInput);
+    row.appendChild(input);
+
+    if (item.kind === 'promise') {
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'memory-btn';
+      doneBtn.textContent = item.status === 'done' ? 'Mở lại' : 'Xong';
+      doneBtn.addEventListener('click', async () => {
+        renderMemory(await api.updateSelfMemory({ id: item.id, patch: { status: item.status === 'done' ? 'active' : 'done' } }));
+      });
+      row.appendChild(doneBtn);
+    }
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'memory-btn pin' + (item.pinned ? ' active' : '');
+    pinBtn.textContent = item.pinned ? '📌 Đã ghim' : 'Ghim';
+    pinBtn.addEventListener('click', async () => {
+      renderMemory(await api.updateSelfMemory({ id: item.id, patch: { pinned: !item.pinned } }));
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'memory-btn';
+    saveBtn.textContent = 'Lưu';
+    saveBtn.addEventListener('click', async () => {
+      renderMemory(await api.updateSelfMemory({ id: item.id, patch: { text: input.value, date: dateInput.value } }));
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'memory-btn del';
+    delBtn.textContent = 'Xóa';
+    delBtn.addEventListener('click', async () => {
+      renderMemory(await api.deleteSelfMemory(item.id));
+    });
+
+    row.appendChild(pinBtn);
+    row.appendChild(saveBtn);
+    row.appendChild(delBtn);
+    list.appendChild(row);
+  }
+}
+
+function renderCurrentSelf(mem) {
+  const box = $('current-self-text');
+  if (document.activeElement === box) return; // don't clobber what the user is typing
+  box.value = mem?.selfMemory?.currentSelf?.text || '';
+  $('current-self-count').textContent = `${box.value.length}/600`;
+}
+
+function renderMemoryLog(mem) {
+  const runs = Array.isArray(mem?.memoryLog) ? mem.memoryLog : [];
+  const list = $('memory-log-list');
+  list.innerHTML = '';
+  if (runs.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'log-item';
+    empty.style.color = '#94a3b8';
+    empty.textContent = 'Chưa có lần chạy nào.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const run of runs) {
+    const details = document.createElement('details');
+    details.className = 'log-run' + (run.error ? ' error' : '');
+    const summary = document.createElement('summary');
+    let label;
+    if (run.kind === 'consolidate') {
+      label = `${formatClock(run.ts)} · Nén ${run.compressedMessages || 0} tin${run.episodeAdded ? ' · +1 nhật ký' : ''}${run.currentSelfUpdated ? ' · cập nhật "Lym hiện tại"' : ''}`;
+    } else if (run.error) {
+      label = `${formatClock(run.ts)} · Quét (${LOG_REASON_LABELS[run.reason] || run.reason || ''}) · lỗi: ${logErrorLabel(run.error)}`;
+    } else {
+      label = `${formatClock(run.ts)} · Quét (${LOG_REASON_LABELS[run.reason] || run.reason || ''}) · ${Number(run.userOps) || 0} về anh, ${Number(run.selfOps) || 0} ký ức của Lym`;
+    }
+    summary.textContent = label;
+    details.appendChild(summary);
+    for (const c of Array.isArray(run.changes) ? run.changes : []) {
+      const line = document.createElement('div');
+      line.className = 'log-change';
+      const who = c.target === 'self' ? '[Lym] ' : '';
+      if (c.op === 'ADD') line.textContent = `+ thêm: ${who}${c.text}`;
+      else if (c.op === 'UPDATE') line.textContent = `~ sửa: ${who}${c.oldText} → ${c.text}`;
+      else line.textContent = `− xóa${c.evicted ? ' (đầy)' : ''}: ${who}${c.oldText}`;
+      details.appendChild(line);
+    }
+    list.appendChild(details);
+  }
+}
+
+$('mem-only-used').addEventListener('change', () => {
+  if (lastRenderedMemory) renderMemory(lastRenderedMemory);
+});
+
+$('btn-extract-now').addEventListener('click', async () => {
+  const btn = $('btn-extract-now');
+  btn.disabled = true;
+  setStatus($('mem-scan-status'), null, 'Đang quét đoạn chat để cập nhật trí nhớ...');
+  try {
+    const res = await api.extractMemoryNow();
+    const mem = await api.getMemory();
+    renderMemory(mem);
+    if (res?.skipped && res.reason === 'nothing_new') {
+      setStatus($('mem-scan-status'), null, 'Không có tin nhắn mới nào để quét.');
+    } else if (res && !res.ok && !res.skipped) {
+      setStatus($('mem-scan-status'), false, `Chưa quét được: ${res.reason || res.error || 'lỗi'} (sẽ tự thử lại sau).`);
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btn-add-self').addEventListener('click', async () => {
+  const text = $('self-new-text').value.trim();
+  if (!text) return;
+  const res = await api.addSelfMemory({
+    kind: $('self-new-kind').value,
+    text,
+    date: $('self-new-date').value
+  });
+  if (res?.error === 'self_add_rejected') {
+    alert('Mục này đã có rồi (hoặc chưa hợp lệ).');
+  } else {
+    $('self-new-text').value = '';
+    $('self-new-date').value = '';
+  }
+  renderMemory(res);
+});
+
+$('current-self-text').addEventListener('input', () => {
+  $('current-self-count').textContent = `${$('current-self-text').value.length}/600`;
+});
+
+$('btn-save-current-self').addEventListener('click', async () => {
+  const mem = await api.setCurrentSelf($('current-self-text').value);
+  setStatus($('current-self-status'), true, 'Đã lưu.');
+  $('current-self-text').blur();
+  renderMemory(mem);
+});
 
 // Memory & Data
+// Background extraction broadcasts memory updates at any time. Rebuilding the
+// fact/self rows while the user types in one would wipe the edit, so such an
+// update waits until focus leaves those lists.
+const MEMORY_EDIT_LISTS = '#memory-list, #self-memory-list';
+let pendingMemoryUpdate = null;
+
+function isEditingMemoryRow() {
+  const el = document.activeElement;
+  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.(MEMORY_EDIT_LISTS));
+}
+
+function renderMemoryWhenIdle(mem) {
+  if (isEditingMemoryRow()) {
+    pendingMemoryUpdate = mem;
+    return;
+  }
+  renderMemory(mem);
+}
+
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!pendingMemoryUpdate) return;
+    if (document.activeElement?.closest?.(MEMORY_EDIT_LISTS)) return;
+    renderMemory(pendingMemoryUpdate);
+  }, 0);
+});
+
 function renderMemory(mem) {
+  if (!mem) return;
+  pendingMemoryUpdate = null;
+  lastRenderedMemory = mem;
+  renderMemoryPanelExtras(mem);
+  const scopeBadge = $('memory-scope-badge');
+  if (scopeBadge && mem) {
+    scopeBadge.textContent = `Nhân vật: ${mem.characterName || config.characterName || 'Lym'} · Đoạn chat: ${mem.conversationTitle || 'Mặc định'}`;
+  }
   const recent = mem?.recentMessages || [];
   const facts = mem?.facts || [];
-  $('recent-msg-count').textContent = String(recent.length);
+  const episodes = mem?.episodes || [];
+  const unsummarized = Number(mem?.unsummarizedCount ?? recent.length);
+  $('recent-msg-count').textContent = `${unsummarized} chưa nén / ${recent.length} tổng`;
   $('mem-count').textContent = String(facts.length);
+  $('episodes-count').textContent = String(episodes.length);
+
+  const summaryBox = $('local-summary-box');
+  if (mem?.localSummary) {
+    summaryBox.textContent = `Tóm tắt mạch trò chuyện: ${mem.localSummary}`;
+    summaryBox.classList.remove('hidden');
+  } else {
+    summaryBox.textContent = '';
+    summaryBox.classList.add('hidden');
+  }
 
   const recentBox = $('recent-messages-preview');
   recentBox.innerHTML = '';
@@ -998,56 +1773,184 @@ function renderMemory(mem) {
     recent.slice(-8).reverse().forEach((m) => {
       const item = document.createElement('div');
       item.className = 'log-item';
-      item.textContent = `[${m.time || ''}] ${m.role === 'user' ? 'Anh' : config.characterName || 'Lym'}: ${m.content}`;
+      item.textContent = `[${m.time || ''}] ${m.role === 'user' ? 'Anh' : mem?.characterName || config.characterName || 'Lym'}: ${m.content}`;
       recentBox.appendChild(item);
     });
   }
 
+  const usedFactIds = new Set(mem?.lastUsage?.factIds || []);
+  const onlyUsed = $('mem-only-used').checked;
+  const shownFacts = onlyUsed ? facts.filter((f) => usedFactIds.has(f.id)) : facts;
   const list = $('memory-list');
   list.innerHTML = '';
-  if (facts.length === 0) {
-    list.innerHTML = '<div class="log-item" style="color:#94a3b8">Chưa có ghi nhớ dài hạn nào.</div>';
-    return;
+  if (shownFacts.length === 0) {
+    list.innerHTML = onlyUsed
+      ? '<div class="log-item" style="color:#94a3b8">Câu trả lời gần nhất không dùng ghi nhớ nào về anh.</div>'
+      : '<div class="log-item" style="color:#94a3b8">Chưa có ghi nhớ lõi nào.</div>';
+  } else {
+    shownFacts.forEach((f) => {
+      const row = document.createElement('div');
+      row.className = 'memory-row' + (f.pinned ? ' pinned' : '') + (usedFactIds.has(f.id) ? ' used' : '');
+
+      const srcSpan = document.createElement('span');
+      srcSpan.className = 'src-badge' + (f.source === 'user' ? ' user' : '');
+      srcSpan.textContent = f.source === 'user' ? 'anh thêm' : 'tự nhớ';
+
+      const catSpan = document.createElement('span');
+      catSpan.className = 'fact-cat';
+      catSpan.textContent = f.category || 'general';
+
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'memory-date';
+      dateSpan.textContent = f.date || '';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'memory-text-input';
+      input.value = f.text || '';
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'memory-btn pin' + (f.pinned ? ' active' : '');
+      pinBtn.textContent = f.pinned ? '📌 Đã ghim' : 'Ghim';
+      pinBtn.title = 'Mục đã ghim luôn được đưa vào ngữ cảnh và không bị tự xóa';
+      pinBtn.addEventListener('click', async () => {
+        const updated = await api.togglePinMemoryFact(f.id);
+        renderMemory(updated);
+        if (updated?.error === 'pin_limit') {
+          alert('Đã ghim tối đa 30 mục. Bỏ ghim bớt một mục trước khi ghim thêm nhé.');
+        }
+      });
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'memory-btn';
+      saveBtn.textContent = 'Lưu';
+      saveBtn.addEventListener('click', async () => {
+        const updated = await api.updateMemoryFact({ id: f.id, text: input.value });
+        renderMemory(updated);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'memory-btn del';
+      delBtn.textContent = 'Xóa';
+      delBtn.addEventListener('click', async () => {
+        const updated = await api.deleteMemoryFact(f.id);
+        renderMemory(updated);
+      });
+
+      row.appendChild(catSpan);
+      row.appendChild(srcSpan);
+      if (usedFactIds.has(f.id)) {
+        const usedTag = document.createElement('span');
+        usedTag.className = 'used-badge';
+        usedTag.textContent = 'vừa dùng';
+        row.appendChild(usedTag);
+      }
+      row.appendChild(dateSpan);
+      row.appendChild(input);
+      row.appendChild(pinBtn);
+      row.appendChild(saveBtn);
+      row.appendChild(delBtn);
+      list.appendChild(row);
+    });
   }
 
-  facts.forEach((f, idx) => {
-    const row = document.createElement('div');
-    row.className = 'memory-row';
+  const epList = $('episodes-list');
+  epList.innerHTML = '';
+  if (episodes.length === 0) {
+    epList.innerHTML = '<div class="log-item" style="color:#94a3b8">Chưa có nhật ký sự kiện nào. Khi trò chuyện dài hoặc bấm Nén ngay, các sự kiện đáng nhớ sẽ xuất hiện ở đây.</div>';
+  } else {
+    episodes.slice().reverse().forEach((ep) => {
+      const card = document.createElement('div');
+      card.className = 'episode-card' + ((mem?.lastUsage?.episodeIds || []).includes(ep.id) ? ' used' : '');
 
-    const dateSpan = document.createElement('span');
-    dateSpan.className = 'memory-date';
-    dateSpan.textContent = f.date || '';
+      const head = document.createElement('div');
+      head.className = 'episode-head';
 
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'memory-text-input';
-    input.value = f.text || '';
+      const meta = document.createElement('div');
+      meta.className = 'episode-meta';
+      const dateEl = document.createElement('span');
+      dateEl.textContent = ep.date || '';
+      const moodEl = document.createElement('span');
+      moodEl.className = 'episode-mood';
+      moodEl.textContent = ep.moodTag || 'neutral';
+      const impEl = document.createElement('span');
+      impEl.textContent = `★ ${ep.importance || 3}`;
+      meta.appendChild(dateEl);
+      meta.appendChild(moodEl);
+      meta.appendChild(impEl);
 
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'memory-btn';
-    saveBtn.textContent = 'Lưu';
-    saveBtn.addEventListener('click', async () => {
-      const updated = await api.updateMemoryFact({ index: idx, text: input.value });
-      renderMemory(updated);
+      const delEpBtn = document.createElement('button');
+      delEpBtn.type = 'button';
+      delEpBtn.className = 'memory-btn del';
+      delEpBtn.textContent = 'Xóa';
+      delEpBtn.addEventListener('click', async () => {
+        const updated = await api.deleteMemoryEpisode(ep.id);
+        renderMemory(updated);
+      });
+
+      head.appendChild(meta);
+      head.appendChild(delEpBtn);
+
+      const sumEl = document.createElement('div');
+      sumEl.className = 'episode-summary';
+      sumEl.textContent = ep.summary || '';
+
+      card.appendChild(head);
+      card.appendChild(sumEl);
+
+      if (Array.isArray(ep.keywords) && ep.keywords.length > 0) {
+        const kwWrap = document.createElement('div');
+        kwWrap.className = 'episode-keywords';
+        ep.keywords.forEach((kw) => {
+          const span = document.createElement('span');
+          span.className = 'episode-kw';
+          span.textContent = `#${kw}`;
+          kwWrap.appendChild(span);
+        });
+        card.appendChild(kwWrap);
+      }
+
+      epList.appendChild(card);
     });
-
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'memory-btn del';
-    delBtn.textContent = 'Xóa';
-    delBtn.addEventListener('click', async () => {
-      const updated = await api.deleteMemoryFact(idx);
-      renderMemory(updated);
-    });
-
-    row.appendChild(dateSpan);
-    row.appendChild(input);
-    row.appendChild(saveBtn);
-    row.appendChild(delBtn);
-    list.appendChild(row);
-  });
+  }
 }
+
+function renderMemoryPanelExtras(mem) {
+  renderMemOverview(mem);
+  renderSelfMemory(mem);
+  renderCurrentSelf(mem);
+  renderMemoryLog(mem);
+}
+
+$('btn-clear-episodes').addEventListener('click', async () => {
+  const updated = await api.clearMemoryEpisodes();
+  renderMemory(updated);
+});
+
+$('btn-consolidate-now').addEventListener('click', async () => {
+  const btn = $('btn-consolidate-now');
+  const st = $('mem-consolidate-status');
+  btn.disabled = true;
+  setStatus(st, null, 'Đang nén hội thoại cũ và cập nhật ký ức...');
+  try {
+    const res = await api.consolidateMemory({ force: true });
+    if (res?.ok) {
+      if (res.memoryView) renderMemory(res.memoryView);
+      setStatus(
+        st,
+        true,
+        `Đã nén ${res.compressedMessages} tin${res.episodeAdded ? ' · +1 nhật ký' : ''}`
+      );
+    } else {
+      setStatus(st, false, res?.message || res?.error || 'Không có đủ dữ liệu để nén.');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 $('btn-clear-history').addEventListener('click', async () => {
   const updated = await api.clearHistory();
@@ -1063,10 +1966,101 @@ $('btn-add-fact').addEventListener('click', async () => {
 });
 
 $('btn-pick-vrm').addEventListener('click', async () => {
-  const picked = await api.pickVrmFile();
+  const picked = await api.pickVrmFile({ updateActive: false });
   if (picked) {
     $('cfg-vrm-path').value = picked;
     setDirty(true);
+  }
+});
+
+$('cfg-char-voice-override').addEventListener('change', () => {
+  $('char-voice-override-box').classList.toggle('hidden', !$('cfg-char-voice-override').checked);
+});
+
+$('btn-pick-avatar').addEventListener('click', async () => {
+  const res = await api.pickAvatarFile();
+  if (res?.ok && res.dataUrl) {
+    editingAvatarDataUrl = res.dataUrl;
+    renderCharAvatarBox($('char-avatar-preview'), {
+      name: $('cfg-char-name').value.trim(),
+      avatar: editingAvatarDataUrl
+    });
+    setDirty(true);
+  } else if (res && !res.canceled && res.error) {
+    setStatus($('char-save-status'), false, res.error);
+  }
+});
+
+$('btn-clear-avatar').addEventListener('click', () => {
+  editingAvatarDataUrl = '';
+  renderCharAvatarBox($('char-avatar-preview'), {
+    name: $('cfg-char-name').value.trim(),
+    avatar: ''
+  });
+  setDirty(true);
+});
+
+$('btn-save-character').addEventListener('click', async () => {
+  if (!editingCharacterId) return;
+  const patch = gatherCharacterForm();
+  const res = await api.updateCharacter({ id: editingCharacterId, patch });
+  if (res?.ok) {
+    charactersState = {
+      characters: res.characters,
+      activeCharacterId: res.activeCharacterId
+    };
+    populateCharacterEditor(res.character);
+    renderCharacterCards();
+    setStatus($('char-save-status'), true, `Đã lưu "${res.character.name}".`);
+  } else {
+    setStatus($('char-save-status'), false, res?.error || 'Lỗi lưu nhân vật');
+  }
+});
+
+async function createAndSelectNewCharacter() {
+  const res = await api.createCharacter({
+    name: 'Nhân vật mới',
+    personality: 'sweet',
+    systemPrompt: PRESET_PROMPTS.sweet,
+    setActive: true
+  });
+  if (res?.character) {
+    await refreshCharacters(res.character.id);
+    setStatus($('char-action-status'), true, 'Đã tạo nhân vật mới!');
+    $('cfg-char-name').focus();
+    $('cfg-char-name').select();
+  }
+}
+
+$('btn-char-new').addEventListener('click', createAndSelectNewCharacter);
+
+$('btn-char-activate').addEventListener('click', async () => {
+  if (!editingCharacterId) return;
+  const res = await api.switchCharacter(editingCharacterId);
+  if (res?.ok) {
+    await refreshCharacters(editingCharacterId);
+    setStatus($('char-action-status'), true, `Đã chuyển sang ${res.character.name}!`);
+  }
+});
+
+$('btn-char-duplicate').addEventListener('click', async () => {
+  if (!editingCharacterId) return;
+  const res = await api.duplicateCharacter(editingCharacterId);
+  if (res?.ok && res.character) {
+    await refreshCharacters(res.character.id);
+    setStatus($('char-action-status'), true, `Đã nhân bản "${res.character.name}".`);
+  }
+});
+
+$('btn-char-delete').addEventListener('click', async () => {
+  if (!editingCharacterId) return;
+  const res = await api.deleteCharacter(editingCharacterId);
+  if (res?.ok) {
+    editingCharacterId = '';
+    await refreshCharacters();
+    setStatus($('char-action-status'), true, 'Đã xóa nhân vật.');
+  } else {
+    setStatus($('char-action-status'), false, res?.error || 'Không thể xóa');
   }
 });
 
@@ -1090,18 +2084,189 @@ $('btn-import-config').addEventListener('click', async () => {
 $('btn-save-settings').addEventListener('click', async () => {
   const next = gatherForm();
   const saved = await api.saveConfig(next);
+  if (editingCharacterId && editingCharacterId === charactersState.activeCharacterId) {
+    await api.updateCharacter({ id: editingCharacterId, patch: gatherCharacterForm() });
+  }
+  await refreshCharacters(editingCharacterId);
   populateForm(saved);
+  refreshUsageSummary();
 });
 
 $('btn-revert-settings').addEventListener('click', async () => {
   const latest = await api.getConfig();
+  await refreshCharacters(editingCharacterId);
   populateForm(latest);
 });
 
+// PAD Mood Dashboard
+function renderMoodPanel(mood) {
+  if (!mood) return;
+  $('mood-label-pill').textContent = `Tâm trạng: ${mood.moodLabel || '—'}`;
+  const tierLabel = mood.relationshipTier?.label || '—';
+  $('mood-tier-pill').textContent = `Quan hệ: ${tierLabel}`;
+  $('mood-streak-pill').textContent = `🔥 ${mood.streakDays || 0} ngày · ${mood.totalTurns || 0} lượt`;
+
+  const reasonBox = $('mood-reason-box');
+  if (reasonBox) {
+    if (mood.moodReason) {
+      reasonBox.textContent = `💭 Lý do tâm trạng: ${mood.moodReason}`;
+      reasonBox.classList.remove('hidden');
+    } else {
+      reasonBox.textContent = '';
+      reasonBox.classList.add('hidden');
+    }
+  }
+
+  const p = Number(mood.pleasure ?? 0.12);
+  const e = Number(mood.energy ?? 0.55);
+  const a = Number(mood.affection ?? 50);
+
+  $('cfg-mood-pleasure').value = p.toFixed(2);
+  $('val-mood-pleasure').textContent = p.toFixed(2);
+  $('cfg-mood-energy').value = e.toFixed(2);
+  $('val-mood-energy').textContent = e.toFixed(2);
+  $('cfg-mood-affection').value = Math.round(a);
+  $('val-mood-affection').textContent = `${Math.round(a)}/100`;
+}
+
+async function refreshMoodPanel() {
+  if (!api.getMood) return;
+  const mood = await api.getMood();
+  renderMoodPanel(mood);
+}
+
+$('cfg-mood-pleasure').addEventListener('input', () => {
+  $('val-mood-pleasure').textContent = Number($('cfg-mood-pleasure').value).toFixed(2);
+});
+$('cfg-mood-energy').addEventListener('input', () => {
+  $('val-mood-energy').textContent = Number($('cfg-mood-energy').value).toFixed(2);
+});
+$('cfg-mood-affection').addEventListener('input', () => {
+  $('val-mood-affection').textContent = `${Math.round(Number($('cfg-mood-affection').value))}/100`;
+});
+
+$('btn-apply-mood').addEventListener('click', async () => {
+  const updated = await api.setMood({
+    pleasure: Number($('cfg-mood-pleasure').value),
+    energy: Number($('cfg-mood-energy').value),
+    affection: Number($('cfg-mood-affection').value)
+  });
+  renderMoodPanel(updated);
+  setStatus($('mood-save-status'), true, 'Đã cập nhật tâm trạng nhân vật.');
+});
+
+$('btn-reset-mood').addEventListener('click', async () => {
+  const reset = await api.resetMood();
+  renderMoodPanel(reset);
+  setStatus($('mood-save-status'), true, 'Đã đặt lại tâm trạng mặc định.');
+});
+
+// Tools & Opera Extension Bridge
+function renderOperaBridgeStatus(st = {}) {
+  const statusEl = $('opera-bridge-status');
+  if (!statusEl) return;
+  if (st.error) {
+    setStatus(statusEl, false, st.error);
+    return;
+  }
+  if (st.connected) {
+    if (st.paused) {
+      setStatus(
+        statusEl,
+        false,
+        `Opera Extension đang nối (cổng ${st.port}) nhưng đang TẠM DỪNG trong popup Opera (${st.tabCount || 0} tab).`
+      );
+    } else {
+      const dbgPart =
+        Number(st.debuggerAttachedCount || 0) > 0
+          ? ` · debugger ${st.debuggerAttachedCount} tab`
+          : '';
+      const verPart = st.version ? ` v${st.version}` : '';
+      setStatus(
+        statusEl,
+        true,
+        `Đã kết nối Opera chính (${st.browser || 'Opera'}${verPart} · ${st.tabCount || 0} tab · cổng ${st.port}${dbgPart}).`
+      );
+    }
+  } else if (st.listening) {
+    setStatus(
+      statusEl,
+      false,
+      `Bridge đang lắng nghe tại cổng ${st.port}, chờ Opera Extension kết nối...`
+    );
+  } else {
+    setStatus(statusEl, false, 'Opera Extension Bridge chưa chạy.');
+  }
+}
+
+$('btn-copy-bridge-token').addEventListener('click', async () => {
+  const token = $('cfg-opera-bridge-token').value.trim();
+  const statusEl = $('opera-bridge-status');
+  if (!token) {
+    setStatus(statusEl, false, 'Chưa có Bridge Token, hãy bấm Đổi Token.');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(token);
+    setStatus(statusEl, true, 'Đã copy Bridge Token vào clipboard!');
+  } catch {
+    $('cfg-opera-bridge-token').select();
+    document.execCommand('copy');
+    setStatus(statusEl, true, 'Đã copy Bridge Token!');
+  }
+});
+
+$('btn-regen-bridge-token').addEventListener('click', async () => {
+  const res = await api.regenOperaBridgeToken();
+  if (res?.ok && res.token) {
+    $('cfg-opera-bridge-token').value = res.token;
+    renderOperaBridgeStatus(res.status || {});
+    setStatus($('opera-bridge-status'), true, 'Đã tạo Token mới — hãy dán lại vào Extension trên Opera.');
+  }
+});
+
+$('btn-open-extension-dir').addEventListener('click', async () => {
+  const res = await api.openOperaExtensionDir();
+  if (!res?.ok) {
+    setStatus($('opera-bridge-status'), false, res?.error || 'Không mở được thư mục browser-extension.');
+  }
+});
+
+$('btn-refresh-bridge-status').addEventListener('click', async () => {
+  const st = await api.getOperaBridgeStatus();
+  renderOperaBridgeStatus(st);
+});
+
 // Listen for external updates
-api.onMemoryUpdated((mem) => renderMemory(mem));
+api.onMemoryUpdated((mem) => renderMemoryWhenIdle(mem));
+api.onMoodUpdated?.((mood) => renderMoodPanel(mood));
 api.onConfigUpdated((nextCfg) => {
   if (!isDirty) populateForm(nextCfg);
+});
+api.onCharactersUpdated?.((state) => {
+  if (state?.characters) {
+    charactersState = state;
+    renderCharacterCards();
+    const cur =
+      charactersState.characters.find((c) => c.id === editingCharacterId) ||
+      charactersState.characters.find((c) => c.id === charactersState.activeCharacterId);
+    if (cur && !isDirty) populateCharacterEditor(cur);
+  }
+});
+api.onSettingsNavigate?.(async (opts = {}) => {
+  if (opts?.tab) {
+    switchTab(opts.tab);
+  }
+  if (opts?.createNew) {
+    await createAndSelectNewCharacter();
+  }
+});
+api.onOpsNotice?.(() => {
+  refreshTelemetry();
+  refreshUsageSummary();
+});
+api.onOperaBridgeStatus?.((st) => {
+  renderOperaBridgeStatus(st);
 });
 
 window.addEventListener('beforeunload', () => stopMicTest());
@@ -1109,11 +2274,21 @@ window.addEventListener('beforeunload', () => stopMicTest());
 // Boot
 async function init() {
   await refreshMicrophones();
-  const [cfg, mem] = await Promise.all([api.getConfig(), api.getMemory()]);
+  const [cfg, mem, chars, mood] = await Promise.all([
+    api.getConfig(),
+    api.getMemory(),
+    api.listCharacters(),
+    api.getMood ? api.getMood() : Promise.resolve(null)
+  ]);
+  charactersState = chars || { characters: [], activeCharacterId: '' };
   populateForm(cfg);
+  renderCharacterCards();
   renderMemory(mem);
+  if (mood) renderMoodPanel(mood);
   refreshTelemetry();
+  refreshUsageSummary();
   refreshScreenSources();
+  api.getOperaBridgeStatus?.().then((st) => renderOperaBridgeStatus(st));
 }
 
 init();

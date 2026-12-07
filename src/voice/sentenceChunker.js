@@ -3,10 +3,11 @@ const BARE_EMOTION_RE =
   /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
 export class SentenceChunker {
-  constructor({ onEmotion, onSentence, onMemory } = {}) {
+  constructor({ onEmotion, onSentence, onMemory, onMood } = {}) {
     this.onEmotion = onEmotion || (() => {});
     this.onSentence = onSentence || (() => {});
     this.onMemory = onMemory || (() => {});
+    this.onMood = onMood || (() => {});
 
     this.rawBuffer = '';
     this.emotionResolved = false;
@@ -49,37 +50,52 @@ export class SentenceChunker {
       }
     }
 
-    // Hold back from any trailing '[' in case a [memory:...] tag is streaming in
-    const bracketIdx = this.rawBuffer.indexOf('[');
+    // Hold back from any trailing '[' in case a [memory:...] or [mood:...] tag is streaming in
     let safePart = '';
-    if (bracketIdx !== -1) {
-      const closeIdx = this.rawBuffer.indexOf(']', bracketIdx);
-      if (closeIdx === -1) {
-        safePart = this.rawBuffer.slice(0, bracketIdx);
-        this.rawBuffer = this.rawBuffer.slice(bracketIdx);
-      } else {
-        const fullTag = this.rawBuffer.slice(bracketIdx, closeIdx + 1);
-        const memMatch = fullTag.match(/^\[memory:([^\]]+)\]$/i);
-        const emoMatch =
-          fullTag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i) ||
-          fullTag.match(BARE_EMOTION_RE);
-        if (memMatch) {
-          this.onMemory(memMatch[1].trim());
-          safePart = this.rawBuffer.slice(0, bracketIdx);
-          this.rawBuffer = this.rawBuffer.slice(closeIdx + 1);
-        } else if (emoMatch) {
-          this.emotion = emoMatch[1].toLowerCase();
-          this.onEmotion(this.emotion);
-          safePart = this.rawBuffer.slice(0, bracketIdx);
-          this.rawBuffer = this.rawBuffer.slice(closeIdx + 1);
-        } else {
-          safePart = this.rawBuffer.slice(0, closeIdx + 1);
-          this.rawBuffer = this.rawBuffer.slice(closeIdx + 1);
-        }
+    while (this.rawBuffer.length > 0) {
+      const bracketIdx = this.rawBuffer.indexOf('[');
+      if (bracketIdx === -1) {
+        safePart += this.rawBuffer;
+        this.rawBuffer = '';
+        break;
       }
-    } else {
-      safePart = this.rawBuffer;
-      this.rawBuffer = '';
+
+      if (bracketIdx > 0) {
+        safePart += this.rawBuffer.slice(0, bracketIdx);
+        this.rawBuffer = this.rawBuffer.slice(bracketIdx);
+      }
+
+      const closeIdx = this.rawBuffer.indexOf(']');
+      if (closeIdx === -1) {
+        if (this.rawBuffer.length > 180) {
+          safePart += this.rawBuffer;
+          this.rawBuffer = '';
+        }
+        break;
+      }
+
+      const fullTag = this.rawBuffer.slice(0, closeIdx + 1);
+      const rest = this.rawBuffer.slice(closeIdx + 1);
+      const memMatch = fullTag.match(/^\[memory:([^\]]+)\]$/i);
+      const moodMatch = fullTag.match(/^\[mood:([^\]]+)\]$/i);
+      const emoMatch =
+        fullTag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i) ||
+        fullTag.match(BARE_EMOTION_RE);
+
+      if (memMatch) {
+        this.onMemory(memMatch[1].trim());
+        this.rawBuffer = rest;
+      } else if (moodMatch) {
+        this.onMood(moodMatch[1].trim());
+        this.rawBuffer = rest;
+      } else if (emoMatch) {
+        this.emotion = emoMatch[1].toLowerCase();
+        this.onEmotion(this.emotion);
+        this.rawBuffer = rest;
+      } else {
+        safePart += fullTag;
+        this.rawBuffer = rest;
+      }
     }
 
     if (!safePart) return;
@@ -144,8 +160,14 @@ export class SentenceChunker {
         leftover = leftover.replace(memMatch[0], '');
       }
 
+      const moodMatch = leftover.match(/\[mood:([^\]]+)\]/i);
+      if (moodMatch) {
+        this.onMood(moodMatch[1].trim());
+        leftover = leftover.replace(moodMatch[0], '');
+      }
+
       leftover = leftover
-        .replace(/\[(?:emotion|memory):[^\]]*\]/gi, '')
+        .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
         .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
         .trim();
       if (leftover) {

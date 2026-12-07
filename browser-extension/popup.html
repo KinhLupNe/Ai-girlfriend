@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lym Opera Bridge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        width: 332px;
+        margin: 0;
+        padding: 14px;
+        background: #0f111d;
+        color: #f1f5f9;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-size: 12.5px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+      }
+      .title {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #f8fafc;
+        line-height: 1.2;
+      }
+      .sub {
+        font-size: 11px;
+        color: #94a3b8;
+      }
+      .pill {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: #334155;
+        color: #cbd5e1;
+        white-space: nowrap;
+      }
+      .pill.ok {
+        background: rgba(16, 185, 129, 0.2);
+        color: #34d399;
+      }
+      .pill.paused {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fbbf24;
+      }
+      .pill.err {
+        background: rgba(239, 68, 68, 0.2);
+        color: #f87171;
+      }
+      .tabs {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 12px;
+        background: #171a2b;
+        padding: 4px;
+        border-radius: 9px;
+      }
+      .tab-btn {
+        flex: 1;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .tab-btn.active {
+        background: #282e46;
+        color: #f8fafc;
+      }
+      .pane {
+        display: none;
+      }
+      .pane.active {
+        display: block;
+      }
+      label.field {
+        display: block;
+        margin-bottom: 10px;
+      }
+      label.field span {
+        display: block;
+        font-size: 11px;
+        color: #94a3b8;
+        margin-bottom: 4px;
+      }
+      input[type='text'],
+      input[type='number'] {
+        width: 100%;
+        padding: 7px 9px;
+        border-radius: 7px;
+        border: 1px solid #293042;
+        background: #171b28;
+        color: #f8fafc;
+        font-size: 12px;
+        outline: none;
+      }
+      input:focus {
+        border-color: #a855f7;
+      }
+      label.check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        cursor: pointer;
+        font-size: 12px;
+        color: #e2e8f0;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      button.btn {
+        flex: 1;
+        padding: 8px 10px;
+        border-radius: 7px;
+        border: 0;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #9333ea, #ec4899);
+        color: #fff;
+      }
+      .btn-secondary {
+        background: #23293a;
+        color: #e2e8f0;
+      }
+      .btn-full {
+        width: 100%;
+        margin-top: 7px;
+      }
+      .status-note {
+        margin-top: 10px;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #94a3b8;
+        min-height: 16px;
+        word-break: break-word;
+      }
+      .status-note.err {
+        color: #fca5a5;
+      }
+      .snap-preview {
+        margin-top: 8px;
+        max-height: 110px;
+        overflow: auto;
+        background: #141827;
+        border: 1px solid #262d42;
+        border-radius: 7px;
+        padding: 7px;
+        font-family: Consolas, monospace;
+        font-size: 10.5px;
+        color: #cbd5e1;
+        white-space: pre-wrap;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Lym" />
+        <div>
+          <div class="title">Lym Opera Bridge</div>
+          <div id="sub-meta" class="sub">v2.1 · Chế độ phần cứng</div>
+        </div>
+      </div>
+      <div id="status-pill" class="pill">Đang kiểm tra</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-pane="conn">🔌 Kết nối</button>
+      <button class="tab-btn" data-pane="prefs">⚙️ Tùy biến</button>
+    </div>
+
+    <div id="pane-conn" class="pane active">
+      <label class="field">
+        <span>Cổng WebSocket cục bộ (Port)</span>
+        <input id="input-port" type="number" min="1024" max="65535" placeholder="17325" />
+      </label>
+
+      <label class="field">
+        <span>Bridge Token (copy từ Cài đặt app)</span>
+        <input id="input-token" type="text" placeholder="Dán token tại đây..." />
+      </label>
+
+      <div class="actions">
+        <button id="btn-save" class="btn btn-primary">Lưu &amp; Kết nối</button>
+        <button id="btn-pause" class="btn btn-secondary">Tạm dừng</button>
+      </div>
+
+      <button id="btn-test-snap" class="btn btn-secondary btn-full">📸 Test Snapshot tab hiện tại</button>
+      <pre id="snap-preview" class="snap-preview"></pre>
+    </div>
+
+    <div id="pane-prefs" class="pane">
+      <label class="check">
+        <input id="chk-debugger" type="checkbox" />
+        <span>Bật điều khiển phần cứng (<code>chrome.debugger</code>)</span>
+      </label>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Tự ngắt debug (giây)</span>
+          <input id="input-detach" type="number" min="0" max="120" />
+        </label>
+        <label class="field">
+          <span>Tối đa phần tử / Snapshot</span>
+          <input id="input-max-el" type="number" min="20" max="120" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Tên miền bị chặn (cách nhau dấu phẩy)</span>
+        <input id="input-blocked" type="text" placeholder="VD: bank.com, vietcombank" />
+        <span id="app-blocked-note" style="display:none;font-size:11px;opacity:0.75;margin-top:4px;"></span>
+      </label>
+
+      <button id="btn-save-prefs" class="btn btn-primary btn-full">✓ Lưu tùy biến</button>
+    </div>
+
+    <div id="status-note" class="status-note"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

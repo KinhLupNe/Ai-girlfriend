@@ -1,0 +1,348 @@
+const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
+const { estimateTokens } = require('./usageTracker.cjs');
+
+const STOPWORDS = new Set([
+  'anh',
+  'em',
+  'cua',
+  'la',
+  'thi',
+  'ma',
+  'va',
+  'co',
+  'khong',
+  'nhe',
+  'nha',
+  'roi',
+  'nay',
+  'kia',
+  'the',
+  'voi',
+  'cho',
+  'tu',
+  'mot',
+  'nhung',
+  'cac',
+  'duoc',
+  'and',
+  'for',
+  'with',
+  'this',
+  'that'
+]);
+
+function normalizeVi(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
+
+function tokenizeVietnamese(str) {
+  const raw = normalizeVi(str)
+    .split(/[^a-z0-9]+/)
+    .filter((tok) => tok.length >= 2 && !STOPWORDS.has(tok));
+  return raw;
+}
+
+function recencyScore(ts, halfLifeDays = 14) {
+  const num = Number(ts);
+  if (!Number.isFinite(num) || num <= 0) return 0.5;
+  const ageDays = Math.max(0, (Date.now() - num) / 86400000);
+  return Math.pow(0.5, ageDays / halfLifeDays);
+}
+
+function keywordOverlapScore(queryTokensSet, targetText) {
+  if (!queryTokensSet || queryTokensSet.size === 0 || !targetText) return 0;
+  const targetTokens = new Set(tokenizeVietnamese(targetText));
+  if (targetTokens.size === 0) return 0;
+
+  let hits = 0;
+  for (const qt of queryTokensSet) {
+    if (targetTokens.has(qt)) hits += 1;
+  }
+  if (hits === 0) return 0;
+  const ratio = hits / Math.max(1, Math.min(queryTokensSet.size, 5));
+  return ratio + hits * 0.2;
+}
+
+function selectRelevantFacts({
+  queryTokens,
+  facts = [],
+  maxFacts = 18,
+  tokenBudget = 900
+} = {}) {
+  if (!Array.isArray(facts) || facts.length === 0) return [];
+
+  const chosen = [];
+  const chosenIdx = new Set();
+  let usedTokens = 0;
+
+  // 1. Pinned facts always go first
+  for (let i = 0; i < facts.length; i += 1) {
+    const f = facts[i];
+    if (!f?.pinned || !f.text) continue;
+    const cost = estimateTokens(f.text) + 8;
+    if (chosen.length >= maxFacts || (chosen.length > 0 && usedTokens + cost > tokenBudget)) {
+      break;
+    }
+    chosen.push(f);
+    chosenIdx.add(i);
+    usedTokens += cost;
+  }
+
+  // 2. Score remaining facts by overlap + importance + recency
+  const scored = [];
+  for (let i = 0; i < facts.length; i += 1) {
+    if (chosenIdx.has(i)) continue;
+    const f = facts[i];
+    if (!f?.text) continue;
+    const overlap = keywordOverlapScore(queryTokens, f.text);
+    const importance = Number(f.importance) || 3;
+    const ts = Number(f.updatedAt) || (f.date ? Date.parse(f.date) : 0);
+    const score = overlap * 3.0 + importance * 0.35 + recencyScore(ts, 14) * 0.8;
+    scored.push({ f, score, cost: estimateTokens(f.text) + 8 });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  for (const item of scored) {
+    if (chosen.length >= maxFacts) break;
+    if (chosen.length > 0 && usedTokens + item.cost > tokenBudget) continue;
+    chosen.push(item.f);
+    usedTokens += item.cost;
+  }
+
+  return chosen;
+}
+
+function selectRelevantEpisodes({
+  queryTokens,
+  episodes = [],
+  maxEpisodes = 4,
+  tokenBudget = 650
+} = {}) {
+  if (!Array.isArray(episodes) || episodes.length === 0) return [];
+
+  const now = Date.now();
+  const withScores = episodes
+    .filter((ep) => ep && ep.summary)
+    .map((ep) => {
+      const searchStr = `${ep.summary} ${(Array.isArray(ep.keywords) ? ep.keywords : []).join(' ')}`;
+      const overlap = keywordOverlapScore(queryTokens, searchStr);
+      const importance = Number(ep.importance) || 3;
+      const ts = Number(ep.ts) || 0;
+      const score = overlap * 3.5 + importance * 0.4 + recencyScore(ts, 30) * 0.9;
+      return { ep, overlap, ts, score, cost: estimateTokens(ep.summary) + 12 };
+    });
+
+  const matching = withScores.filter((x) => x.overlap > 0);
+  const recentWithin48h = withScores
+    .filter((x) => x.overlap === 0 && x.ts > 0 && now - x.ts <= 48 * 3600 * 1000)
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 1);
+
+  const candidates = [...matching, ...recentWithin48h].sort((a, b) => b.score - a.score);
+  const chosen = [];
+  let usedTokens = 0;
+
+  for (const item of candidates) {
+    if (chosen.length >= maxEpisodes) break;
+    if (chosen.length > 0 && usedTokens + item.cost > tokenBudget) continue;
+    chosen.push(item.ep);
+    usedTokens += item.cost;
+  }
+
+  return chosen;
+}
+
+const SELF_KIND_LABELS = {
+  promise: 'lời hứa',
+  opinion: 'quan điểm của em',
+  nickname: 'biệt danh',
+  inside_joke: 'chuyện riêng',
+  ritual: 'thói quen chung',
+  anniversary: 'kỷ niệm'
+};
+
+const FAREWELL_RULES = [
+  '[QUY TẮC TẠM BIỆT & NHỚ NHUNG]:',
+  '- Khi anh chào tạm biệt, đi ngủ, đi làm hay bận việc: đáp lại ngay, ấm áp, 1-2 câu, có thể chúc hoặc dặn dò nhẹ. KHÔNG níu kéo, KHÔNG hỏi thêm để giữ anh lại, KHÔNG làm anh thấy có lỗi vì rời đi.',
+  '- Chỉ nói nhớ anh khi anh QUAY LẠI sau một khoảng xa; không nói nhớ lúc anh đang rời đi.',
+  '- Có thể dỗi yêu tối đa 1-2 câu rồi dịu lại; không bao giờ dỗi vì anh đi ngủ, đi làm, đi học hay gặp bạn bè.'
+].join('\n');
+
+function formatSelfItem(item) {
+  const tags = [SELF_KIND_LABELS[item.kind] || item.kind];
+  if (item.date) tags.push(item.date);
+  if (item.kind === 'anniversary') {
+    if (item.isToday) tags.push('HÔM NAY');
+    else if (Number.isFinite(item.daysUntil) && item.daysUntil <= 7) tags.push(`còn ${item.daysUntil} ngày`);
+  }
+  const tagText = tags
+    .map((t) => (t === 'HÔM NAY' ? '(HÔM NAY)' : t))
+    .join(' · ');
+  return `- [${tagText}] ${item.text}`;
+}
+
+function assembleChatContext({
+  cfg = {},
+  memory = {},
+  currentUserText = '',
+  weatherText = '',
+  sceneSummary = '',
+  moodBlock = '',
+  toolsHint = '',
+  nowInfo,
+  selfMemory = null
+} = {}) {
+  const name = cfg.characterName || 'Lym';
+  const basePrompt = (
+    cfg.systemPrompt ||
+    PERSONALITY_PROMPTS[cfg.personality] ||
+    PERSONALITY_PROMPTS.tsundere
+  ).replace(/\{\{NAME\}\}/g, name);
+
+  const allMsgs = Array.isArray(memory.recentMessages) ? memory.recentMessages : [];
+  const recentUserSnippets = allMsgs
+    .filter((m) => m.role === 'user')
+    .slice(-2)
+    .map((m) => m.content || '');
+  const queryTokens = new Set(
+    tokenizeVietnamese([currentUserText, ...recentUserSnippets].join(' '))
+  );
+
+  const shareLongTerm = memory.shareLongTermMemory !== false;
+  const selectedFacts = shareLongTerm
+    ? selectRelevantFacts({ queryTokens, facts: memory.facts || [], maxFacts: 18, tokenBudget: 900 })
+    : [];
+  const selectedEpisodes = shareLongTerm
+    ? selectRelevantEpisodes({
+        queryTokens,
+        episodes: memory.episodes || [],
+        maxEpisodes: 4,
+        tokenBudget: 650
+      })
+    : [];
+
+  const factsBlock = !shareLongTerm
+    ? '(Đoạn chat này đang tắt chia sẻ trí nhớ dài hạn)'
+    : selectedFacts.length > 0
+      ? selectedFacts
+          .map((f, idx) => {
+            const tags = [f.pinned ? 'ghim' : '', f.category && f.category !== 'general' ? f.category : '', f.date || '']
+              .filter(Boolean)
+              .join(' · ');
+            return `${idx + 1}. ${tags ? `[${tags}] ` : ''}${f.text}`;
+          })
+          .join('\n')
+      : '(Chưa có ghi nhớ dài hạn nào)';
+
+  const episodesBlock =
+    selectedEpisodes.length > 0
+      ? `\n\n[NHẬT KÝ SỰ KIỆN LIÊN QUAN]:\n${selectedEpisodes
+          .map((ep, idx) => `${idx + 1}. [${ep.date || ''}${ep.moodTag ? ` · ${ep.moodTag}` : ''}] ${ep.summary}`)
+          .join('\n')}`
+      : '';
+
+  const localSummary = String(memory.localSummary || '').trim();
+  const localSummaryBlock = localSummary
+    ? `\n\n[TÓM TẮT PHẦN ĐẦU CUỘC TRÒ CHUYỆN NÀY]:\n${localSummary}`
+    : '';
+
+  const selfItems = shareLongTerm && Array.isArray(selfMemory?.items) ? selfMemory.items : [];
+  const currentSelfText = String(selfMemory?.currentSelf?.text || '').trim();
+  const currentSelfBlock = currentSelfText ? `[EM HIỆN TẠI]:\n${currentSelfText}` : '';
+  const selfBlock =
+    selfItems.length > 0 ? `[KÝ ỨC CỦA EM]:\n${selfItems.map(formatSelfItem).join('\n')}` : '';
+
+  const sceneBlock = sceneSummary
+    ? `\n[BỐI CẢNH MÀN HÌNH GẦN NHẤT]: ${sceneSummary}`
+    : '';
+
+  const timeLine = nowInfo
+    ? `[THỜI GIAN HIỆN TẠI]: ${nowInfo.full} (${nowInfo.date} ${nowInfo.time})`
+    : `[THỜI GIAN HIỆN TẠI]: ${new Date().toLocaleString('vi-VN', { hour12: false })}`;
+
+  const systemInstruction = [
+    `[BẢN THÂN EM - CỐ ĐỊNH]:\n${basePrompt}`,
+    '',
+    timeLine,
+    weatherText
+      ? `[THỜI TIẾT BÊN NGOÀI]: ${weatherText}`
+      : '[THỜI TIẾT BÊN NGOÀI]: (Không có dữ liệu)',
+    moodBlock || '',
+    currentSelfBlock,
+    selfBlock,
+    `[TRÍ NHỚ LÕI VỀ ANH]:\n${factsBlock}${episodesBlock}${localSummaryBlock}${sceneBlock}`,
+    toolsHint ? `\n${toolsHint}` : '',
+    '',
+    FAREWELL_RULES,
+    '',
+    '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
+    '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
+    '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
+    '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
+    '- Nếu anh vừa kể điều mới đáng nhớ lâu dài về anh hoặc em vừa hứa gì, thêm 1 dòng cuối: [memory:gợi ý ngắn]. Không chắc thì bỏ qua.',
+    '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.'
+  ].join('\n');
+
+  const maxTokens = Number(cfg.memoryContextBudget) || Number(memory.maxContextTokens) || 8000;
+  const maxWorking = Number(cfg.memoryWorkingMessages) || 12;
+  const summarizedCount = Math.max(
+    0,
+    Math.min(allMsgs.length, Number(memory.summarizedCount) || 0)
+  );
+  const startIdx = Math.min(summarizedCount, Math.max(0, allMsgs.length - 6));
+  const candidates = allMsgs.slice(startIdx).slice(-maxWorking);
+
+  const sysTokens = estimateTokens(systemInstruction);
+  const historyBudget = Math.max(300, Math.floor(maxTokens * 0.85) - sysTokens);
+
+  const pickedReverse = [];
+  let histTokens = 0;
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const m = candidates[i];
+    const formatted = {
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: m.role === 'user' && m.time ? `[${m.time}] ${m.content}` : m.content
+    };
+    const cost = 4 + estimateTokens(formatted.content);
+    if (pickedReverse.length >= 2 && histTokens + cost > historyBudget) {
+      break;
+    }
+    pickedReverse.push(formatted);
+    histTokens += cost;
+  }
+
+  const historyMessages = pickedReverse.reverse();
+
+  return {
+    systemInstruction,
+    historyMessages,
+    stats: {
+      estimatedTokens: sysTokens + histTokens + estimateTokens(currentUserText),
+      maxTokens,
+      coreFactsUsed: selectedFacts.length,
+      episodesUsed: selectedEpisodes.length,
+      workingMessagesUsed: historyMessages.length,
+      hasLocalSummary: Boolean(localSummary),
+      usedIds: {
+        factIds: selectedFacts.map((f) => f.id).filter(Boolean),
+        episodeIds: selectedEpisodes.map((ep) => ep.id).filter(Boolean),
+        selfIds: selfItems.map((it) => it.id).filter(Boolean)
+      }
+    }
+  };
+}
+
+module.exports = {
+  normalizeVi,
+  tokenizeVietnamese,
+  recencyScore,
+  keywordOverlapScore,
+  selectRelevantFacts,
+  selectRelevantEpisodes,
+  assembleChatContext,
+  FAREWELL_RULES
+};

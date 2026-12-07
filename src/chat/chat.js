@@ -2,36 +2,168 @@ import './chat.css';
 
 const api = window.lymAPI;
 
-const chatTitle = document.getElementById('chat-title');
+// Views
+const viewChat = document.getElementById('view-chat');
+const viewConversations = document.getElementById('view-conversations');
+
+// Active Chat Header & Controls
+const btnOpenConvList = document.getElementById('btn-open-conv-list');
+const chatHeaderAvatar = document.getElementById('chat-header-avatar');
+const chatHeaderCharName = document.getElementById('chat-header-char-name');
+const chatHeaderConvTitle = document.getElementById('chat-header-conv-title');
 const chatStatePill = document.getElementById('chat-state-pill');
+const btnToggleTts = document.getElementById('btn-toggle-tts');
 const btnPinChat = document.getElementById('btn-pin-chat');
 const btnCloseChat = document.getElementById('btn-close-chat');
+
+// Chat Messages & Composer
 const chatMessagesEl = document.getElementById('chat-messages');
 const liveThinkingBar = document.getElementById('live-thinking-bar');
 const liveThinkingText = document.getElementById('live-thinking-text');
-const btnAttachScreen = document.getElementById('btn-attach-screen');
 const chatInput = document.getElementById('chat-input');
+const btnContextGauge = document.getElementById('btn-context-gauge');
+const contextGaugeFill = document.getElementById('context-gauge-fill');
+const contextGaugePct = document.getElementById('context-gauge-pct');
+const btnToggleMemShare = document.getElementById('btn-toggle-mem-share');
+const btnAttachScreen = document.getElementById('btn-attach-screen');
+const btnChatMic = document.getElementById('btn-chat-mic');
 const btnStop = document.getElementById('btn-stop');
 const btnSend = document.getElementById('btn-send');
 
+// Conversation List View
+const btnBackToChat = document.getElementById('btn-back-to-chat');
+const convListCharTitle = document.getElementById('conv-list-char-title');
+const btnNewChat = document.getElementById('btn-new-chat');
+const inputSearchChats = document.getElementById('input-search-chats');
+const conversationsListEl = document.getElementById('conversations-list');
+
+// Right Character Rail
+const charRailList = document.getElementById('char-rail-list');
+const btnAddCharacter = document.getElementById('btn-add-character');
+
 let config = {};
+let charactersState = { characters: [], activeCharacterId: '' };
+let conversationsState = { characterId: '', activeConversationId: '', conversations: [] };
+let memoryView = {
+  characterId: '',
+  conversationId: '',
+  conversationTitle: 'Cuộc trò chuyện mới',
+  shareLongTermMemory: true,
+  recentMessages: [],
+  estimatedContextTokens: 0,
+  maxContextTokens: 8000
+};
+
 let isPinned = true;
 let attachScreenNext = false;
 let activeAssistantRow = null;
 let activeTurnId = null;
 let currentState = 'IDLE';
+let pendingDeleteConvId = null;
+let pendingDeleteTimer = null;
+let searchQuery = '';
+let currentMood = null;
 
 const STATE_LABELS = {
   IDLE: 'Sẵn sàng',
   LISTENING: 'Đang nghe...',
-  TRANSCRIBING: 'Đang nhận giọng...',
+  TRANSCRIBING: 'Nhận giọng...',
   THINKING: 'Đang nghĩ...',
   SPEAKING: 'Đang nói...'
 };
 
-function formatTimeShort() {
-  const d = new Date();
+const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 8; // 50.265
+
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #0284c7, #6366f1)',
+  'linear-gradient(135deg, #ec4899, #8b5cf6)',
+  'linear-gradient(135deg, #10b981, #0ea5e9)',
+  'linear-gradient(135deg, #f59e0b, #ef4444)',
+  'linear-gradient(135deg, #6366f1, #ec4899)'
+];
+
+function avatarGradientFor(str = '') {
+  let hash = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = (hash * 31 + str.charCodeAt(i)) | 0;
+  }
+  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
+}
+
+function getInitials(name = 'Lym') {
+  const parts = String(name || 'L').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'L';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function normalizeSearch(str = '') {
+  return String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function formatTimeShort(ts = Date.now()) {
+  const d = new Date(ts);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatDateDivider(msg) {
+  const ts = Number(msg?.ts);
+  if (!Number.isFinite(ts) || ts <= 0) {
+    return `${msg?.date ? `${msg.date} ` : ''}${msg?.time || ''}`.trim() || formatTimeShort();
+  }
+  const d = new Date(ts);
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const yest = new Date(now.getTime() - 86400000);
+  const yestStr = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+  const dStr = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const hm = formatTimeShort(ts);
+  if (dStr === todayStr) return hm;
+  if (dStr === yestStr) return `Hôm qua ${hm}`;
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
+}
+
+function formatConvTime(ts) {
+  const num = Number(ts);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const d = new Date(num);
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const yest = new Date(now.getTime() - 86400000);
+  const yestStr = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+  const dStr = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  if (dStr === todayStr) return formatTimeShort(num);
+  if (dStr === yestStr) return 'Hôm qua';
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function renderAvatarEl(el, charObj) {
+  if (!el) return;
+  el.innerHTML = '';
+  if (charObj?.avatar) {
+    const img = document.createElement('img');
+    img.src = charObj.avatar;
+    img.alt = charObj.name || '';
+    el.appendChild(img);
+    el.style.background = 'transparent';
+  } else {
+    el.textContent = getInitials(charObj?.name || config.characterName || 'Lym');
+    el.style.background = avatarGradientFor(charObj?.id || charObj?.name || 'Lym');
+  }
+}
+
+function getActiveCharObj() {
+  return (
+    charactersState.characters.find((c) => c.id === charactersState.activeCharacterId) || {
+      id: config.activeCharacterId || 'char_default',
+      name: config.characterName || 'Lym',
+      avatar: config.activeCharacterAvatar || ''
+    }
+  );
 }
 
 function scrollToBottom() {
@@ -42,32 +174,27 @@ function createMessageRow({ role, content, time, emotion }) {
   const row = document.createElement('div');
   row.className = `msg-row ${role === 'user' ? 'user' : 'assistant'}`;
 
-  const meta = document.createElement('div');
-  meta.className = 'msg-meta';
-
-  const sender = document.createElement('span');
-  sender.className = 'msg-sender';
-  sender.textContent = role === 'user' ? 'Anh' : config.characterName || 'Lym';
-  meta.appendChild(sender);
-
   if (emotion && role !== 'user') {
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
     const emo = document.createElement('span');
     emo.className = 'msg-emotion';
     emo.textContent = emotion;
     meta.appendChild(emo);
+    if (time) {
+      const t = document.createElement('span');
+      t.textContent = time;
+      meta.appendChild(t);
+    }
+    row.appendChild(meta);
   }
-
-  const timeSpan = document.createElement('span');
-  timeSpan.textContent = time || formatTimeShort();
-  meta.appendChild(timeSpan);
 
   const bubble = document.createElement('div');
   bubble.className = 'msg-bubble';
   bubble.textContent = content || '';
-
-  row.appendChild(meta);
   row.appendChild(bubble);
-  return { row, bubble, meta };
+
+  return { row, bubble };
 }
 
 function renderHistory(messages = []) {
@@ -75,15 +202,37 @@ function renderHistory(messages = []) {
   activeAssistantRow = null;
   activeTurnId = null;
 
+  const charName = getActiveCharObj().name || 'Lym';
+
   if (messages.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = `Chưa có tin nhắn nào. Hãy nhắn hoặc nói chuyện với ${config.characterName || 'Lym'} nhé!`;
+    empty.textContent = `Bắt đầu cuộc trò chuyện mới với ${charName} nhé!`;
     chatMessagesEl.appendChild(empty);
     return;
   }
 
-  messages.slice(-40).forEach((m) => {
+  const visible = messages.slice(-60);
+  let lastTs = 0;
+  let lastDate = '';
+
+  visible.forEach((m, idx) => {
+    const curTs = Number(m.ts) || 0;
+    const curDate = m.date || '';
+    const needDivider =
+      idx === 0 ||
+      (curDate && lastDate && curDate !== lastDate) ||
+      (curTs > 0 && lastTs > 0 && curTs - lastTs >= 20 * 60 * 1000);
+
+    if (needDivider) {
+      const div = document.createElement('div');
+      div.className = 'time-divider';
+      div.textContent = formatDateDivider(m);
+      chatMessagesEl.appendChild(div);
+    }
+    lastTs = curTs || lastTs;
+    lastDate = curDate || lastDate;
+
     const { row } = createMessageRow({
       role: m.role,
       content: m.content,
@@ -91,6 +240,7 @@ function renderHistory(messages = []) {
     });
     chatMessagesEl.appendChild(row);
   });
+
   scrollToBottom();
 }
 
@@ -124,25 +274,230 @@ function upsertAssistantStream(text, { turnId, emotion } = {}) {
     chatMessagesEl.appendChild(created.row);
   } else {
     activeAssistantRow.bubble.textContent = text;
-    if (emotion) {
-      let emoEl = activeAssistantRow.meta.querySelector('.msg-emotion');
-      if (!emoEl) {
-        emoEl = document.createElement('span');
-        emoEl.className = 'msg-emotion';
-        activeAssistantRow.meta.insertBefore(
-          emoEl,
-          activeAssistantRow.meta.lastElementChild
-        );
-      }
-      emoEl.textContent = emotion;
-    }
   }
   scrollToBottom();
+}
+
+function updateContextGauge(mem) {
+  const used = Number(mem?.estimatedContextTokens) || 0;
+  const max = Number(mem?.maxContextTokens) || 8000;
+  const unsummarized = Number(mem?.unsummarizedCount) || 0;
+  const ratio = Math.max(0, Math.min(1, used / max));
+  const pct = Math.round(ratio * 100);
+  const offset = GAUGE_CIRCUMFERENCE * (1 - ratio);
+
+  contextGaugeFill.style.strokeDashoffset = offset.toFixed(2);
+  contextGaugeFill.style.stroke = pct >= 85 ? '#ef4444' : pct >= 60 ? '#f59e0b' : '#38bdf8';
+  contextGaugePct.textContent = `${pct}%`;
+  btnContextGauge.title = `Ngữ cảnh hiện tại: ~${used} / ${max} tokens (${pct}%) · ${unsummarized} tin chưa nén — Bấm để nén ngay`;
+
+  const shareOn = mem?.shareLongTermMemory !== false;
+  btnToggleMemShare.classList.toggle('active', shareOn);
+  btnToggleMemShare.title = shareOn
+    ? 'Đang dùng trí nhớ dài hạn chung của nhân vật (bấm để tắt riêng đoạn chat này)'
+    : 'Đang tắt trí nhớ dài hạn cho đoạn chat này (bấm để bật)';
+}
+
+function renderCharacterHeaderAndRail() {
+  const active = getActiveCharObj();
+  renderAvatarEl(chatHeaderAvatar, active);
+  chatHeaderCharName.textContent = active.name || 'Lym';
+  convListCharTitle.textContent = active.name || 'Lym';
+  document.title = `Trò chuyện với ${active.name || 'Lym'}`;
+  chatInput.placeholder = `Nói gì đó với ${active.name || 'Lym'}...`;
+
+  const convTitle = memoryView.conversationTitle || 'Cuộc trò chuyện mới';
+  chatHeaderConvTitle.textContent = convTitle;
+
+  if (currentMood?.moodLabel) {
+    const tier = currentMood.relationshipTier?.label || '';
+    const reason = currentMood.moodReason ? ` — "${currentMood.moodReason}"` : '';
+    btnOpenConvList.title = `Tâm trạng: ${currentMood.moodLabel}${tier ? ` · ${tier}` : ''}${reason} (bấm để xem các cuộc hội thoại)`;
+  } else {
+    btnOpenConvList.title = 'Xem tất cả cuộc hội thoại';
+  }
+
+  charRailList.innerHTML = '';
+  charactersState.characters.forEach((charObj) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className =
+      'char-rail-btn' + (charObj.id === charactersState.activeCharacterId ? ' active' : '');
+    btn.title = `${charObj.name} (${charObj.personality || 'tsundere'})`;
+
+    if (charObj.avatar) {
+      const img = document.createElement('img');
+      img.src = charObj.avatar;
+      img.alt = charObj.name;
+      btn.appendChild(img);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'char-rail-initials';
+      span.textContent = getInitials(charObj.name);
+      span.style.background = avatarGradientFor(charObj.id || charObj.name);
+      btn.appendChild(span);
+    }
+
+    btn.addEventListener('click', async () => {
+      if (charObj.id === charactersState.activeCharacterId) return;
+      await api.switchCharacter(charObj.id);
+    });
+
+    charRailList.appendChild(btn);
+  });
+}
+
+function renderConversationList() {
+  const list = conversationsState.conversations || [];
+  const q = normalizeSearch(searchQuery);
+  const filtered = q
+    ? list.filter((c) => normalizeSearch(`${c.title} ${c.lastSnippet || ''}`).includes(q))
+    : list;
+
+  conversationsListEl.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = q
+      ? 'Không tìm thấy cuộc hội thoại nào khớp.'
+      : 'Chưa có cuộc hội thoại nào.';
+    conversationsListEl.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach((conv) => {
+    const isActive = conv.id === conversationsState.activeConversationId;
+    const item = document.createElement('div');
+    item.className = 'conv-item' + (isActive ? ' active' : '');
+
+    const top = document.createElement('div');
+    top.className = 'conv-item-top';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'conv-title';
+    titleEl.textContent = conv.title || 'Cuộc trò chuyện mới';
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'conv-time';
+    timeEl.textContent = formatConvTime(conv.updatedAt);
+
+    top.appendChild(titleEl);
+    top.appendChild(timeEl);
+
+    const bottom = document.createElement('div');
+    bottom.className = 'conv-item-bottom';
+
+    const snippetEl = document.createElement('div');
+    snippetEl.className = 'conv-snippet';
+    snippetEl.textContent = conv.lastSnippet || 'Chưa có tin nhắn';
+
+    const actions = document.createElement('div');
+    actions.className = 'conv-actions';
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'conv-act-btn';
+    renameBtn.textContent = '✎';
+    renameBtn.title = 'Đổi tên đoạn chat';
+    renameBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'conv-rename-input';
+      input.value = conv.title || '';
+      top.replaceChild(input, titleEl);
+      input.focus();
+      input.select();
+
+      let done = false;
+      const commit = async (save) => {
+        if (done) return;
+        done = true;
+        const nextTitle = input.value.trim();
+        if (save && nextTitle && nextTitle !== conv.title) {
+          await api.renameConversation({
+            characterId: conversationsState.characterId,
+            conversationId: conv.id,
+            title: nextTitle
+          });
+        } else {
+          renderConversationList();
+        }
+      };
+
+      input.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') commit(true);
+        else if (ke.key === 'Escape') commit(false);
+      });
+      input.addEventListener('blur', () => commit(true));
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className =
+      'conv-act-btn' + (pendingDeleteConvId === conv.id ? ' danger-confirm' : '');
+    delBtn.textContent = pendingDeleteConvId === conv.id ? 'Xóa?' : '✕';
+    delBtn.title =
+      pendingDeleteConvId === conv.id ? 'Bấm lần nữa để xác nhận xóa' : 'Xóa đoạn chat';
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (pendingDeleteConvId !== conv.id) {
+        pendingDeleteConvId = conv.id;
+        clearTimeout(pendingDeleteTimer);
+        pendingDeleteTimer = setTimeout(() => {
+          pendingDeleteConvId = null;
+          renderConversationList();
+        }, 3000);
+        renderConversationList();
+        return;
+      }
+      clearTimeout(pendingDeleteTimer);
+      pendingDeleteConvId = null;
+      await api.deleteConversation({
+        characterId: conversationsState.characterId,
+        conversationId: conv.id
+      });
+    });
+
+    actions.appendChild(renameBtn);
+    actions.appendChild(delBtn);
+
+    bottom.appendChild(snippetEl);
+    bottom.appendChild(actions);
+
+    item.appendChild(top);
+    item.appendChild(bottom);
+
+    item.addEventListener('click', async (e) => {
+      if (e.target.closest('.conv-actions') || e.target.closest('.conv-rename-input')) return;
+      await api.selectConversation({
+        characterId: conversationsState.characterId,
+        conversationId: conv.id
+      });
+      showView('chat');
+    });
+
+    conversationsListEl.appendChild(item);
+  });
+}
+
+function showView(mode) {
+  const showConvs = mode === 'conversations';
+  viewChat.classList.toggle('hidden', showConvs);
+  viewConversations.classList.toggle('hidden', !showConvs);
+  if (showConvs) {
+    renderConversationList();
+    inputSearchChats.focus();
+  } else {
+    chatInput.focus();
+  }
 }
 
 function updateStateUi(state, customHint) {
   currentState = state || 'IDLE';
   chatStatePill.textContent = STATE_LABELS[currentState] || 'Sẵn sàng';
+  chatStatePill.classList.toggle('hidden', currentState === 'IDLE');
+
   const busy = currentState === 'THINKING' || currentState === 'SPEAKING';
   btnStop.classList.toggle('hidden', !busy);
 
@@ -153,7 +508,7 @@ function updateStateUi(state, customHint) {
 
   liveThinkingBar.classList.toggle('hidden', !showThinking);
   if (showThinking) {
-    const name = config.characterName || 'Lym';
+    const name = getActiveCharObj().name || 'Lym';
     if (customHint) {
       liveThinkingText.textContent = customHint;
     } else if (currentState === 'LISTENING') {
@@ -185,6 +540,17 @@ function sendMessage() {
   });
 }
 
+function applyConfig(nextCfg) {
+  config = nextCfg || {};
+  isPinned = Boolean(config.alwaysOnTop);
+  btnPinChat.classList.toggle('active', isPinned);
+  const ttsOn = config.ttsEnabled !== false;
+  btnToggleTts.classList.toggle('active', ttsOn);
+  btnToggleTts.textContent = ttsOn ? '🔊' : '🔇';
+  renderCharacterHeaderAndRail();
+}
+
+// Events & Controls
 chatInput.addEventListener('input', autoResizeInput);
 chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -202,37 +568,122 @@ btnAttachScreen.addEventListener('click', () => {
   chatInput.focus();
 });
 
+btnChatMic.addEventListener('click', () => {
+  api.toggleMicFromChatWindow();
+});
+
+let compressBannerTimer = null;
+btnContextGauge.addEventListener('click', async () => {
+  if (btnContextGauge.disabled) return;
+  btnContextGauge.disabled = true;
+  clearTimeout(compressBannerTimer);
+  liveThinkingBar.classList.remove('hidden');
+  liveThinkingText.textContent = 'Đang nén ngữ cảnh & cập nhật ký ức...';
+  try {
+    const res = await api.consolidateMemory({ force: true });
+    if (res?.ok) {
+      liveThinkingText.textContent = `Đã nén ${res.compressedMessages} tin thành ký ức!`;
+    } else {
+      liveThinkingText.textContent = res?.message || res?.error || 'Không có gì mới để nén.';
+    }
+  } finally {
+    btnContextGauge.disabled = false;
+    compressBannerTimer = setTimeout(() => {
+      if (currentState === 'IDLE') {
+        liveThinkingBar.classList.add('hidden');
+      }
+    }, 2500);
+  }
+});
+
+btnToggleMemShare.addEventListener('click', async () => {
+  const next = memoryView.shareLongTermMemory === false;
+  await api.updateConversationMeta({
+    characterId: memoryView.characterId,
+    conversationId: memoryView.conversationId,
+    shareLongTermMemory: next
+  });
+});
+
+btnToggleTts.addEventListener('click', async () => {
+  const next = config.ttsEnabled === false;
+  config.ttsEnabled = next;
+  await api.saveConfig({ ...config, _skipCharSync: true });
+});
+
 btnPinChat.addEventListener('click', async () => {
   isPinned = await api.setChatWindowPin(!isPinned);
   btnPinChat.classList.toggle('active', isPinned);
 });
 
-btnCloseChat.addEventListener('click', () => {
-  api.closeChatWindow();
+btnCloseChat.addEventListener('click', () => api.closeChatWindow());
+
+btnOpenConvList.addEventListener('click', () => showView('conversations'));
+btnBackToChat.addEventListener('click', () => showView('chat'));
+
+btnNewChat.addEventListener('click', async () => {
+  await api.createConversation({
+    characterId: charactersState.activeCharacterId
+  });
+  showView('chat');
 });
 
-function applyConfig(nextCfg) {
-  config = nextCfg || {};
-  const name = config.characterName || 'Lym';
-  chatTitle.textContent = `Trò chuyện với ${name}`;
-  document.title = `Trò chuyện với ${name}`;
-  chatInput.placeholder = `Nhắn gì đó với ${name}... (Enter để gửi, Shift+Enter xuống dòng)`;
-  isPinned = Boolean(config.alwaysOnTop);
-  btnPinChat.classList.toggle('active', isPinned);
-}
+inputSearchChats.addEventListener('input', () => {
+  searchQuery = inputSearchChats.value;
+  renderConversationList();
+});
 
+btnAddCharacter.addEventListener('click', () => {
+  api.openSettings({ tab: 'character', createNew: true });
+});
+
+// Subscriptions
 api.onConfigUpdated((nextCfg) => applyConfig(nextCfg));
+
+api.onMoodUpdated?.((mood) => {
+  currentMood = mood || null;
+  renderCharacterHeaderAndRail();
+});
+
+api.onCharactersUpdated((nextChars) => {
+  if (nextChars?.characters) {
+    charactersState = nextChars;
+    renderCharacterHeaderAndRail();
+  }
+});
+
+api.onConversationsUpdated((nextConvs) => {
+  if (nextConvs?.conversations) {
+    conversationsState = nextConvs;
+    renderConversationList();
+  }
+});
+
 api.onMemoryUpdated((mem) => {
-  if (currentState === 'IDLE' && !activeAssistantRow) {
-    renderHistory(mem?.recentMessages || []);
+  if (!mem) return;
+  const switchedContext =
+    mem.characterId !== memoryView.characterId ||
+    mem.conversationId !== memoryView.conversationId;
+  memoryView = mem;
+  renderCharacterHeaderAndRail();
+  updateContextGauge(mem);
+  if (switchedContext || (currentState === 'IDLE' && !activeAssistantRow)) {
+    renderHistory(mem.recentMessages || []);
   }
 });
 
 api.onChatLiveEvent((ev = {}) => {
   if (ev.type === 'state') {
     updateStateUi(ev.state, ev.hint);
+  } else if (ev.type === 'mic') {
+    btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {
     appendUserMessage(ev.text, ev.meta);
+  } else if (ev.type === 'tool') {
+    if (ev.phase === 'start') {
+      liveThinkingBar.classList.remove('hidden');
+      liveThinkingText.textContent = `🔧 ${ev.label || ev.toolName || 'tool'}...`;
+    }
   } else if (ev.type === 'stream') {
     liveThinkingBar.classList.add('hidden');
     upsertAssistantStream(ev.text, ev.meta);
@@ -245,9 +696,20 @@ api.onChatLiveEvent((ev = {}) => {
 });
 
 async function init() {
-  const [cfg, mem] = await Promise.all([api.getConfig(), api.getMemory()]);
+  const [cfg, chars, convs, mem, mood] = await Promise.all([
+    api.getConfig(),
+    api.listCharacters(),
+    api.listConversations(),
+    api.getMemory(),
+    api.getMood ? api.getMood() : Promise.resolve(null)
+  ]);
+  charactersState = chars || { characters: [], activeCharacterId: '' };
+  conversationsState = convs || { characterId: '', activeConversationId: '', conversations: [] };
+  memoryView = mem || memoryView;
+  currentMood = mood || null;
   applyConfig(cfg);
-  renderHistory(mem?.recentMessages || []);
+  updateContextGauge(memoryView);
+  renderHistory(memoryView.recentMessages || []);
   chatInput.focus();
 }
 

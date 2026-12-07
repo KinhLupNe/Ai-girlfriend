@@ -20,10 +20,12 @@ contextBridge.exposeInMainWorld('lymAPI', {
   snapCorner: (side) => ipcRenderer.invoke('window:snap-corner', side),
   setAlwaysOnTop: (flag) => ipcRenderer.invoke('window:set-always-on-top', Boolean(flag)),
   closeApp: () => ipcRenderer.send('window:close'),
-  openSettings: () => ipcRenderer.invoke('settings:open'),
+  openSettings: (options) => ipcRenderer.invoke('settings:open', options),
+  onSettingsNavigate: (handler) => subscribe('settings:navigate', handler),
 
   // File & model operations
-  pickVrmFile: () => ipcRenderer.invoke('file:pick-vrm'),
+  pickVrmFile: (options) => ipcRenderer.invoke('file:pick-vrm', options),
+  pickAvatarFile: () => ipcRenderer.invoke('file:pick-avatar'),
   pickVrmaFile: () => ipcRenderer.invoke('file:pick-vrma'),
   readBinaryFile: (filePath) => ipcRenderer.invoke('file:read-binary', filePath),
 
@@ -36,7 +38,22 @@ contextBridge.exposeInMainWorld('lymAPI', {
   clearHistory: () => ipcRenderer.invoke('memory:clear-history'),
   addMemoryFact: (text) => ipcRenderer.invoke('memory:add-fact', text),
   updateMemoryFact: (payload) => ipcRenderer.invoke('memory:update-fact', payload),
-  deleteMemoryFact: (index) => ipcRenderer.invoke('memory:delete-fact', index),
+  deleteMemoryFact: (id) => ipcRenderer.invoke('memory:delete-fact', id),
+  togglePinMemoryFact: (id) => ipcRenderer.invoke('memory:toggle-pin-fact', id),
+  extractMemoryNow: () => ipcRenderer.invoke('memory:extract-now'),
+  addSelfMemory: (payload) => ipcRenderer.invoke('memory:self-add', payload),
+  updateSelfMemory: (payload) => ipcRenderer.invoke('memory:self-update', payload),
+  deleteSelfMemory: (id) => ipcRenderer.invoke('memory:self-delete', id),
+  setCurrentSelf: (text) => ipcRenderer.invoke('memory:set-current-self', text),
+  deleteMemoryEpisode: (episodeId) => ipcRenderer.invoke('memory:delete-episode', episodeId),
+  clearMemoryEpisodes: () => ipcRenderer.invoke('memory:clear-episodes'),
+  consolidateMemory: (payload) => ipcRenderer.invoke('memory:consolidate', payload),
+
+  // Mood & Relationship State
+  getMood: (charId) => ipcRenderer.invoke('mood:get', charId),
+  setMood: (payload) => ipcRenderer.invoke('mood:set', payload),
+  resetMood: (charId) => ipcRenderer.invoke('mood:reset', charId),
+  onMoodUpdated: (handler) => subscribe('mood:updated', handler),
 
   // AI Streaming, Abort, Models & Test
   chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
@@ -44,10 +61,14 @@ contextBridge.exposeInMainWorld('lymAPI', {
   abortTurn: (turnId) => ipcRenderer.invoke('ai:abort-turn', turnId),
   fetchLlmModels: (payload) => ipcRenderer.invoke('ai:fetch-models', payload),
   testLlmConnection: (cfgOverride) => ipcRenderer.invoke('ai:test-connection', cfgOverride),
+  testLlmFallback: (cfgOverride) => ipcRenderer.invoke('ai:test-fallback', cfgOverride),
 
   // STT
   transcribeAudio: (payload) => ipcRenderer.invoke('stt:transcribe', payload),
   testSttConnection: (cfgOverride) => ipcRenderer.invoke('stt:test-connection', cfgOverride),
+  testSttFallback: (cfgOverride) => ipcRenderer.invoke('stt:test-fallback', cfgOverride),
+  readVadAsset: (filename) => ipcRenderer.invoke('vad:read-asset', filename),
+  onGlobalMicHotkey: (handler) => subscribe('mic:global-hotkey', handler),
 
   // TTS
   synthesizeSpeech: (payload) => ipcRenderer.invoke('tts:synthesize', payload),
@@ -61,16 +82,46 @@ contextBridge.exposeInMainWorld('lymAPI', {
   captureScreenOnce: (sourceId) => ipcRenderer.invoke('screen:capture-once', sourceId),
   evaluateScreenWatch: (payload) => ipcRenderer.invoke('screen:evaluate-watch', payload),
 
-  // Telemetry
+  // Telemetry & Usage
   getTelemetry: () => ipcRenderer.invoke('telemetry:get'),
   clearTelemetry: () => ipcRenderer.invoke('telemetry:clear'),
   recordLatency: (entry) => ipcRenderer.send('telemetry:record-latency', entry),
   recordError: (entry) => ipcRenderer.send('telemetry:record-error', entry),
+  openLogDir: () => ipcRenderer.invoke('telemetry:open-log-dir'),
+  exportDiagnostics: () => ipcRenderer.invoke('telemetry:export-diagnostics'),
+  getUsageSummary: () => ipcRenderer.invoke('usage:get'),
+  resetUsage: () => ipcRenderer.invoke('usage:reset'),
+  onOpsNotice: (handler) => subscribe('ops:notice', handler),
+
+  // Characters & Multi-Conversations
+  listCharacters: () => ipcRenderer.invoke('characters:list'),
+  createCharacter: (payload) => ipcRenderer.invoke('characters:create', payload),
+  updateCharacter: (payload) => ipcRenderer.invoke('characters:update', payload),
+  duplicateCharacter: (id) => ipcRenderer.invoke('characters:duplicate', id),
+  deleteCharacter: (id) => ipcRenderer.invoke('characters:delete', id),
+  switchCharacter: (id) => ipcRenderer.invoke('characters:switch', id),
+  onCharactersUpdated: (handler) => subscribe('characters:updated', handler),
+
+  listConversations: (charId) => ipcRenderer.invoke('conversations:list', charId),
+  createConversation: (payload) => ipcRenderer.invoke('conversations:create', payload),
+  selectConversation: (payload) => ipcRenderer.invoke('conversations:select', payload),
+  renameConversation: (payload) => ipcRenderer.invoke('conversations:rename', payload),
+  updateConversationMeta: (payload) => ipcRenderer.invoke('conversations:update-meta', payload),
+  deleteConversation: (payload) => ipcRenderer.invoke('conversations:delete', payload),
+  onConversationsUpdated: (handler) => subscribe('conversations:updated', handler),
 
   // Events
   onLlmChunk: (handler) => subscribe('ai:stream-chunk', handler),
+  onToolEvent: (handler) => subscribe('ai:tool-event', handler),
+  onVrmToolAction: (handler) => subscribe('vrm:tool-action', handler),
   onConfigUpdated: (handler) => subscribe('config:updated', handler),
   onMemoryUpdated: (handler) => subscribe('memory:updated', handler),
+
+  // Tools & Opera Extension Bridge
+  getOperaBridgeStatus: () => ipcRenderer.invoke('tools:opera-bridge-status'),
+  regenOperaBridgeToken: () => ipcRenderer.invoke('tools:opera-bridge-regen-token'),
+  openOperaExtensionDir: () => ipcRenderer.invoke('tools:open-extension-dir'),
+  onOperaBridgeStatus: (handler) => subscribe('opera-bridge:status', handler),
 
   // Floating Chat Window
   toggleChatWindow: () => ipcRenderer.invoke('chat:toggle'),
@@ -78,15 +129,28 @@ contextBridge.exposeInMainWorld('lymAPI', {
   setChatWindowPin: (flag) => ipcRenderer.invoke('chat:set-pin', Boolean(flag)),
   sendFromChatWindow: (payload) => ipcRenderer.send('chat:send-from-window', payload),
   interruptFromChatWindow: () => ipcRenderer.send('chat:interrupt-from-window'),
+  toggleMicFromChatWindow: () => ipcRenderer.send('chat:toggle-mic-from-window'),
   pushChatLive: (payload) => ipcRenderer.send('chat:push-live', payload),
   onChatWindowState: (handler) => subscribe('chat:window-state', handler),
   onChatExternalSend: (handler) => subscribe('chat:external-send', handler),
   onChatExternalInterrupt: (handler) => subscribe('chat:external-interrupt', handler),
+  onChatExternalToggleMic: (handler) => subscribe('chat:external-toggle-mic', handler),
   onChatLiveEvent: (handler) => subscribe('chat:live-event', handler),
 
   // Bottom-center HUD
   pushHudEvent: (payload) => ipcRenderer.send('hud:push', payload),
   onHudEvent: (handler) => subscribe('hud:event', handler),
+
+  // Live Mode (Gemini 3.8 Live)
+  liveConnect: () => ipcRenderer.invoke('live:connect'),
+  liveDisconnect: () => ipcRenderer.invoke('live:disconnect'),
+  liveGetStatus: () => ipcRenderer.invoke('live:status'),
+  liveTest: (cfgOverride) => ipcRenderer.invoke('live:test', cfgOverride),
+  liveSendText: (text) => ipcRenderer.invoke('live:send-text', text),
+  liveSendVideo: (base64Jpeg) => ipcRenderer.invoke('live:send-video', base64Jpeg),
+  liveSendAudio: (base64Pcm16k) => ipcRenderer.send('live:send-audio', base64Pcm16k),
+  liveSendAudioStreamEnd: () => ipcRenderer.send('live:audio-stream-end'),
+  onLiveEvent: (handler) => subscribe('live:event', handler),
 
   // Cursor Tracking
   onCursorPosition: (handler) => subscribe('cursor:position', handler)

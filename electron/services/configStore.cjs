@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const APP_ROOT = path.resolve(__dirname, '../..');
 const DATA_DIR = path.join(APP_ROOT, 'data');
@@ -33,6 +34,14 @@ const PERSONALITY_PROMPTS = {
   ].join('\n')
 };
 
+const DEFAULT_USAGE_PRICING = {
+  llmInputPer1M: 0.15,
+  llmOutputPer1M: 0.60,
+  minimaxPer1MChars: 50.0,
+  sttPerHour: 0.04,
+  visionPerImage: 0.0005
+};
+
 const DEFAULT_CONFIG = {
   characterName: 'Lym',
   badgePrefix: 'Gatebox',
@@ -64,6 +73,9 @@ const DEFAULT_CONFIG = {
   micDeviceId: '',
   vadSensitivity: 0.55,
   vadSilenceMs: 750,
+  vadEngine: 'silero',
+  vadSystemAudioMode: 'adaptive',
+  micGlobalHotkey: 'Alt+V',
   bargeInEnabled: true,
   bargeInHoldMs: 160,
 
@@ -95,6 +107,63 @@ const DEFAULT_CONFIG = {
   visionUseSeparateModel: false,
   visionModel: '',
 
+  // Operations, Resilience & Cost
+  resilienceMaxRetries: 1,
+  llmFallbackEnabled: false,
+  llmFallbackBaseUrl: '',
+  llmFallbackApiKey: '',
+  llmFallbackModel: '',
+  sttFallbackEnabled: false,
+  sttFallbackProvider: 'gemini',
+  sttFallbackBaseUrl: '',
+  sttFallbackApiKey: '',
+  sttFallbackModel: '',
+  usagePricing: { ...DEFAULT_USAGE_PRICING },
+
+  // 4-Tier Memory & Context Budget
+  memoryAutoCompress: true,
+  memoryCompressThreshold: 16,
+  memoryWorkingMessages: 12,
+  memoryContextBudget: 8000,
+  memorySeparateModel: false,
+  memoryModel: '',
+  memoryModelChain: [],
+
+  // Function Calling & Tool Registry (Chặng 2.2D)
+  toolsEnabled: true,
+  toolsVrmEnabled: true,
+  toolsMediaEnabled: true,
+  toolsShellEnabled: false,
+  toolsShellSafeGuard: true,
+  toolsShellConfirm: true,
+  toolsWebEnabled: true,
+  toolsMaxRounds: 6,
+  toolsFillerEnabled: true,
+  toolsReplyMode: 'normal',
+  toolsOperaExtEnabled: false,
+  operaBridgePort: 17325,
+  operaBridgeToken: '',
+  operaUseDebugger: true,
+  operaAutoDetachSec: 15,
+  operaMaxElements: 60,
+  operaPruneOldSnapshots: true,
+  operaReuseTabs: true,
+  // Opera Extension & Tools
+  operaConfirmSendAndCall: false,
+  operaBlockedDomains: '',
+
+  // Live Mode (Gemini 3.8 Live — Real-time Bidirectional Audio)
+  liveModeEnabled: false,
+  liveModel: 'gemini-3.8-live',
+  liveThinkingLevel: 'low',
+  liveApiKey: '',
+  liveVoice: 'Aoede',
+  liveContextCompression: true,
+  liveAutoReconnect: true,
+  liveToolsEnabled: true,
+  liveOutputVoiceMode: 'native',
+  liveVadGateEnabled: true,
+
   weatherCity: '',
   windowWidth: DEFAULT_WIN_WIDTH,
   windowHeight: DEFAULT_WIN_HEIGHT,
@@ -116,6 +185,10 @@ function clampWindowSize(w, h) {
     width: clampNum(Number(w) || DEFAULT_WIN_WIDTH, MIN_WIN_WIDTH, MAX_WIN_WIDTH),
     height: clampNum(Number(h) || DEFAULT_WIN_HEIGHT, MIN_WIN_HEIGHT, MAX_WIN_HEIGHT)
   };
+}
+
+function generateBridgeToken() {
+  return crypto.randomBytes(12).toString('hex');
 }
 
 function ensureDataDir() {
@@ -163,6 +236,143 @@ function normalizeConfig(raw = {}) {
   if (!['ondemand', 'smart', 'active'].includes(merged.visionMode)) {
     merged.visionMode = 'smart';
   }
+  if (!['silero', 'rms'].includes(merged.vadEngine)) {
+    merged.vadEngine = 'silero';
+  }
+  if (!['adaptive', 'pause', 'off'].includes(merged.vadSystemAudioMode)) {
+    merged.vadSystemAudioMode = 'adaptive';
+  }
+  merged.micGlobalHotkey = String(
+    raw.micGlobalHotkey !== undefined ? raw.micGlobalHotkey : merged.micGlobalHotkey ?? 'Alt+V'
+  ).trim();
+
+  merged.resilienceMaxRetries = clampNum(Number(merged.resilienceMaxRetries ?? 1), 0, 3);
+  merged.llmFallbackEnabled = Boolean(merged.llmFallbackEnabled);
+  merged.llmFallbackBaseUrl = String(merged.llmFallbackBaseUrl || '').trim();
+  merged.llmFallbackApiKey = String(merged.llmFallbackApiKey || '').trim();
+  merged.llmFallbackModel = String(merged.llmFallbackModel || '').trim();
+
+  merged.sttFallbackEnabled = Boolean(merged.sttFallbackEnabled);
+  if (!['gemini', 'groq', 'openai', 'custom'].includes(merged.sttFallbackProvider)) {
+    merged.sttFallbackProvider = 'gemini';
+  }
+  merged.sttFallbackBaseUrl = String(merged.sttFallbackBaseUrl || '').trim();
+  merged.sttFallbackApiKey = String(merged.sttFallbackApiKey || '').trim();
+  merged.sttFallbackModel = String(merged.sttFallbackModel || '').trim();
+
+  const rawPricing =
+    merged.usagePricing && typeof merged.usagePricing === 'object' ? merged.usagePricing : {};
+  merged.usagePricing = {
+    llmInputPer1M: clampFloat(
+      rawPricing.llmInputPer1M,
+      0,
+      10000,
+      DEFAULT_USAGE_PRICING.llmInputPer1M
+    ),
+    llmOutputPer1M: clampFloat(
+      rawPricing.llmOutputPer1M,
+      0,
+      10000,
+      DEFAULT_USAGE_PRICING.llmOutputPer1M
+    ),
+    minimaxPer1MChars: clampFloat(
+      rawPricing.minimaxPer1MChars,
+      0,
+      10000,
+      DEFAULT_USAGE_PRICING.minimaxPer1MChars
+    ),
+    sttPerHour: clampFloat(rawPricing.sttPerHour, 0, 10000, DEFAULT_USAGE_PRICING.sttPerHour),
+    visionPerImage: clampFloat(
+      rawPricing.visionPerImage,
+      0,
+      10000,
+      DEFAULT_USAGE_PRICING.visionPerImage
+    )
+  };
+
+  merged.memoryAutoCompress = merged.memoryAutoCompress !== false;
+  merged.memoryCompressThreshold = clampNum(
+    Number(merged.memoryCompressThreshold ?? 16),
+    8,
+    40
+  );
+  merged.memoryWorkingMessages = clampNum(
+    Number(merged.memoryWorkingMessages ?? 12),
+    6,
+    30
+  );
+  merged.memoryContextBudget = clampNum(
+    Number(merged.memoryContextBudget ?? 8000),
+    2000,
+    32000
+  );
+  merged.memorySeparateModel = Boolean(merged.memorySeparateModel);
+  merged.memoryModel = String(merged.memoryModel || '').trim();
+  merged.memoryModelChain = (Array.isArray(merged.memoryModelChain)
+    ? merged.memoryModelChain
+    : String(merged.memoryModelChain || '').split(','))
+    .map((m) => String(m || '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
+  merged.toolsEnabled = merged.toolsEnabled !== false;
+  merged.toolsVrmEnabled = merged.toolsVrmEnabled !== false;
+  merged.toolsMediaEnabled = merged.toolsMediaEnabled !== false;
+  merged.toolsShellEnabled = Boolean(merged.toolsShellEnabled);
+  merged.toolsShellSafeGuard = merged.toolsShellSafeGuard !== false;
+  merged.toolsShellConfirm = merged.toolsShellConfirm !== false;
+  merged.toolsWebEnabled = merged.toolsWebEnabled !== false;
+  merged.toolsMaxRounds = clampNum(Number(merged.toolsMaxRounds ?? 6), 2, 10);
+  merged.toolsFillerEnabled = Boolean(merged.toolsFillerEnabled);
+  if (!['normal', 'brief', 'silent'].includes(merged.toolsReplyMode)) {
+    merged.toolsReplyMode = 'normal';
+  }
+  merged.toolsOperaExtEnabled = Boolean(
+    raw.toolsOperaExtEnabled !== undefined
+      ? raw.toolsOperaExtEnabled
+      : raw.toolsBrowserCdpEnabled !== undefined
+        ? raw.toolsBrowserCdpEnabled
+        : merged.toolsOperaExtEnabled
+  );
+  merged.operaBridgePort = clampNum(Number(merged.operaBridgePort ?? 17325), 1024, 65535);
+  merged.operaBridgeToken = String(merged.operaBridgeToken || '').trim();
+  merged.operaUseDebugger = merged.operaUseDebugger !== false;
+  merged.operaAutoDetachSec = clampNum(Number(merged.operaAutoDetachSec ?? 15), 0, 120);
+  merged.operaMaxElements = clampNum(Number(merged.operaMaxElements ?? 60), 20, 120);
+  merged.operaPruneOldSnapshots = merged.operaPruneOldSnapshots !== false;
+  merged.operaReuseTabs = merged.operaReuseTabs !== false;
+  merged.operaConfirmSendAndCall = Boolean(merged.operaConfirmSendAndCall);
+  merged.operaBlockedDomains = String(merged.operaBlockedDomains || '').trim();
+  delete merged.toolsBrowserCdpEnabled;
+  delete merged.operaCdpUrl;
+  delete merged.operaExePath;
+
+  if (!['minimax', 'edge'].includes(merged.ttsProvider)) {
+    merged.ttsProvider = 'minimax';
+  }
+  delete merged.geminiTtsModel;
+  delete merged.geminiTtsVoiceId;
+  delete merged.geminiTtsVoiceName;
+  delete merged.geminiTtsStyle;
+
+  merged.liveModeEnabled = Boolean(merged.liveModeEnabled);
+  if (!['gemini-3.8-live', 'gemini-3.8-live-extended-thinking'].includes(merged.liveModel)) {
+    merged.liveModel = 'gemini-3.8-live';
+  }
+  if (!['low', 'medium', 'high'].includes(merged.liveThinkingLevel)) {
+    merged.liveThinkingLevel = 'low';
+  }
+  merged.liveApiKey = String(merged.liveApiKey || '').trim();
+  if (!['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus'].includes(merged.liveVoice)) {
+    merged.liveVoice = 'Aoede';
+  }
+  merged.liveContextCompression = merged.liveContextCompression !== false;
+  merged.liveAutoReconnect = merged.liveAutoReconnect !== false;
+  merged.liveToolsEnabled = merged.liveToolsEnabled !== false;
+  if (!['minimax', 'native'].includes(merged.liveOutputVoiceMode)) {
+    merged.liveOutputVoiceMode = 'native';
+  }
+  merged.liveVadGateEnabled = merged.liveVadGateEnabled !== false;
 
   merged.minimaxVoiceAliases =
     merged.minimaxVoiceAliases && typeof merged.minimaxVoiceAliases === 'object'
@@ -205,9 +415,11 @@ module.exports = {
   MIN_WIN_HEIGHT,
   MAX_WIN_HEIGHT,
   PERSONALITY_PROMPTS,
+  DEFAULT_USAGE_PRICING,
   DEFAULT_CONFIG,
   clampNum,
   clampWindowSize,
+  generateBridgeToken,
   ensureDataDir,
   normalizeConfig,
   loadConfig,

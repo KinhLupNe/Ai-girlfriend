@@ -23,6 +23,7 @@
           <button class="nav-item" data-tab="vision">👁️ Xem màn hình</button>
           <button class="nav-item" data-tab="character">✨ Nhân vật &amp; Giao diện</button>
           <button class="nav-item" data-tab="memory">🧠 Trí nhớ &amp; Dữ liệu</button>
+          <button class="nav-item" data-tab="tools">🛠️ Công cụ (Tools)</button>
         </nav>
 
         <div class="sidebar-hint">
@@ -40,6 +41,46 @@
             </div>
 
             <div class="status-grid" id="module-status-grid"></div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Thống kê sử dụng &amp; Ước tính chi phí</h2>
+                <div class="card-head-actions">
+                  <div class="period-tabs" role="tablist">
+                    <button type="button" class="period-btn active" data-usage-period="today">Hôm nay</button>
+                    <button type="button" class="period-btn" data-usage-period="month">Tháng này</button>
+                    <button type="button" class="period-btn" data-usage-period="allTime">Tất cả</button>
+                  </div>
+                  <button type="button" id="btn-reset-usage" class="btn-link-danger">Đặt lại</button>
+                </div>
+              </div>
+              <div class="metrics-grid" id="usage-metrics-grid"></div>
+              <details class="pricing-details">
+                <summary>Tùy chỉnh đơn giá ước tính (USD)</summary>
+                <div class="pricing-grid">
+                  <label class="field">
+                    <span>LLM Input / 1M tok</span>
+                    <input id="cfg-price-llm-in" type="number" step="0.01" min="0" />
+                  </label>
+                  <label class="field">
+                    <span>LLM Output / 1M tok</span>
+                    <input id="cfg-price-llm-out" type="number" step="0.01" min="0" />
+                  </label>
+                  <label class="field">
+                    <span>MiniMax / 1M ký tự</span>
+                    <input id="cfg-price-minimax" type="number" step="0.1" min="0" />
+                  </label>
+                  <label class="field">
+                    <span>STT / giờ audio</span>
+                    <input id="cfg-price-stt" type="number" step="0.01" min="0" />
+                  </label>
+                  <label class="field">
+                    <span>Vision / ảnh</span>
+                    <input id="cfg-price-vision" type="number" step="0.0001" min="0" />
+                  </label>
+                </div>
+              </details>
+            </div>
 
             <div class="card">
               <div class="card-head">
@@ -66,7 +107,12 @@
 
             <div class="card">
               <div class="card-head">
-                <h2>Nhật ký lỗi gần đây</h2>
+                <h2>Nhật ký lỗi &amp; Sự kiện gần đây</h2>
+                <div class="card-head-actions">
+                  <span id="diag-status" class="status-text"></span>
+                  <button type="button" id="btn-open-log-dir" class="btn-secondary">📂 Mở thư mục log</button>
+                  <button type="button" id="btn-export-diag" class="btn-secondary">📦 Xuất chẩn đoán</button>
+                </div>
               </div>
               <div id="error-log-list" class="log-list"></div>
             </div>
@@ -163,6 +209,81 @@
                 <span id="status-test-tts-provider" class="status-text"></span>
               </div>
             </div>
+
+            <div class="card">
+              <h2>4. Tự phục hồi &amp; Dự phòng (Auto-Retry &amp; Fallback)</h2>
+              <label class="field">
+                <span>Số lần tự thử lại khi lỗi mạng / 429 / 5xx (0–3)</span>
+                <input id="cfg-resilience-retries" type="number" min="0" max="3" step="1" />
+              </label>
+
+              <div class="sub-section">
+                <label class="checkbox-field">
+                  <input id="cfg-llm-fb-enabled" type="checkbox" />
+                  <span>Bật LLM Dự phòng khi model/provider chính lỗi</span>
+                </label>
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Base URL LLM Dự phòng</span>
+                    <input id="cfg-llm-fb-url" type="text" placeholder="Để trống = dùng chung Base URL LLM chính" />
+                  </label>
+                  <label class="field">
+                    <span>Model LLM Dự phòng</span>
+                    <input id="cfg-llm-fb-model" type="text" placeholder="VD: gemini-2.5-flash" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span>API Key LLM Dự phòng</span>
+                  <div class="secret-row">
+                    <input id="cfg-llm-fb-key" type="password" placeholder="Để trống = dùng chung LLM API Key chính" />
+                    <button type="button" class="btn-secondary toggle-eye" data-target="cfg-llm-fb-key">Hiện</button>
+                  </div>
+                </label>
+                <div class="action-row">
+                  <button type="button" id="btn-test-llm-fb" class="btn-secondary">⚡ Test LLM Dự phòng</button>
+                  <span id="status-test-llm-fb" class="status-text"></span>
+                </div>
+              </div>
+
+              <div class="sub-section">
+                <label class="checkbox-field">
+                  <input id="cfg-stt-fb-enabled" type="checkbox" />
+                  <span>Bật STT Dự phòng khi dịch vụ nghe chính lỗi</span>
+                </label>
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Provider STT Dự phòng</span>
+                    <select id="cfg-stt-fb-provider">
+                      <option value="gemini">Google Gemini STT</option>
+                      <option value="groq">Groq Whisper</option>
+                      <option value="openai">OpenAI Whisper</option>
+                      <option value="custom">Local / Custom Whisper</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Base URL STT Dự phòng</span>
+                    <input id="cfg-stt-fb-url" type="text" placeholder="Để trống = mặc định theo provider" />
+                  </label>
+                </div>
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Model STT Dự phòng</span>
+                    <input id="cfg-stt-fb-model" type="text" placeholder="VD: gemini-2.5-flash / whisper-large-v3-turbo" />
+                  </label>
+                  <label class="field">
+                    <span>API Key STT Dự phòng</span>
+                    <div class="secret-row">
+                      <input id="cfg-stt-fb-key" type="password" placeholder="Để trống = dùng chung Key Gemini nếu chọn Gemini" />
+                      <button type="button" class="btn-secondary toggle-eye" data-target="cfg-stt-fb-key">Hiện</button>
+                    </div>
+                  </label>
+                </div>
+                <div class="action-row">
+                  <button type="button" id="btn-test-stt-fb" class="btn-secondary">🎤 Test STT Dự phòng</button>
+                  <span id="status-test-stt-fb" class="status-text"></span>
+                </div>
+              </div>
+            </div>
           </section>
 
           <!-- TAB 3: VOICE & CHAT -->
@@ -243,6 +364,24 @@
               </div>
 
               <div class="grid-2">
+                <label class="field">
+                  <span>Bộ nhận diện giọng nói (VAD Engine)</span>
+                  <select id="cfg-vad-engine">
+                    <option value="silero">Silero AI VAD v5 (Offline ONNX - chuẩn giọng người)</option>
+                    <option value="rms">Độ lớn âm thanh (RMS cổ điển)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Chống bắt nhầm âm thanh loa máy tính</span>
+                  <select id="cfg-vad-sys-audio">
+                    <option value="adaptive">Lọc thông minh (tự nâng ngưỡng khi có tiếng loa)</option>
+                    <option value="pause">Tạm ngưng nghe khi máy đang phát loa</option>
+                    <option value="off">Tắt lọc loa hệ thống</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="grid-2">
                 <label class="checkbox-field">
                   <input id="cfg-barge-in" type="checkbox" />
                   <span>Cho phép ngắt lời (Barge-in) khi nhân vật đang nói</span>
@@ -252,6 +391,11 @@
                   <input id="cfg-barge-hold" type="number" min="100" max="800" step="20" />
                 </label>
               </div>
+
+              <label class="field">
+                <span>Phím tắt toàn cục bật/tắt Micro (để trống = tắt)</span>
+                <input id="cfg-mic-hotkey" type="text" placeholder="VD: Alt+V hoặc F8" />
+              </label>
             </div>
 
             <div class="card">
@@ -260,7 +404,7 @@
                 <label class="field">
                   <span>Nguồn giọng nói chính</span>
                   <select id="cfg-tts-provider">
-                    <option value="minimax">MiniMax Speech TTS</option>
+                    <option value="minimax">MiniMax Speech TTS (Giọng Clone)</option>
                     <option value="edge">Edge TTS tiếng Việt (Miễn phí)</option>
                   </select>
                 </label>
@@ -335,6 +479,84 @@
                 </label>
               </div>
             </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>⚡ Chế độ Live Mode (Gemini 3.8 Live — Thời gian thực)</h2>
+                <span class="status-text">Độ trễ thấp · Không thay đổi Standard Mode</span>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Model Live API</span>
+                  <select id="cfg-live-model">
+                    <option value="gemini-3.8-live">Gemini 3.8 Live (Nhanh, trễ cực thấp)</option>
+                    <option value="gemini-3.8-live-extended-thinking">Gemini 3.8 Live Extended Thinking (Suy luận sâu + tool nền)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Giọng nói Gemini Live</span>
+                  <select id="cfg-live-voice">
+                    <option value="Aoede">Aoede (Nữ nhẹ nhàng, khuyên dùng)</option>
+                    <option value="Kore">Kore (Nữ ấm áp)</option>
+                    <option value="Leda">Leda (Nữ trẻ trung)</option>
+                    <option value="Zephyr">Zephyr (Nữ trong trẻo)</option>
+                    <option value="Puck">Puck (Vui tươi)</option>
+                    <option value="Charon">Charon (Trầm)</option>
+                    <option value="Fenrir">Fenrir (Mạnh mẽ)</option>
+                    <option value="Orus">Orus (Điềm đạm)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="live-thinking-row" class="field hidden">
+                <span>Mức suy luận nền (Thinking Level — chỉ dùng cho Extended Thinking)</span>
+                <select id="cfg-live-thinking-level">
+                  <option value="low">Thấp (Nhanh — khuyên dùng)</option>
+                  <option value="medium">Trung bình</option>
+                  <option value="high">Cao (Suy luận kỹ)</option>
+                </select>
+              </div>
+
+              <label class="field">
+                <span>Giọng nói phát ra khi bật Live Mode</span>
+                <select id="cfg-live-output-voice-mode">
+                  <option value="native">Giọng mặc định Gemini Live (siêu nhanh)</option>
+                  <option value="minimax">Giọng clone MiniMax (tự fallback Edge TTS)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>API Key Live Mode (để trống = dùng chung Gemini STT Key nếu có)</span>
+                <div class="secret-row">
+                  <input id="cfg-live-api-key" type="password" placeholder="AIza..." />
+                  <button type="button" class="btn-secondary toggle-eye" data-target="cfg-live-api-key">Hiện</button>
+                </div>
+              </label>
+
+              <div class="grid-2">
+                <label class="checkbox-field">
+                  <input id="cfg-live-vad-gate" type="checkbox" />
+                  <span>Chặn mic bằng Silero VAD offline khi im lặng (không tốn tiền lúc không nói)</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="cfg-live-compression" type="checkbox" />
+                  <span>Nén ngữ cảnh trượt (trò chuyện dài &gt;15 phút)</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="cfg-live-reconnect" type="checkbox" />
+                  <span>Tự nối lại khi GoAway / đứt mạng</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="cfg-live-tools" type="checkbox" />
+                  <span>Dùng công cụ bất đồng bộ (VRM, Opera...)</span>
+                </label>
+              </div>
+
+              <div class="action-row">
+                <button type="button" id="btn-test-live" class="btn-secondary">⚡ Kiểm tra kết nối Live</button>
+                <span id="status-test-live" class="status-text"></span>
+              </div>
+            </div>
           </section>
 
           <!-- TAB 4: VISION -->
@@ -400,11 +622,38 @@
           <!-- TAB 5: CHARACTER & OVERLAY -->
           <section class="tab-panel" id="tab-character">
             <div class="panel-header">
-              <h1>Nhân vật &amp; Cửa sổ Overlay</h1>
+              <h1>Nhân vật ảo &amp; Cửa sổ Overlay</h1>
             </div>
 
             <div class="card">
-              <h2>Hồ sơ &amp; Tính cách</h2>
+              <div class="card-head">
+                <h2>Quản lý Nhân vật ảo</h2>
+                <span id="char-action-status" class="status-text"></span>
+              </div>
+              <div id="character-cards-grid" class="char-cards-grid"></div>
+              <div class="action-row">
+                <button type="button" id="btn-char-new" class="btn-primary">+ Tạo nhân vật mới</button>
+                <button type="button" id="btn-char-activate" class="btn-secondary">✓ Chọn dùng</button>
+                <button type="button" id="btn-char-duplicate" class="btn-secondary">📋 Nhân bản</button>
+                <button type="button" id="btn-char-delete" class="btn-link-danger">🗑️ Xóa nhân vật</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 id="char-editor-title">Hồ sơ &amp; Giọng nói nhân vật</h2>
+                <button type="button" id="btn-save-character" class="btn-secondary">💾 Lưu nhân vật này</button>
+              </div>
+
+              <div class="char-avatar-editor">
+                <div id="char-avatar-preview" class="char-avatar-preview-lg">L</div>
+                <div class="action-row">
+                  <button type="button" id="btn-pick-avatar" class="btn-secondary">🖼️ Chọn ảnh đại diện</button>
+                  <button type="button" id="btn-clear-avatar" class="btn-secondary">Xóa ảnh</button>
+                  <span id="char-save-status" class="status-text"></span>
+                </div>
+              </div>
+
               <div class="grid-3">
                 <label class="field">
                   <span>Tên nhân vật</span>
@@ -427,17 +676,48 @@
                 <span>System Prompt</span>
                 <textarea id="cfg-system-prompt" rows="5"></textarea>
               </label>
-            </div>
-
-            <div class="card">
-              <h2>Model VRM &amp; Hiển thị</h2>
               <div class="field">
-                <span>File nhân vật .VRM</span>
+                <span>File nhân vật .VRM riêng</span>
                 <div class="secret-row">
                   <input id="cfg-vrm-path" type="text" readonly />
                   <button type="button" id="btn-pick-vrm" class="btn-secondary">📁 Chọn file .VRM</button>
                 </div>
               </div>
+
+              <div class="sub-section">
+                <label class="checkbox-field">
+                  <input id="cfg-char-voice-override" type="checkbox" />
+                  <span>Dùng giọng nói riêng cho nhân vật này (thay cho giọng mặc định)</span>
+                </label>
+                <div id="char-voice-override-box" class="grid-2 hidden">
+                  <label class="field">
+                    <span>Nguồn TTS riêng</span>
+                    <select id="cfg-char-tts-provider">
+                      <option value="minimax">MiniMax Speech TTS</option>
+                      <option value="edge">Edge TTS tiếng Việt</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Tốc độ đọc (Speed)</span>
+                    <input id="cfg-char-mm-speed" type="number" step="0.05" min="0.5" max="2.0" />
+                  </label>
+                  <label class="field">
+                    <span>MiniMax Voice ID riêng</span>
+                    <input id="cfg-char-mm-voice" type="text" placeholder="VD: Vietnamese_kindhearted_girl" />
+                  </label>
+                  <label class="field">
+                    <span>Giọng Edge TTS riêng</span>
+                    <select id="cfg-char-edge-voice">
+                      <option value="vi-VN-HoaiMyNeural">Hoài Mỹ (Nữ trẻ, dễ thương)</option>
+                      <option value="vi-VN-NamMinhNeural">Nam Minh (Nam)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Hiển thị Cửa sổ Overlay (Dùng chung)</h2>
               <div class="grid-3">
                 <label class="field">
                   <span>Vị trí góc</span>
@@ -475,7 +755,94 @@
           <!-- TAB 6: MEMORY & DATA -->
           <section class="tab-panel" id="tab-memory">
             <div class="panel-header">
-              <h1>Trí nhớ &amp; Dữ liệu cấu hình</h1>
+              <h1>Trí nhớ 4 tầng &amp; Dữ liệu cấu hình</h1>
+              <span id="memory-scope-badge" class="status-text"></span>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>🧠 Lym đang nhớ gì</h2>
+                <button type="button" id="btn-extract-now" class="btn-secondary">🔎 Quét ngay</button>
+              </div>
+              <div class="mem-overview">
+                <span id="mem-scan-status" class="status-text">Lần quét gần nhất: chưa có</span>
+                <span id="mem-last-used" class="status-text"></span>
+                <label class="checkbox-field mem-filter">
+                  <input id="mem-only-used" type="checkbox" />
+                  <span>Chỉ hiện mục vừa dùng trong câu trả lời gần nhất</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Tâm trạng &amp; Mối quan hệ hiện tại (PAD Mood)</h2>
+                <button type="button" id="btn-reset-mood" class="btn-link-danger">↺ Đặt lại</button>
+              </div>
+              <div class="mood-pills-row">
+                <span id="mood-label-pill" class="mood-pill">Tâm trạng: —</span>
+                <span id="mood-tier-pill" class="mood-pill tier">Quan hệ: —</span>
+                <span id="mood-streak-pill" class="mood-pill streak">🔥 0 ngày · 0 lượt</span>
+              </div>
+              <div id="mood-reason-box" class="mood-reason-box hidden"></div>
+              <div class="grid-3">
+                <label class="field">
+                  <span>Vui vẻ / Dỗi (Pleasure): <strong id="val-mood-pleasure">0.12</strong></span>
+                  <input id="cfg-mood-pleasure" type="range" min="-1" max="1" step="0.05" />
+                </label>
+                <label class="field">
+                  <span>Năng lượng (Energy): <strong id="val-mood-energy">0.55</strong></span>
+                  <input id="cfg-mood-energy" type="range" min="0" max="1" step="0.05" />
+                </label>
+                <label class="field">
+                  <span>Độ thân thiết (Affection): <strong id="val-mood-affection">50</strong></span>
+                  <input id="cfg-mood-affection" type="range" min="0" max="100" step="1" />
+                </label>
+              </div>
+              <div class="action-row">
+                <button type="button" id="btn-apply-mood" class="btn-secondary">💾 Cập nhật tâm trạng</button>
+                <span id="mood-save-status" class="status-text"></span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Cấu hình Bộ nhớ 4 tầng &amp; Nén ngữ cảnh</h2>
+                <button type="button" id="btn-consolidate-now" class="btn-secondary">🗜️ Nén đoạn chat hiện tại ngay</button>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-mem-auto-compress" type="checkbox" />
+                <span>Tự động nén hội thoại cũ thành ký ức khi vượt ngưỡng (chạy ngầm không làm chậm giọng nói)</span>
+              </label>
+              <div class="grid-3">
+                <label class="field">
+                  <span>Ngưỡng nén tự động (số tin chưa nén)</span>
+                  <input id="cfg-mem-threshold" type="number" min="8" max="40" />
+                </label>
+                <label class="field">
+                  <span>Số tin ngắn hạn tối đa gửi kèm</span>
+                  <input id="cfg-mem-working" type="number" min="6" max="30" />
+                </label>
+                <label class="field">
+                  <span>Giới hạn Token ngữ cảnh (Budget)</span>
+                  <input id="cfg-mem-budget" type="number" min="2000" max="32000" step="500" />
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="checkbox-field">
+                  <input id="cfg-mem-sep-model" type="checkbox" />
+                  <span>Dùng model riêng để nén ký ức (tiết kiệm)</span>
+                </label>
+                <label class="field">
+                  <span>Model nén ký ức riêng</span>
+                  <input id="cfg-mem-model" type="text" placeholder="VD: gemini-3.5-flash-lite" />
+                </label>
+                <label class="field">
+                  <span>Chuỗi model trí nhớ (cách nhau bằng dấu phẩy, để trống = Gemma 31B → Gemma 26B → 3.1 Flash Lite)</span>
+                  <input id="cfg-mem-chain" type="text" placeholder="gemma-4-31b-it, gemma-4-26b-a4b-it, gemini-3.1-flash-lite" />
+                </label>
+              </div>
+              <span id="mem-consolidate-status" class="status-text"></span>
             </div>
 
             <div class="card">
@@ -483,12 +850,13 @@
                 <h2>Hội thoại ngắn hạn (<span id="recent-msg-count">0</span> tin)</h2>
                 <button type="button" id="btn-clear-history" class="btn-link-danger">Xóa lịch sử ngắn hạn</button>
               </div>
+              <div id="local-summary-box" class="summary-box hidden"></div>
               <div id="recent-messages-preview" class="log-list"></div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <h2>Trí nhớ dài hạn (<span id="mem-count">0</span> mục)</h2>
+                <h2>Trí nhớ lõi - Core Facts (<span id="mem-count">0</span> mục)</h2>
               </div>
               <div class="secret-row">
                 <input id="input-new-fact" type="text" placeholder="Thêm ghi nhớ mới về anh (VD: Anh thích uống cà phê sữa đá)..." />
@@ -498,12 +866,188 @@
             </div>
 
             <div class="card">
+              <div class="card-head">
+                <h2>Ký ức của Lym (<span id="self-count">0</span> mục)</h2>
+              </div>
+              <div class="secret-row self-add-row">
+                <select id="self-new-kind">
+                  <option value="promise">Lời hứa</option>
+                  <option value="nickname">Biệt danh</option>
+                  <option value="anniversary">Ngày kỷ niệm</option>
+                  <option value="opinion">Quan điểm của em</option>
+                  <option value="inside_joke">Chuyện riêng</option>
+                  <option value="ritual">Thói quen chung</option>
+                </select>
+                <input id="self-new-text" type="text" placeholder="VD: Hứa cuối tuần cùng anh xem phim" />
+                <input id="self-new-date" type="date" />
+                <button type="button" id="btn-add-self" class="btn-secondary">+ Thêm</button>
+              </div>
+              <div id="self-memory-list" class="memory-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Lym hiện tại</h2>
+                <span id="current-self-count" class="status-text">0/600</span>
+              </div>
+              <p class="mem-hint">Lym tự viết lại đoạn này khi nén hội thoại. Anh có thể sửa tay.</p>
+              <textarea id="current-self-text" class="current-self-text" rows="4" maxlength="600" placeholder="(Chưa có) VD: Em đang vui vì dạo này anh hay kể chuyện công việc..."></textarea>
+              <div class="action-row">
+                <button type="button" id="btn-save-current-self" class="btn-secondary">Lưu</button>
+                <span id="current-self-status" class="status-text"></span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Nhật ký sự kiện dài hạn - Episodic Memory (<span id="episodes-count">0</span> mục)</h2>
+                <button type="button" id="btn-clear-episodes" class="btn-link-danger">Xóa nhật ký</button>
+              </div>
+              <div id="episodes-list" class="episodes-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Nhật ký thay đổi trí nhớ (10 lần chạy gần nhất)</h2>
+              </div>
+              <div id="memory-log-list" class="log-list"></div>
+            </div>
+
+            <div class="card">
               <h2>Sao lưu &amp; Khôi phục cấu hình</h2>
               <div class="action-row">
                 <button type="button" id="btn-export-config" class="btn-secondary">⬇ Xuất file config.json</button>
                 <button type="button" id="btn-import-config" class="btn-secondary">⬆ Nhập file config.json</button>
                 <span id="data-io-status" class="status-text"></span>
               </div>
+            </div>
+          </section>
+
+          <!-- TAB 7: TOOLS & OPERA CDP -->
+          <section class="tab-panel" id="tab-tools">
+            <div class="panel-header">
+              <h1>Công cụ &amp; Quyền điều khiển (Tools)</h1>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>1. Kích hoạt Tool &amp; Biểu cảm 3D VRM</h2>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-tools-enabled" type="checkbox" />
+                <span>Bật Function Calling (cho phép nhân vật tự gọi công cụ khi cần)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-tools-vrm-enabled" type="checkbox" />
+                <span>Cho phép đổi biểu cảm khuôn mặt &amp; động tác VRM theo câu nói / tâm trạng (<code>vrm_action</code>)</span>
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Phản hồi sau khi sai việc</span>
+                  <select id="cfg-tools-reply-mode">
+                    <option value="normal">Cho phép phản hồi (đầy đủ)</option>
+                    <option value="brief">Phản hồi ngắn gọn (1 câu xác nhận)</option>
+                    <option value="silent">Không phản hồi (chạy ngầm im lặng)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Số bước Agent tối đa mỗi lượt (2–10)</span>
+                  <input id="cfg-tools-max-rounds" type="number" min="2" max="10" />
+                </label>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-tools-filler-enabled" type="checkbox" />
+                <span>Nói một câu ngắn ngay khi bắt đầu thao tác chậm (mở YouTube/Zalo/Facebook, tra web…) để anh không phải chờ trong im lặng</span>
+              </label>
+              <p class="hint">
+                Nếu một model custom báo lỗi không hỗ trợ function calling, hệ thống sẽ tự động quay về chế độ chat thuần để không bị gián đoạn.
+              </p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>2. Điều khiển Windows &amp; PowerShell ngầm</h2>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-tools-media-enabled" type="checkbox" />
+                <span>Điều khiển nhạc &amp; âm lượng Windows (Play/Pause, Next, Previous, Volume, Mute)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-tools-shell-enabled" type="checkbox" />
+                <span>Cho phép chạy PowerShell / terminal ngầm (<code>run_powershell</code>, ẩn cửa sổ)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-tools-shell-safeguard" type="checkbox" />
+                <span>Bật Safe Guard chặn các lệnh nguy hiểm (format ổ đĩa, tắt máy, xóa đệ quy hệ thống, tải script từ xa)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-tools-shell-confirm" type="checkbox" />
+                <span>Hỏi anh xác nhận (hiện nguyên lệnh) trước mỗi lần chạy PowerShell — khuyên bật, vì nội dung web/tin nhắn có thể "dụ" AI chạy lệnh lạ</span>
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>3. Internet &amp; Trình duyệt Opera chính (Extension Bridge)</h2>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-tools-web-enabled" type="checkbox" />
+                <span>Tìm kiếm Internet (DuckDuckGo) &amp; đọc nhanh nội dung trang web (<code>web_search</code>, <code>read_webpage</code>)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-tools-opera-ext-enabled" type="checkbox" />
+                <span>Cho phép điều khiển trực tiếp Opera chính qua Extension Bridge (gồm <strong>YouTube</strong>, <strong>Facebook/Messenger</strong>, <strong>Zalo Web</strong> &amp; <code>opera_browser</code>)</span>
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Cổng WebSocket cục bộ (Port)</span>
+                  <input id="cfg-opera-bridge-port" type="number" min="1024" max="65535" placeholder="17325" />
+                </label>
+                <label class="field">
+                  <span>Bridge Token xác thực</span>
+                  <input id="cfg-opera-bridge-token" type="text" readonly />
+                </label>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-opera-use-debugger" type="checkbox" />
+                <span>Chế độ phần cứng <code>chrome.debugger</code> (click/gõ thật trên Facebook Messenger, YouTube, Discord...)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-opera-reuse-tabs" type="checkbox" />
+                <span>Ưu tiên dùng lại tab đang mở sẵn (không mở tab mới trùng khi YouTube/Facebook đã mở)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-opera-prune-snapshots" type="checkbox" />
+                <span>Tự rút gọn Snapshot trang cũ trong cùng lượt chạy để tiết kiệm ~50% token</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-opera-confirm-send" type="checkbox" />
+                <span>Hỏi xác nhận trước khi gửi tin nhắn / gọi điện trên Facebook &amp; Zalo</span>
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Tự ẩn thanh debug sau (giây, 0 = giữ nguyên)</span>
+                  <input id="cfg-opera-auto-detach" type="number" min="0" max="120" />
+                </label>
+                <label class="field">
+                  <span>Số phần tử tối đa mỗi Snapshot (20–120)</span>
+                  <input id="cfg-opera-max-elements" type="number" min="20" max="120" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Tên miền / từ khóa URL bị chặn (cách nhau bằng dấu phẩy)</span>
+                <input id="cfg-opera-blocked-domains" type="text" placeholder="VD: bank.com, vietcombank, techcombank" />
+              </label>
+              <div class="action-row">
+                <button type="button" id="btn-copy-bridge-token" class="btn-secondary">📋 Copy Token</button>
+                <button type="button" id="btn-regen-bridge-token" class="btn-secondary">🔑 Đổi Token</button>
+                <button type="button" id="btn-open-extension-dir" class="btn-secondary">📂 Mở thư mục Extension</button>
+                <button type="button" id="btn-refresh-bridge-status" class="btn-secondary">🔄 Kiểm tra kết nối</button>
+              </div>
+              <span id="opera-bridge-status" class="status-text"></span>
+              <p class="hint">
+                Mẹo: Nếu bạn vừa nâng cấp lên v2, hãy mở <code>opera://extensions</code> và bấm nút <strong>Reload ↻</strong> ở thẻ <em>Lym Companion - Opera Bridge</em>. Toàn bộ tùy biến ở đây sẽ tự đồng bộ sang Extension ngay sau khi bấm Lưu.
+              </p>
             </div>
           </section>
         </div>

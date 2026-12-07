@@ -10,3 +10,6 @@ data/*
 *.exe
 .DS_Store
 Thumbs.db
+
+# Claude/superpowers scratch (ledger, backups)
+.superpowers/

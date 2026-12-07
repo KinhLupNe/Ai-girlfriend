@@ -1,4 +1,15 @@
-const { app, BrowserWindow, ipcMain, dialog, screen, session } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  screen,
+  session,
+  shell,
+  nativeImage,
+  desktopCapturer,
+  globalShortcut
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -14,15 +25,64 @@ const {
   MAX_WIN_HEIGHT,
   clampNum,
   clampWindowSize,
+  generateBridgeToken,
   loadConfig,
   saveConfigFile
 } = require('./services/configStore.cjs');
 const memoryStore = require('./services/memoryStore.cjs');
+const characterStore = require('./services/characterStore.cjs');
+const memoryConsolidator = require('./services/memoryConsolidator.cjs');
+const factExtractor = require('./services/factExtractor.cjs');
+const selfMemoryStore = require('./services/selfMemoryStore.cjs');
+const moodService = require('./services/moodService.cjs');
 const telemetry = require('./services/telemetry.cjs');
+const usageTracker = require('./services/usageTracker.cjs');
 const ttsService = require('./services/ttsService.cjs');
 const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
+const liveService = require('./services/liveService.cjs');
+const operaBridgeService = require('./services/operaBridgeService.cjs');
+const toolRegistry = require('./services/toolRegistry.cjs');
+
+const SHELL_CONFIRM_TIMEOUT_MS = 60000;
+
+async function confirmShellCommand({ command = '', cwd = '' } = {}) {
+  const owner =
+    (mainWindow && !mainWindow.isDestroyed() && mainWindow) ||
+    (chatWindow && !chatWindow.isDestroyed() && chatWindow) ||
+    null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SHELL_CONFIRM_TIMEOUT_MS);
+  try {
+    const opts = {
+      type: 'warning',
+      title: 'Lym muốn chạy lệnh PowerShell',
+      message: 'Cho phép chạy lệnh PowerShell ngầm này trên máy anh?',
+      detail: `${String(command).slice(0, 1500)}${cwd ? `\n\nThư mục: ${cwd}` : ''}\n\n(Tự từ chối sau ${Math.round(SHELL_CONFIRM_TIMEOUT_MS / 1000)} giây nếu không chọn.)`,
+      buttons: ['Không chạy', 'Chạy lệnh'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      signal: controller.signal
+    };
+    const res = owner ? await dialog.showMessageBox(owner, opts) : await dialog.showMessageBox(opts);
+    return !controller.signal.aborted && res.response === 1;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getBridgeRuntimeOptions(cfg = {}) {
+  return {
+    useDebugger: cfg.operaUseDebugger !== false,
+    autoDetachSec: cfg.operaAutoDetachSec ?? 15,
+    maxElements: cfg.operaMaxElements ?? 60,
+    blockedDomains: cfg.operaBlockedDomains || ''
+  };
+}
 
 const EDGE_MARGIN = 16;
 
@@ -38,12 +98,226 @@ let resizeState = null;
 
 const activeTurnControllers = new Map();
 
+let currentRegisteredMicHotkey = '';
+function registerMicGlobalHotkey(hotkey = '') {
+  try {
+    if (currentRegisteredMicHotkey) {
+      globalShortcut.unregister(currentRegisteredMicHotkey);
+      currentRegisteredMicHotkey = '';
+    }
+  } catch {
+    currentRegisteredMicHotkey = '';
+  }
+  const clean = String(hotkey || '').trim();
+  if (!clean) return false;
+  try {
+    const ok = globalShortcut.register(clean, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('mic:global-hotkey', { hotkey: clean });
+      }
+    });
+    if (ok) {
+      currentRegisteredMicHotkey = clean;
+    }
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 function broadcastToWindows(channel, payload) {
   [mainWindow, settingsWindow, chatWindow, hudWindow].forEach((win) => {
     if (win && !win.isDestroyed()) {
       win.webContents.send(channel, payload);
     }
   });
+}
+
+function notifyFallback(moduleName, res) {
+  if (!res?.usedFallback) return;
+  broadcastToWindows('ops:notice', {
+    level: 'warn',
+    module: moduleName,
+    message: `${String(moduleName).toUpperCase()} đang dùng dự phòng: ${res.fallbackTo || 'fallback'}`,
+    ts: Date.now()
+  });
+}
+
+function loadEffectiveConfig() {
+  const cfg = loadConfig();
+  characterStore.ensureInitialized(cfg);
+  const activeChar = characterStore.getActiveCharacter(cfg);
+  return {
+    ...cfg,
+    activeCharacterId: activeChar.id,
+    characterName: activeChar.name,
+    badgePrefix: activeChar.badgePrefix,
+    personality: activeChar.personality,
+    systemPrompt: activeChar.systemPrompt,
+    defaultVrmPath: activeChar.vrmPath || cfg.defaultVrmPath,
+    activeCharacterAvatar: activeChar.avatar || '',
+    activeCharacterVoiceOverride: Boolean(activeChar.voiceOverride)
+  };
+}
+
+function loadRuntimeTtsConfig() {
+  const cfg = loadEffectiveConfig();
+  const activeChar = characterStore.getActiveCharacter(cfg);
+  if (!activeChar.voiceOverride) return cfg;
+  return {
+    ...cfg,
+    ttsProvider: activeChar.ttsProvider || cfg.ttsProvider,
+    minimaxVoiceId: activeChar.minimaxVoiceId || cfg.minimaxVoiceId,
+    minimaxVoiceName: activeChar.minimaxVoiceName || cfg.minimaxVoiceName,
+    minimaxSpeed: activeChar.minimaxSpeed ?? cfg.minimaxSpeed,
+    edgeVoice: activeChar.edgeVoice || cfg.edgeVoice
+  };
+}
+
+const extractionTimers = new Map(); // "char:conv" -> idle/retry timeout
+const extractionFailures = new Map(); // "char:conv" -> consecutive failed runs (for backoff)
+const extractionReruns = new Map(); // "char:conv" -> reason of a run that hit "busy" and must run after
+
+// Drop scheduled runs for a deleted character or conversation, so a stale timer
+// never fires and extracts the active conversation instead.
+function clearExtractionTimers({ charId = '', convId = '' } = {}) {
+  if (!charId && !convId) return;
+  for (const key of new Set([...extractionTimers.keys(), ...extractionFailures.keys(), ...extractionReruns.keys()])) {
+    const [c, v] = key.split(':');
+    if ((charId && c !== charId) || (convId && v !== convId)) continue;
+    clearTimeout(extractionTimers.get(key));
+    extractionTimers.delete(key);
+    extractionFailures.delete(key);
+    extractionReruns.delete(key);
+  }
+}
+
+function armExtractionTimer(charId, convId, delayMs, reason) {
+  const key = `${charId}:${convId}`;
+  clearTimeout(extractionTimers.get(key));
+  const timer = setTimeout(() => {
+    extractionTimers.delete(key);
+    runBackgroundExtraction(charId, convId, reason);
+  }, delayMs);
+  timer.unref?.();
+  extractionTimers.set(key, timer);
+}
+
+async function runBackgroundExtraction(charId, convId, reason) {
+  try {
+    if (!charId || !convId) {
+      // Manual "Quét ngay": pin the active character/conversation so keys match.
+      const view = characterStore.getCharacterMemoryView(charId, convId, loadEffectiveConfig());
+      charId = view.characterId;
+      convId = view.conversationId;
+    }
+    const res = await factExtractor.extractConversation({
+      charId,
+      convId,
+      cfg: loadEffectiveConfig(),
+      reason
+    });
+    const key = `${charId}:${convId}`;
+    if (res?.reason === 'busy') {
+      // Another run is in flight (e.g. a goodbye arrived mid-run): run again right
+      // after it finishes instead of waiting for the 10-minute idle timer.
+      extractionReruns.set(key, reason);
+      return res;
+    }
+    const rerunReason = extractionReruns.get(key);
+    if (rerunReason) {
+      extractionReruns.delete(key);
+      setImmediate(() => runBackgroundExtraction(charId, convId, rerunReason));
+    }
+    if (res?.ok && !res.skipped) {
+      extractionFailures.delete(key);
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    } else if (res && !res.ok && !res.skipped && charId && convId) {
+      // Models busy / bad output: keep the cursor and try again later, backing off 5 → 15 → 60 min.
+      const fails = (extractionFailures.get(key) || 0) + 1;
+      extractionFailures.set(key, fails);
+      armExtractionTimer(charId, convId, factExtractor.extractionRetryDelay(fails), 'retry');
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    } else if (res?.reason === 'skipped_batch') {
+      extractionFailures.delete(key);
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  } catch (err) {
+    telemetry.recordEvent('memory', `Auto-extraction error: ${err.message}`, 'warn');
+    return { ok: false, error: err.message };
+  }
+}
+
+// Called after every chat turn (Standard and Live). Extracts right away when
+// there is a hint, a goodbye, or enough new turns; otherwise waits for 10 idle minutes.
+function maybeRunBackgroundExtraction(charId, convId, { isFarewell = false } = {}) {
+  if (!charId || !convId) return;
+  clearTimeout(extractionTimers.get(`${charId}:${convId}`));
+  setImmediate(async () => {
+    try {
+      const cfg = loadEffectiveConfig();
+      const slice = characterStore.getExtractionSlice(charId, convId, cfg);
+      const hasHints = slice.hints.length > 0;
+      if (
+        factExtractor.shouldExtract({
+          unextractedUserTurns: slice.unextractedUserTurns,
+          hasHints,
+          isFarewell,
+          idleMs: 0
+        })
+      ) {
+        await runBackgroundExtraction(charId, convId, isFarewell ? 'farewell' : hasHints ? 'hint' : 'turns');
+      }
+      const after = characterStore.getExtractionSlice(charId, convId, cfg);
+      if (after.unextractedUserTurns > 0 && !extractionTimers.has(`${charId}:${convId}`)) {
+        armExtractionTimer(charId, convId, factExtractor.EXTRACT_IDLE_MS, 'idle');
+      }
+    } catch (err) {
+      telemetry.recordEvent('memory', `Auto-extraction error: ${err.message}`, 'warn');
+    }
+  });
+}
+
+function maybeRunBackgroundConsolidation(charId, convId) {
+  if (!charId || !convId) return;
+  setImmediate(async () => {
+    try {
+      const cfg = loadEffectiveConfig();
+      const memView = characterStore.getCharacterMemoryView(charId, convId, cfg);
+      if (!memoryConsolidator.shouldAutoConsolidate(memView, cfg)) return;
+      const res = await memoryConsolidator.consolidateConversation({
+        charId,
+        convId,
+        cfg,
+        force: false
+      });
+      if (res?.ok) {
+        broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+        broadcastToWindows('memory:updated', memoryStore.loadMemory());
+      }
+    } catch (err) {
+      telemetry.recordEvent('memory', `Auto-consolidation error: ${err.message}`, 'warn');
+    }
+  });
+}
+
+function loadActiveMood() {
+  const cfg = loadConfig();
+  characterStore.ensureInitialized(cfg);
+  const activeChar = characterStore.getActiveCharacter(cfg);
+  return moodService.getMood(activeChar.id, activeChar.personality);
+}
+
+function broadcastCharacterState() {
+  const rawCfg = loadConfig();
+  const effective = loadEffectiveConfig();
+  broadcastToWindows('config:updated', effective);
+  broadcastToWindows('characters:updated', characterStore.listCharacters(rawCfg));
+  broadcastToWindows('conversations:updated', characterStore.listConversations(null, rawCfg));
+  broadcastToWindows('memory:updated', memoryStore.loadMemory());
+  broadcastToWindows('mood:updated', loadActiveMood());
+  return effective;
 }
 
 function getOrCreateTurnController(turnId) {
@@ -246,14 +520,14 @@ function toggleChatWindow() {
     return { open: false };
   }
 
-  const cfg = loadConfig();
-  const placement = getChatWindowPlacement(460, 620);
+  const cfg = loadEffectiveConfig();
+  const placement = getChatWindowPlacement(500, 620);
 
   chatWindow = new BrowserWindow({
     width: placement.width,
     height: placement.height,
-    minWidth: 340,
-    minHeight: 420,
+    minWidth: 380,
+    minHeight: 440,
     x: placement.x,
     y: placement.y,
     frame: false,
@@ -295,11 +569,14 @@ function toggleChatWindow() {
   return { open: true };
 }
 
-function openSettingsWindow() {
+function openSettingsWindow(options = null) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     if (settingsWindow.isMinimized()) settingsWindow.restore();
     settingsWindow.show();
     settingsWindow.focus();
+    if (options && typeof options === 'object') {
+      settingsWindow.webContents.send('settings:navigate', options);
+    }
     return;
   }
 
@@ -327,12 +604,22 @@ function openSettingsWindow() {
     settingsWindow.focus();
   });
 
+  if (options && typeof options === 'object') {
+    settingsWindow.webContents.once('did-finish-load', () => {
+      if (settingsWindow && !settingsWindow.isDestroyed()) {
+        settingsWindow.webContents.send('settings:navigate', options);
+      }
+    });
+  }
+
   settingsWindow.on('closed', () => {
     settingsWindow = null;
   });
 }
 
 function registerIpcHandlers() {
+  toolRegistry.setShellConfirmHandler(confirmShellCommand);
+
   // Window controls
   ipcMain.on('window:set-ignore-mouse', (_event, ignore) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -527,8 +814,8 @@ function registerIpcHandlers() {
   });
 
   // Settings window
-  ipcMain.handle('settings:open', () => {
-    openSettingsWindow();
+  ipcMain.handle('settings:open', (_event, options = null) => {
+    openSettingsWindow(options);
     return true;
   });
 
@@ -558,6 +845,11 @@ function registerIpcHandlers() {
       mainWindow.webContents.send('chat:external-interrupt');
     }
   });
+  ipcMain.on('chat:toggle-mic-from-window', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-toggle-mic');
+    }
+  });
   ipcMain.on('chat:push-live', (_event, payload = {}) => {
     if (chatWindow && !chatWindow.isDestroyed()) {
       chatWindow.webContents.send('chat:live-event', payload);
@@ -575,7 +867,7 @@ function registerIpcHandlers() {
   });
 
   // File & model operations
-  ipcMain.handle('file:pick-vrm', async (event) => {
+  ipcMain.handle('file:pick-vrm', async (event, options = {}) => {
     const owner = BrowserWindow.fromWebContents(event.sender) || mainWindow;
     const res = await dialog.showOpenDialog(owner, {
       title: 'Chọn file nhân vật .VRM',
@@ -585,11 +877,34 @@ function registerIpcHandlers() {
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const selected = res.filePaths[0];
-    const cfg = loadConfig();
-    cfg.defaultVrmPath = selected;
-    const saved = saveConfigFile(cfg);
-    broadcastToWindows('config:updated', saved);
+    if (options?.updateActive !== false) {
+      const cfg = loadConfig();
+      cfg.defaultVrmPath = selected;
+      saveConfigFile(cfg);
+      const activeChar = characterStore.getActiveCharacter(cfg);
+      characterStore.updateCharacter(activeChar.id, { vrmPath: selected }, cfg);
+      broadcastCharacterState();
+    }
     return selected;
+  });
+
+  ipcMain.handle('file:pick-avatar', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
+    const res = await dialog.showOpenDialog(owner, {
+      title: 'Chọn ảnh đại diện nhân vật',
+      filters: [{ name: 'Ảnh (PNG, JPG, WebP)', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      properties: ['openFile']
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const img = nativeImage.createFromPath(res.filePaths[0]);
+      if (img.isEmpty()) return { ok: false, error: 'Không đọc được file ảnh.' };
+      const resized = img.resize({ width: 128 });
+      const dataUrl = `data:image/jpeg;base64,${resized.toJPEG(85).toString('base64')}`;
+      return { ok: true, dataUrl };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.handle('file:pick-vrma', async (event) => {
@@ -612,10 +927,50 @@ function registerIpcHandlers() {
   });
 
   // Config & Export/Import
-  ipcMain.handle('config:get', () => loadConfig());
+  ipcMain.handle('config:get', () => loadEffectiveConfig());
 
-  ipcMain.handle('config:save', (_event, incoming) => {
-    const saved = saveConfigFile(incoming);
+  ipcMain.handle('config:save', async (_event, incoming = {}) => {
+    const syncActiveChar = incoming._skipCharSync !== true;
+    const cleanIncoming = { ...incoming };
+    delete cleanIncoming._skipCharSync;
+    if (!String(cleanIncoming.operaBridgeToken || '').trim()) {
+      const existing = loadConfig();
+      cleanIncoming.operaBridgeToken = existing.operaBridgeToken || generateBridgeToken();
+    }
+    const saved = saveConfigFile(cleanIncoming);
+    registerMicGlobalHotkey(saved.micGlobalHotkey);
+    await operaBridgeService.updateConfig({
+      port: saved.operaBridgePort,
+      token: saved.operaBridgeToken,
+      options: getBridgeRuntimeOptions(saved)
+    });
+
+    const activeChar = syncActiveChar ? characterStore.getActiveCharacter(saved) : null;
+    // Form gửi lên được nạp khi nhân vật khác đang active (vd đổi nhân vật ở cửa sổ Chat
+    // trong lúc Settings còn thay đổi chưa lưu) => không được ghi tên/prompt/VRM cũ đè lên.
+    const formCharId = String(incoming.activeCharacterId || '').trim();
+    const formIsStale = Boolean(activeChar && formCharId && formCharId !== activeChar.id);
+    if (formIsStale) {
+      telemetry.recordEvent(
+        'config',
+        `Bỏ qua đồng bộ hồ sơ nhân vật: form thuộc ${formCharId}, nhân vật đang active là ${activeChar.id}`,
+        'warn'
+      );
+    }
+    if (activeChar && !formIsStale) {
+      characterStore.updateCharacter(
+        activeChar.id,
+        {
+          name: saved.characterName,
+          badgePrefix: saved.badgePrefix,
+          personality: saved.personality,
+          systemPrompt: saved.systemPrompt,
+          vrmPath: saved.defaultVrmPath
+        },
+        saved
+      );
+    }
+
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (saved.alwaysOnTop) {
         mainWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -631,8 +986,10 @@ function registerIpcHandlers() {
         mainWindow.setResizable(false);
       }
     }
-    broadcastToWindows('config:updated', saved);
-    return saved;
+    const effective = loadEffectiveConfig();
+    broadcastToWindows('config:updated', effective);
+    broadcastToWindows('characters:updated', characterStore.listCharacters(saved));
+    return effective;
   });
 
   ipcMain.handle('config:export', async (event) => {
@@ -666,11 +1023,135 @@ function registerIpcHandlers() {
     }
   });
 
+  // Characters & Multi-Conversations
+  ipcMain.handle('characters:list', () => characterStore.listCharacters(loadConfig()));
+
+  ipcMain.handle('characters:create', (_event, payload = {}) => {
+    const cfg = loadConfig();
+    const res = characterStore.createCharacter(payload, cfg);
+    broadcastCharacterState();
+    return res;
+  });
+
+  ipcMain.handle('characters:update', (_event, { id, patch } = {}) => {
+    const cfg = loadConfig();
+    const res = characterStore.updateCharacter(id, patch, cfg);
+    if (res?.ok) {
+      const effective = loadEffectiveConfig();
+      broadcastToWindows('config:updated', effective);
+      broadcastToWindows('characters:updated', {
+        characters: res.characters,
+        activeCharacterId: res.activeCharacterId
+      });
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
+  ipcMain.handle('characters:duplicate', (_event, id) => {
+    const cfg = loadConfig();
+    const res = characterStore.duplicateCharacter(id, cfg);
+    broadcastToWindows('characters:updated', characterStore.listCharacters(cfg));
+    return res;
+  });
+
+  ipcMain.handle('characters:delete', (_event, id) => {
+    const cfg = loadConfig();
+    const res = characterStore.deleteCharacter(id, cfg);
+    if (res?.ok) {
+      clearExtractionTimers({ charId: String(id || '') });
+      broadcastCharacterState();
+    }
+    return res;
+  });
+
+  ipcMain.handle('characters:switch', (_event, id) => {
+    abortTurn();
+    liveService.disconnect().catch(() => {});
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-interrupt');
+    }
+    const cfg = loadConfig();
+    const res = characterStore.switchCharacter(id, cfg);
+    if (res?.ok) {
+      broadcastCharacterState();
+    }
+    return res;
+  });
+
+  ipcMain.handle('conversations:list', (_event, charId = null) =>
+    characterStore.listConversations(charId, loadConfig())
+  );
+
+  ipcMain.handle('conversations:create', (_event, payload = {}) => {
+    abortTurn();
+    liveService.disconnect().catch(() => {});
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-interrupt');
+    }
+    const cfg = loadConfig();
+    const res = characterStore.createConversation(payload, cfg);
+    broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+    broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    return res;
+  });
+
+  ipcMain.handle('conversations:select', (_event, payload = {}) => {
+    abortTurn();
+    liveService.disconnect().catch(() => {});
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-interrupt');
+    }
+    const cfg = loadConfig();
+    const res = characterStore.selectConversation(payload, cfg);
+    if (res?.ok) {
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
+  ipcMain.handle('conversations:rename', (_event, payload = {}) => {
+    const cfg = loadConfig();
+    const res = characterStore.renameConversation(payload, cfg);
+    if (res?.ok) {
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
+  ipcMain.handle('conversations:update-meta', (_event, payload = {}) => {
+    const cfg = loadConfig();
+    const res = characterStore.updateConversationMeta(payload, cfg);
+    if (res?.ok) {
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
+  ipcMain.handle('conversations:delete', (_event, payload = {}) => {
+    abortTurn();
+    const cfg = loadConfig();
+    const res = characterStore.deleteConversation(payload, cfg);
+    if (res?.ok) {
+      clearExtractionTimers({
+        charId: String(payload.characterId || ''),
+        convId: String(payload.conversationId || '')
+      });
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
   // Memory
   ipcMain.handle('memory:get', () => memoryStore.loadMemory());
 
   ipcMain.handle('memory:clear-history', () => {
     const mem = memoryStore.clearHistory();
+    broadcastToWindows('conversations:updated', characterStore.listConversations(null, loadConfig()));
     broadcastToWindows('memory:updated', mem);
     return mem;
   });
@@ -682,22 +1163,134 @@ function registerIpcHandlers() {
     return mem;
   });
 
-  ipcMain.handle('memory:update-fact', (_event, { index, text } = {}) => {
-    const mem = memoryStore.updateFact(index, text);
+  ipcMain.handle('memory:update-fact', (_event, { id, text } = {}) => {
+    const mem = memoryStore.updateFact(id, text);
     broadcastToWindows('memory:updated', mem);
     return mem;
   });
 
-  ipcMain.handle('memory:delete-fact', (_event, index) => {
-    const mem = memoryStore.deleteFact(index);
+  ipcMain.handle('memory:delete-fact', (_event, id) => {
+    const mem = memoryStore.deleteFact(id);
     broadcastToWindows('memory:updated', mem);
     return mem;
+  });
+
+  ipcMain.handle('memory:toggle-pin-fact', (_event, id) => {
+    const mem = memoryStore.togglePinFact(id);
+    broadcastToWindows('memory:updated', mem);
+    return mem;
+  });
+
+  ipcMain.handle('memory:delete-episode', (_event, episodeId) => {
+    const mem = memoryStore.deleteEpisode(episodeId);
+    broadcastToWindows('memory:updated', mem);
+    return mem;
+  });
+
+  ipcMain.handle('memory:clear-episodes', () => {
+    const mem = memoryStore.clearEpisodes();
+    broadcastToWindows('memory:updated', mem);
+    return mem;
+  });
+
+  const activeMemoryCharId = () => memoryStore.loadMemory().characterId;
+  const broadcastMemory = () => {
+    const mem = memoryStore.loadMemory();
+    broadcastToWindows('memory:updated', mem);
+    return mem;
+  };
+
+  ipcMain.handle('memory:self-add', (_event, { kind, text, date } = {}) => {
+    const item = selfMemoryStore.addItem(activeMemoryCharId(), { kind, text, date, source: 'user' });
+    const mem = broadcastMemory();
+    return item ? mem : { ...mem, error: 'self_add_rejected' };
+  });
+
+  ipcMain.handle('memory:self-update', (_event, { id, patch } = {}) => {
+    const safe = {};
+    if (patch && typeof patch === 'object') {
+      for (const key of ['text', 'date', 'status', 'pinned', 'kind']) {
+        if (key in patch) safe[key] = patch[key];
+      }
+    }
+    // A manual edit makes the item the user's own: background passes leave it alone.
+    selfMemoryStore.updateItem(activeMemoryCharId(), id, { ...safe, source: 'user' });
+    return broadcastMemory();
+  });
+
+  ipcMain.handle('memory:self-delete', (_event, id) => {
+    selfMemoryStore.deleteItem(activeMemoryCharId(), id);
+    return broadcastMemory();
+  });
+
+  ipcMain.handle('memory:set-current-self', (_event, text) => {
+    selfMemoryStore.setCurrentSelf(activeMemoryCharId(), text);
+    return broadcastMemory();
+  });
+
+  ipcMain.handle('memory:extract-now', async () => {
+    const res = await runBackgroundExtraction(null, null, 'manual');
+    broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    return res;
+  });
+
+  ipcMain.handle('memory:consolidate', async (_event, { force = true } = {}) => {
+    const cfg = loadEffectiveConfig();
+    const res = await memoryConsolidator.consolidateConversation({
+      charId: null,
+      convId: null,
+      cfg,
+      force
+    });
+    if (res?.ok) {
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    }
+    return res;
+  });
+
+  // Mood & Relationship State
+  ipcMain.handle('mood:get', (_event, charId = null) => {
+    const cfg = loadConfig();
+    characterStore.ensureInitialized(cfg);
+    const target = charId
+      ? characterStore.getCharacter(charId, cfg) || characterStore.getActiveCharacter(cfg)
+      : characterStore.getActiveCharacter(cfg);
+    return moodService.getMood(target.id, target.personality);
+  });
+
+  ipcMain.handle('mood:set', (_event, { charId = null, pleasure, energy, affection } = {}) => {
+    const cfg = loadConfig();
+    characterStore.ensureInitialized(cfg);
+    const activeChar = characterStore.getActiveCharacter(cfg);
+    const target = charId ? characterStore.getCharacter(charId, cfg) || activeChar : activeChar;
+    const updated = moodService.setMood(
+      target.id,
+      { pleasure, energy, affection },
+      target.personality
+    );
+    if (target.id === activeChar.id) {
+      broadcastToWindows('mood:updated', updated);
+    }
+    return updated;
+  });
+
+  ipcMain.handle('mood:reset', (_event, charId = null) => {
+    const cfg = loadConfig();
+    characterStore.ensureInitialized(cfg);
+    const activeChar = characterStore.getActiveCharacter(cfg);
+    const target = charId ? characterStore.getCharacter(charId, cfg) || activeChar : activeChar;
+    const reset = moodService.resetMood(target.id, target.personality);
+    if (target.id === activeChar.id) {
+      broadcastToWindows('mood:updated', reset);
+    }
+    return reset;
   });
 
   // Streaming Chat & Abort
   ipcMain.handle('ai:chat-stream', async (event, payload = {}) => {
     const turnId = payload.turnId ?? Date.now();
-    const cfg = loadConfig();
+    const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
 
     try {
@@ -710,9 +1303,34 @@ function registerIpcHandlers() {
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai:stream-chunk', { turnId, delta });
           }
+        },
+        onToolEvent: (evt) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('ai:tool-event', evt);
+          }
+          broadcastToWindows('chat:live-event', {
+            type: 'tool',
+            turnId,
+            toolName: evt.toolName,
+            label: evt.label,
+            phase: evt.phase,
+            ok: evt.ok
+          });
+        },
+        onVrmAction: (action) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
+          }
         }
       });
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
+      broadcastToWindows('mood:updated', result.mood || loadActiveMood());
+      notifyFallback('llm', result);
+      maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
+        isFarewell: Boolean(result.isFarewell)
+      });
+      maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
       return { ok: true, ...result };
     } catch (err) {
       if (controller.signal.aborted || err.name === 'AbortError') {
@@ -752,6 +1370,34 @@ function registerIpcHandlers() {
     const cfg = { ...loadConfig(), ...cfgOverride };
     return llmService.testLlmConnection(cfg);
   });
+  ipcMain.handle('ai:test-fallback', (_event, cfgOverride = {}) => {
+    const cfg = { ...loadConfig(), ...cfgOverride };
+    return llmService.testLlmFallbackConnection(cfg);
+  });
+
+  // VAD Offline Assets (Silero ONNX + ORT WASM)
+  ipcMain.handle('vad:read-asset', async (_event, filename) => {
+    const base = path.basename(String(filename || ''));
+    const allowed = new Set([
+      'silero_vad_v5.onnx',
+      'ort-wasm-simd-threaded.wasm',
+      'ort-wasm-simd-threaded.mjs'
+    ]);
+    if (!allowed.has(base)) {
+      throw new Error(`Invalid VAD asset: ${base}`);
+    }
+    const candidates = [
+      path.join(APP_ROOT, 'dist', 'vad', base),
+      path.join(APP_ROOT, 'public', 'vad', base)
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        const buf = await fs.promises.readFile(p);
+        return new Uint8Array(buf);
+      }
+    }
+    throw new Error(`VAD asset not found: ${base}`);
+  });
 
   // STT
   ipcMain.handle('stt:transcribe', async (_event, payload = {}) => {
@@ -762,8 +1408,13 @@ function registerIpcHandlers() {
       if (!res.ok && !res.aborted) {
         telemetry.recordError({ module: 'stt', message: res.error });
       }
+      if (!res.ok || res.aborted || !(res.text || '').trim()) {
+        activeTurnControllers.delete(payload.turnId);
+      }
+      notifyFallback('stt', res);
       return res;
     } catch (err) {
+      activeTurnControllers.delete(payload.turnId);
       if (err.name === 'AbortError') return { ok: false, aborted: true };
       telemetry.recordError({ module: 'stt', message: err.message });
       return { ok: false, error: err.message };
@@ -774,20 +1425,28 @@ function registerIpcHandlers() {
     const cfg = { ...loadConfig(), ...cfgOverride };
     return sttService.testSttConnection(cfg);
   });
+  ipcMain.handle('stt:test-fallback', (_event, cfgOverride = {}) => {
+    const cfg = { ...loadConfig(), ...cfgOverride };
+    return sttService.testSttFallbackConnection(cfg);
+  });
 
   // TTS
   ipcMain.handle('tts:synthesize', async (_event, payload = {}) => {
-    const cfg = loadConfig();
+    const cfg = loadRuntimeTtsConfig();
     const controller = getOrCreateTurnController(payload.turnId);
-    const res = await ttsService.synthesizeSpeech(payload.text, cfg, controller.signal);
+    const res = await ttsService.synthesizeSpeech(payload.text, cfg, controller.signal, {
+      providerOverride: payload.providerOverride,
+      emotion: payload.emotion
+    });
     if (!res.ok && !res.aborted) {
       telemetry.recordError({ module: 'tts', message: res.error });
     }
+    notifyFallback('tts', res);
     return res;
   });
 
   ipcMain.handle('tts:test', async (_event, cfgOverride = {}) => {
-    const cfg = { ...loadConfig(), ...cfgOverride };
+    const cfg = { ...loadEffectiveConfig(), ...cfgOverride };
     const sampleText = 'Hừ, nghe rõ giọng của em chưa đấy đồ ngốc?';
     try {
       if (cfg.ttsProvider === 'minimax') {
@@ -865,7 +1524,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('screen:evaluate-watch', async (_event, payload = {}) => {
-    const cfg = loadConfig();
+    const cfg = loadEffectiveConfig();
     if (!cfg.llmApiKey || !cfg.llmApiKey.trim()) {
       return { ok: false, skipped: true, reason: 'no_api_key' };
     }
@@ -900,8 +1559,10 @@ function registerIpcHandlers() {
       });
 
       if ((decision.should_speak || decision.need_ask) && decision.reply) {
+        broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
       }
+      notifyFallback('vision', decision);
 
       return {
         ok: true,
@@ -917,14 +1578,128 @@ function registerIpcHandlers() {
     }
   });
 
-  // Telemetry
+  // Telemetry & Usage
+  // Tools & Opera Extension Bridge
+  ipcMain.handle('tools:opera-bridge-status', () => operaBridgeService.getStatus());
+  ipcMain.handle('tools:opera-bridge-regen-token', async () => {
+    const cfg = loadConfig();
+    cfg.operaBridgeToken = generateBridgeToken();
+    const saved = saveConfigFile(cfg);
+    await operaBridgeService.updateConfig({
+      port: saved.operaBridgePort,
+      token: saved.operaBridgeToken,
+      options: getBridgeRuntimeOptions(saved)
+    });
+    const effective = loadEffectiveConfig();
+    broadcastToWindows('config:updated', effective);
+    const status = operaBridgeService.getStatus();
+    broadcastToWindows('opera-bridge:status', status);
+    return { ok: true, token: saved.operaBridgeToken, status };
+  });
+  ipcMain.handle('tools:open-extension-dir', async () => {
+    const dir = operaBridgeService.getExtensionDir();
+    const errStr = await shell.openPath(dir);
+    return errStr ? { ok: false, error: errStr, dir } : { ok: true, dir };
+  });
+
   ipcMain.handle('telemetry:get', () => telemetry.getSnapshot());
   ipcMain.handle('telemetry:clear', () => {
-    telemetry.clear();
+    telemetry.clear({ clearFiles: true });
     return telemetry.getSnapshot();
   });
   ipcMain.on('telemetry:record-latency', (_event, entry) => telemetry.recordLatency(entry));
   ipcMain.on('telemetry:record-error', (_event, entry) => telemetry.recordError(entry));
+  ipcMain.handle('telemetry:open-log-dir', async () => {
+    const dir = telemetry.getLogDir();
+    const errStr = await shell.openPath(dir);
+    if (errStr) {
+      return { ok: false, error: errStr, dir };
+    }
+    return { ok: true, dir };
+  });
+  ipcMain.handle('telemetry:export-diagnostics', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const res = await dialog.showSaveDialog(owner, {
+      title: 'Xuất báo cáo chẩn đoán Lym Companion',
+      defaultPath: `lym-diagnostics-${today}.txt`,
+      filters: [{ name: 'Text Log', extensions: ['txt', 'log'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    const cfg = loadConfig();
+    const configSummary = {
+      characterName: cfg.characterName,
+      personality: cfg.personality,
+      llmBaseUrl: cfg.llmBaseUrl,
+      llmModel: cfg.llmModel,
+      llmFallbackEnabled: cfg.llmFallbackEnabled,
+      llmFallbackBaseUrl: cfg.llmFallbackBaseUrl,
+      llmFallbackModel: cfg.llmFallbackModel,
+      sttProvider: cfg.sttProvider,
+      sttBaseUrl: cfg.sttBaseUrl,
+      sttModel: cfg.sttModel,
+      sttLanguage: cfg.sttLanguage,
+      sttFallbackEnabled: cfg.sttFallbackEnabled,
+      sttFallbackProvider: cfg.sttFallbackProvider,
+      sttFallbackModel: cfg.sttFallbackModel,
+      ttsProvider: cfg.ttsProvider,
+      ttsAutoFallback: cfg.ttsAutoFallback,
+      ttsNormalizeEnabled: cfg.ttsNormalizeEnabled,
+      minimaxModel: cfg.minimaxModel,
+      edgeVoice: cfg.edgeVoice,
+      visionMode: cfg.visionMode,
+      visionIntervalSec: cfg.visionIntervalSec,
+      visionDiffThreshold: cfg.visionDiffThreshold,
+      visionCooldownSec: cfg.visionCooldownSec,
+      resilienceMaxRetries: cfg.resilienceMaxRetries
+    };
+    return telemetry.exportDiagnosticBundle(res.filePath, {
+      configSummary,
+      usageSummary: usageTracker.getSummary(cfg)
+    });
+  });
+
+  ipcMain.handle('usage:get', () => usageTracker.getSummary(loadConfig()));
+  ipcMain.handle('usage:reset', () => {
+    usageTracker.reset();
+    return usageTracker.getSummary(loadConfig());
+  });
+
+  // Live Mode (Gemini 3.8 Live)
+  liveService.configureCallbacks({
+    onEvent: (evt) => broadcastToWindows('live:event', evt),
+    onVrmAction: (action) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('vrm:tool-action', { turnId: 'live', ...action });
+      }
+    },
+    onMemoryUpdated: () => {
+      const cfg = loadConfig();
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('memory:updated', memoryStore.loadMemory());
+    },
+    onMoodUpdated: (mood) => broadcastToWindows('mood:updated', mood || loadActiveMood()),
+    onConsolidate: (charId, convId, opts = {}) => {
+      maybeRunBackgroundExtraction(charId, convId, opts);
+      maybeRunBackgroundConsolidation(charId, convId);
+    }
+  });
+
+  ipcMain.handle('live:connect', async () => liveService.connect(loadEffectiveConfig()));
+  ipcMain.handle('live:disconnect', async () => liveService.disconnect());
+  ipcMain.handle('live:status', () => liveService.getStatus());
+  ipcMain.handle('live:test', async (_event, cfgOverride = {}) => {
+    const cfg = { ...loadEffectiveConfig(), ...(cfgOverride || {}) };
+    return liveService.testConfig(cfg);
+  });
+  ipcMain.handle('live:send-text', (_event, text) => liveService.sendText(text));
+  ipcMain.handle('live:send-video', (_event, base64Jpeg) => liveService.sendVideoFrame(base64Jpeg));
+  ipcMain.on('live:send-audio', (_event, base64Pcm16k) => {
+    liveService.sendAudio(base64Pcm16k);
+  });
+  ipcMain.on('live:audio-stream-end', () => {
+    liveService.sendAudioStreamEnd();
+  });
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -947,6 +1722,47 @@ if (!gotLock) {
       callback(false);
     });
 
+    session.defaultSession.setDisplayMediaRequestHandler(
+      async (_request, callback) => {
+        let answered = false;
+        const safeCallback = (arg) => {
+          if (answered) return;
+          answered = true;
+          try {
+            callback(arg);
+          } catch {
+            // Request may have already closed or timed out
+          }
+        };
+        try {
+          const sources = await desktopCapturer.getSources({ types: ['screen'] });
+          if (!sources.length) {
+            safeCallback({});
+            return;
+          }
+          safeCallback({ video: sources[0], audio: 'loopback' });
+        } catch {
+          safeCallback({});
+        }
+      },
+      { useSystemPicker: false }
+    );
+
+    telemetry.recordEvent('app', 'Lym Companion started', 'info');
+    let bootCfg = loadConfig();
+    if (!bootCfg.operaBridgeToken) {
+      bootCfg.operaBridgeToken = generateBridgeToken();
+      bootCfg = saveConfigFile(bootCfg);
+    }
+    registerMicGlobalHotkey(bootCfg.micGlobalHotkey);
+    operaBridgeService.startBridge({
+      port: bootCfg.operaBridgePort,
+      token: bootCfg.operaBridgeToken,
+      options: getBridgeRuntimeOptions(bootCfg),
+      onStatusChange: (status) => {
+        broadcastToWindows('opera-bridge:status', status);
+      }
+    });
     registerIpcHandlers();
     createWindow();
 
@@ -957,6 +1773,19 @@ if (!gotLock) {
     });
   });
 }
+
+app.on('before-quit', () => {
+  liveService.disconnect({ silent: true }).catch(() => {});
+  operaBridgeService.stopBridge();
+});
+
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll();
+  } catch {
+    // ignore
+  }
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

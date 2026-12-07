@@ -1,3 +1,7 @@
+const { runWithRetryAndFallback, isUserAborted } = require('./resilience.cjs');
+const telemetry = require('./telemetry.cjs');
+const usageTracker = require('./usageTracker.cjs');
+
 const SILENCE_HALLUCINATIONS = [
   /^cảm ơn(?: các bạn)? đã (?:xem|theo dõi|lắng nghe)/i,
   /^hãy (?:like|subscribe|đăng ký)/i,
@@ -54,6 +58,24 @@ function getGeminiSttConfig(cfg) {
   return { apiKey, baseUrl, model };
 }
 
+function estimateWavDurationSec(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length <= 44) return 0.1;
+  try {
+    if (
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'WAVE'
+    ) {
+      const byteRate = buffer.readUInt32LE(28);
+      if (byteRate > 0) {
+        return Math.max(0.1, (buffer.length - 44) / byteRate);
+      }
+    }
+  } catch {
+    // ignore malformed wav header
+  }
+  return Math.max(0.1, (buffer.length - 44) / 32000);
+}
+
 async function transcribeWithGemini(buffer, cfg, externalSignal) {
   const { apiKey, baseUrl, model } = getGeminiSttConfig(cfg);
   if (!apiKey) {
@@ -72,7 +94,11 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
         : language || 'the spoken language';
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 10000);
   const onAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) {
@@ -117,7 +143,9 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      return { ok: false, error: `Gemini STT HTTP ${res.status}: ${errText.slice(0, 200)}` };
+      const err = new Error(`Gemini STT HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      err.status = res.status;
+      throw err;
     }
 
     const json = await res.json();
@@ -130,10 +158,12 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
       latencyMs: Date.now() - startedAt
     };
   } catch (err) {
-    if (externalSignal?.aborted || err.name === 'AbortError') {
-      return { ok: false, aborted: true, error: 'Aborted' };
+    if (timedOut && !(externalSignal && externalSignal.aborted)) {
+      const te = new Error('STT timeout sau 10s (máy chủ phản hồi chậm)');
+      te.isTimeout = true;
+      throw te;
     }
-    return { ok: false, error: err.message };
+    throw err;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -142,32 +172,23 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
   }
 }
 
-async function transcribeWav(wavBytes, cfg, externalSignal) {
-  if (cfg.sttProvider === 'webspeech') {
-    return { ok: false, error: 'Đang chọn Web Speech API (chạy trên trình duyệt).' };
+async function transcribeSingleTarget(buffer, targetCfg, externalSignal) {
+  if (targetCfg.sttProvider === 'gemini') {
+    return transcribeWithGemini(buffer, targetCfg, externalSignal);
   }
 
-  const buffer = Buffer.isBuffer(wavBytes) ? wavBytes : Buffer.from(wavBytes);
-  if (buffer.length < 1024) {
-    return { ok: true, text: '' };
-  }
-
-  if (cfg.sttProvider === 'gemini') {
-    return transcribeWithGemini(buffer, cfg, externalSignal);
-  }
-
-  const apiKey = (cfg.sttApiKey || '').trim();
+  const apiKey = (targetCfg.sttApiKey || '').trim();
   const isCustomLocal =
-    cfg.sttProvider === 'custom' &&
-    /localhost|127\.0\.0\.1/i.test(cfg.sttBaseUrl || '');
+    targetCfg.sttProvider === 'custom' &&
+    /localhost|127\.0\.0\.1/i.test(targetCfg.sttBaseUrl || '');
 
   if (!apiKey && !isCustomLocal) {
-    return { ok: false, error: 'Chưa nhập STT API Key (Groq / OpenAI).' };
+    throw new Error('Chưa nhập STT API Key (Groq / OpenAI).');
   }
 
-  const endpoint = getSttEndpoint(cfg);
-  const model = (cfg.sttModel || 'whisper-large-v3-turbo').trim();
-  const language = (cfg.sttLanguage || 'vi').trim();
+  const endpoint = getSttEndpoint(targetCfg);
+  const model = (targetCfg.sttModel || 'whisper-large-v3-turbo').trim();
+  const language = (targetCfg.sttLanguage || 'vi').trim();
 
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: 'audio/wav' }), 'speech.wav');
@@ -175,15 +196,22 @@ async function transcribeWav(wavBytes, cfg, externalSignal) {
   if (language) {
     form.append('language', language);
   }
+  form.append('temperature', '0');
   form.append('response_format', 'json');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 10000);
   const onAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) {
       clearTimeout(timer);
-      return { ok: false, aborted: true, error: 'Aborted' };
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      throw err;
     }
     externalSignal.addEventListener('abort', onAbort, { once: true });
   }
@@ -204,7 +232,9 @@ async function transcribeWav(wavBytes, cfg, externalSignal) {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      return { ok: false, error: `STT HTTP ${res.status}: ${errText.slice(0, 200)}` };
+      const err = new Error(`STT HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      err.status = res.status;
+      throw err;
     }
 
     const json = await res.json();
@@ -217,15 +247,135 @@ async function transcribeWav(wavBytes, cfg, externalSignal) {
       latencyMs: Date.now() - startedAt
     };
   } catch (err) {
-    if (externalSignal?.aborted || err.name === 'AbortError') {
-      return { ok: false, aborted: true, error: 'Aborted' };
+    if (timedOut && !(externalSignal && externalSignal.aborted)) {
+      const te = new Error('STT timeout sau 10s (máy chủ phản hồi chậm)');
+      te.isTimeout = true;
+      throw te;
     }
-    return { ok: false, error: err.message };
+    throw err;
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
       externalSignal.removeEventListener('abort', onAbort);
     }
+  }
+}
+
+function resolveSttFallbackTarget(cfg) {
+  if (!cfg.sttFallbackEnabled) {
+    const canAutoGemini =
+      cfg.sttProvider !== 'gemini' &&
+      Boolean((cfg.llmApiKey || '').trim()) &&
+      (/generativelanguage\.googleapis\.com/i.test(cfg.llmBaseUrl || '') ||
+        /gemini/i.test(cfg.llmModel || ''));
+    if (!canAutoGemini) return null;
+
+    const gCfg = getGeminiSttConfig({ ...cfg, sttApiKey: '', sttBaseUrl: '', sttModel: '' });
+    if (!gCfg.apiKey) return null;
+    return {
+      label: `gemini (${gCfg.model})`,
+      cfg: {
+        ...cfg,
+        sttProvider: 'gemini',
+        sttBaseUrl: gCfg.baseUrl,
+        sttApiKey: gCfg.apiKey,
+        sttModel: gCfg.model
+      }
+    };
+  }
+  const fbProvider = cfg.sttFallbackProvider || 'gemini';
+  const defaultModel =
+    fbProvider === 'gemini'
+      ? /gemini/i.test(cfg.llmModel || '')
+        ? cfg.llmModel.trim()
+        : 'gemini-2.5-flash'
+      : fbProvider === 'openai'
+        ? 'whisper-1'
+        : 'whisper-large-v3-turbo';
+  const fbModel = (cfg.sttFallbackModel || '').trim() || defaultModel;
+  const fbBaseUrl = (cfg.sttFallbackBaseUrl || '').trim();
+  const fbApiKey = (cfg.sttFallbackApiKey || '').trim();
+
+  if (fbProvider === 'gemini') {
+    if (!fbApiKey && !(cfg.llmApiKey || '').trim()) return null;
+  } else if (fbProvider === 'custom' && /localhost|127\.0\.0\.1/i.test(fbBaseUrl)) {
+    // local custom whisper does not require an API key
+  } else if (!fbApiKey) {
+    return null;
+  }
+
+  const sameAsPrimary =
+    fbProvider === cfg.sttProvider &&
+    fbBaseUrl === (cfg.sttBaseUrl || '').trim() &&
+    fbModel === (cfg.sttModel || '').trim();
+  if (sameAsPrimary) return null;
+
+  return {
+    label: `${fbProvider} (${fbModel})`,
+    cfg: {
+      ...cfg,
+      sttProvider: fbProvider,
+      sttBaseUrl: fbBaseUrl,
+      sttApiKey: fbApiKey,
+      sttModel: fbModel
+    }
+  };
+}
+
+async function transcribeWav(wavBytes, cfg, externalSignal) {
+  if (cfg.sttProvider === 'webspeech') {
+    return { ok: false, error: 'Đang chọn Web Speech API (chạy trên trình duyệt).' };
+  }
+
+  const buffer = Buffer.isBuffer(wavBytes) ? wavBytes : Buffer.from(wavBytes);
+  if (buffer.length < 1024) {
+    return { ok: true, text: '' };
+  }
+
+  const primaryTarget = {
+    label: `${cfg.sttProvider || 'groq'} (${(cfg.sttModel || 'default').trim()})`,
+    cfg
+  };
+  const fallbackTarget = resolveSttFallbackTarget(cfg);
+
+  try {
+    const outcome = await runWithRetryAndFallback({
+      moduleName: 'stt',
+      primaryTarget,
+      fallbackTarget,
+      maxRetries: cfg.resilienceMaxRetries ?? 1,
+      signal: externalSignal,
+      onEvent: (evt) => {
+        if (evt.type === 'retry') {
+          telemetry.recordEvent(
+            'stt',
+            `Thử lại STT lần ${evt.attempt}/${evt.maxRetries}: ${evt.error}`,
+            'warn'
+          );
+        } else if (evt.type === 'fallback') {
+          telemetry.recordEvent(
+            'stt',
+            `Chuyển dự phòng STT: ${evt.from} → ${evt.to} (${evt.error})`,
+            'warn'
+          );
+          usageTracker.recordFallback();
+        }
+      },
+      execute: (target) => transcribeSingleTarget(buffer, target.cfg, externalSignal)
+    });
+
+    usageTracker.recordSttUsage({ audioSec: estimateWavDurationSec(buffer) });
+    return {
+      ...outcome.value,
+      usedFallback: outcome.usedFallback,
+      fallbackFrom: outcome.fallbackFrom || '',
+      fallbackTo: outcome.fallbackTo || ''
+    };
+  } catch (err) {
+    if (isUserAborted(externalSignal) || (err.name === 'AbortError' && externalSignal?.aborted)) {
+      return { ok: false, aborted: true, error: 'Aborted' };
+    }
+    return { ok: false, error: err.message };
   }
 }
 
@@ -301,9 +451,30 @@ async function testSttConnection(cfg = {}) {
   }
 }
 
+async function testSttFallbackConnection(cfg = {}) {
+  const fbProvider = cfg.sttFallbackProvider || 'gemini';
+  const defaultBaseUrl =
+    fbProvider === 'gemini'
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai/'
+      : fbProvider === 'openai'
+        ? 'https://api.openai.com/v1'
+        : fbProvider === 'groq'
+          ? 'https://api.groq.com/openai/v1'
+          : '';
+  return testSttConnection({
+    ...cfg,
+    sttProvider: fbProvider,
+    sttBaseUrl: (cfg.sttFallbackBaseUrl || '').trim() || defaultBaseUrl,
+    sttApiKey: (cfg.sttFallbackApiKey || '').trim(),
+    sttModel: (cfg.sttFallbackModel || '').trim()
+  });
+}
+
 module.exports = {
   filterHallucination,
   getSttEndpoint,
+  estimateWavDurationSec,
   transcribeWav,
-  testSttConnection
+  testSttConnection,
+  testSttFallbackConnection
 };

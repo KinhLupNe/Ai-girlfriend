@@ -68,6 +68,7 @@ export class TurnManager {
     });
 
     this.vad = new VadController({
+      api,
       onSpeechStart: () => {
         if (this.state === TURN_STATES.IDLE) {
           this.activeSource = 'voice';
@@ -91,6 +92,22 @@ export class TurnManager {
         this.api.recordError?.({ module: 'vad', message: msg });
         this.onBubbleUpdate(`Lỗi Micro: ${msg}`, 'micro');
         this.onBubbleFade(6000);
+      }
+    });
+
+    this.fillerSpokenForTurn = false;
+    this._unsubscribeToolEvent = this.api.onToolEvent?.((evt = {}) => {
+      if (evt.turnId !== this.activeTurnId) return;
+      if (evt.phase === 'start') {
+        const label = evt.label || evt.toolName || 'tool';
+        this.onBubbleUpdate(`${label}...`, 'đang xử lý...', {
+          isPlaceholder: true,
+          turnId: evt.turnId
+        });
+        if (evt.slow && evt.fillerText && !this.fillerSpokenForTurn) {
+          this.fillerSpokenForTurn = true;
+          this.audioQueue.enqueue(evt.turnId, evt.fillerText, 'neutral');
+        }
       }
     });
 
@@ -150,6 +167,7 @@ export class TurnManager {
     this.audioQueue.stopAndClear();
     this.activeChunker = null;
     this.vad.setAiSpeaking(false);
+    this.vad.setTranscribing(false);
     this.activeTurnId = null;
 
     if (reason === 'barge_in') {
@@ -161,6 +179,9 @@ export class TurnManager {
   }
 
   async handleVoiceAudio(wavBytes) {
+    if (this.state === TURN_STATES.TRANSCRIBING) {
+      return;
+    }
     if (this.state === TURN_STATES.THINKING || this.state === TURN_STATES.SPEAKING) {
       this.interruptCurrentTurn('new_voice');
     }
@@ -183,7 +204,21 @@ export class TurnManager {
       ttsFirstAudioMs: null
     };
 
-    const res = await this.api.transcribeAudio({ turnId, wavBytes });
+    let res;
+    this.vad.setTranscribing(true);
+    try {
+      res = await this.api.transcribeAudio({ turnId, wavBytes });
+    } catch (err) {
+      if (turnId !== this.activeTurnId) return;
+      this.onBubbleUpdate(`Lỗi STT: ${err?.message || 'Không nhận diện được'}`, 'lỗi mic');
+      this.onBubbleFade(6000);
+      this.activeTurnId = null;
+      this._setState(TURN_STATES.IDLE);
+      return;
+    } finally {
+      this.vad.setTranscribing(false);
+    }
+
     if (turnId !== this.activeTurnId) return;
 
     if (!res?.ok) {
@@ -263,6 +298,7 @@ export class TurnManager {
       });
     }
 
+    this.fillerSpokenForTurn = false;
     this.audioQueue.startTurn(turnId);
     const badgePrefix = this.config.badgePrefix || 'Gatebox';
 
@@ -310,14 +346,27 @@ export class TurnManager {
       return;
     }
 
+    if (res.silent) {
+      this.activeTurnId = null;
+      this.activeChunker = null;
+      this._setState(TURN_STATES.IDLE);
+      this.onBubbleFade(0);
+      return;
+    }
+
     // If provider returned non-streamed fallback or leftover text
+    const fallbackSuffix = res.usedFallback ? ' · dự phòng' : '';
     if (!chunker.getVisibleText() && res.reply) {
       this.stage?.setEmotion(res.emotion || 'neutral', 9);
-      this.onBubbleUpdate(res.reply, res.badge || `${badgePrefix} · ${res.emotion}`, {
-        isPlaceholder: false,
-        turnId,
-        emotion: res.emotion || 'neutral'
-      });
+      this.onBubbleUpdate(
+        res.reply,
+        (res.badge || `${badgePrefix} · ${res.emotion}`) + fallbackSuffix,
+        {
+          isPlaceholder: false,
+          turnId,
+          emotion: res.emotion || 'neutral'
+        }
+      );
       this.onAssistantFinal(res.reply, res.emotion || 'neutral', { turnId });
       if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
         this.turnMetrics.ttsStartTs = performance.now();
@@ -327,11 +376,15 @@ export class TurnManager {
       chunker.finish();
       const finalText = chunker.getVisibleText() || res.reply;
       const finalEmo = res.emotion || chunker.emotion;
-      this.onBubbleUpdate(finalText, res.badge || `${badgePrefix} · ${finalEmo}`, {
-        isPlaceholder: false,
-        turnId,
-        emotion: finalEmo
-      });
+      this.onBubbleUpdate(
+        finalText,
+        (res.badge || `${badgePrefix} · ${finalEmo}`) + fallbackSuffix,
+        {
+          isPlaceholder: false,
+          turnId,
+          emotion: finalEmo
+        }
+      );
       this.onAssistantFinal(finalText, finalEmo, { turnId });
     }
 
@@ -382,7 +435,8 @@ export class TurnManager {
 
     if (this.config.ttsEnabled !== false) {
       this._setState(TURN_STATES.SPEAKING);
-      this.audioQueue.startTurn(turnId);
+      this.fillerSpokenForTurn = false;
+    this.audioQueue.startTurn(turnId);
       this.audioQueue.enqueue(turnId, clean, emotion);
       this.audioQueue.markStreamDone(turnId);
     } else {
@@ -415,5 +469,6 @@ export class TurnManager {
     this.interruptCurrentTurn('destroy');
     this.vad.stopStream();
     this._unsubscribeChunk?.();
+    this._unsubscribeToolEvent?.();
   }
 }

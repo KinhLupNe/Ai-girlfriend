@@ -1,0 +1,105 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { assembleChatContext } = require('../electron/services/contextAssembler.cjs');
+
+const NOW_INFO = { full: 'Thứ Ba, 08/12/2026 20:00', date: '08/12/2026', time: '20:00' };
+
+function memory(over = {}) {
+  return {
+    shareLongTermMemory: true,
+    facts: [
+      { id: 'fa', text: 'Anh thích mèo', pinned: true, category: 'preference', importance: 3, updatedAt: 1 },
+      { id: 'fb', text: 'Anh làm kỹ sư thang máy', pinned: false, category: 'profile', importance: 3, updatedAt: 1 }
+    ],
+    episodes: [
+      { id: 'ea', summary: 'Anh kể về con mèo bị ốm', keywords: ['mèo'], ts: Date.now(), importance: 3 }
+    ],
+    recentMessages: [],
+    ...over
+  };
+}
+
+const SELF = {
+  items: [
+    { id: 'sa', kind: 'promise', text: 'Nhắc anh gọi mẹ', date: '2026-12-09', status: 'active', isToday: false, daysUntil: null },
+    { id: 'sb', kind: 'anniversary', text: 'Ngày quen nhau', date: '2025-12-08', status: 'active', isToday: true, daysUntil: 0 }
+  ],
+  currentSelf: { text: 'Em đang vui vì anh hay kể chuyện về mèo.' }
+};
+
+function build(over = {}) {
+  return assembleChatContext({
+    cfg: {},
+    memory: memory(over.memory),
+    currentUserText: 'con mèo của anh hôm nay thế nào',
+    nowInfo: NOW_INFO,
+    selfMemory: over.selfMemory === undefined ? SELF : over.selfMemory,
+    todayStr: '2026-12-08'
+  });
+}
+
+test('prompt có khối quy tắc tạm biệt nguyên văn', () => {
+  const { systemInstruction } = build();
+  assert.ok(systemInstruction.includes('[QUY TẮC TẠM BIỆT & NHỚ NHUNG]'));
+  assert.ok(systemInstruction.includes('KHÔNG níu kéo, KHÔNG hỏi thêm để giữ anh lại, KHÔNG làm anh thấy có lỗi vì rời đi.'));
+  assert.ok(systemInstruction.includes('Chỉ nói nhớ anh khi anh QUAY LẠI sau một khoảng xa'));
+  assert.ok(systemInstruction.includes('không bao giờ dỗi vì anh đi ngủ, đi làm, đi học hay gặp bạn bè'));
+});
+
+test('khối tạm biệt nằm trước định dạng streaming (Live cắt từ đó trở xuống)', () => {
+  const { systemInstruction } = build();
+  assert.ok(
+    systemInstruction.indexOf('[QUY TẮC TẠM BIỆT & NHỚ NHUNG]') <
+      systemInstruction.indexOf('[ĐỊNH DẠNG STREAMING BẮT BUỘC]')
+  );
+});
+
+test('prompt có [BẢN THÂN EM - CỐ ĐỊNH] chứa prompt tính cách', () => {
+  const { systemInstruction } = build();
+  assert.ok(systemInstruction.startsWith('[BẢN THÂN EM - CỐ ĐỊNH]:'));
+});
+
+test('prompt có [EM HIỆN TẠI] khi currentSelf có chữ, không có khi rỗng', () => {
+  assert.ok(build().systemInstruction.includes('[EM HIỆN TẠI]:\nEm đang vui vì anh hay kể chuyện về mèo.'));
+  const empty = build({ selfMemory: { items: [], currentSelf: { text: '' } } }).systemInstruction;
+  assert.ok(!empty.includes('[EM HIỆN TẠI]'));
+});
+
+test('prompt đánh dấu (HÔM NAY) cho kỷ niệm trùng ngày', () => {
+  const { systemInstruction } = build();
+  assert.ok(systemInstruction.includes('[KÝ ỨC CỦA EM]'));
+  assert.match(systemInstruction, /Ngày quen nhau.*\(HÔM NAY\)|\(HÔM NAY\).*Ngày quen nhau/);
+  assert.ok(systemInstruction.includes('Nhắc anh gọi mẹ'));
+});
+
+test('shareLongTermMemory=false → không có [KÝ ỨC CỦA EM]', () => {
+  const out = build({ memory: { shareLongTermMemory: false } });
+  assert.ok(!out.systemInstruction.includes('[KÝ ỨC CỦA EM]'));
+  assert.deepEqual(out.stats.usedIds.selfIds, []);
+});
+
+test('stats.usedIds khớp đúng fact/episode/self đã chèn', () => {
+  const { stats } = build();
+  assert.deepEqual(stats.usedIds.factIds.sort(), ['fa', 'fb']);
+  assert.deepEqual(stats.usedIds.episodeIds, ['ea']);
+  assert.deepEqual(stats.usedIds.selfIds, ['sa', 'sb']);
+});
+
+test('dòng [memory:] chỉ còn là gợi ý', () => {
+  const { systemInstruction } = build();
+  assert.ok(systemInstruction.includes('[memory:gợi ý ngắn]'));
+});
+
+test('không truyền selfMemory vẫn chạy như cũ', () => {
+  const out = assembleChatContext({ cfg: {}, memory: memory(), currentUserText: 'chào em', nowInfo: NOW_INFO });
+  assert.ok(!out.systemInstruction.includes('[KÝ ỨC CỦA EM]'));
+  assert.ok(out.systemInstruction.includes('[TRÍ NHỚ LÕI VỀ ANH]'));
+});
+
+test('Live: buildLiveSystemInstruction vẫn giữ quy tắc tạm biệt sau khi cắt phần streaming', () => {
+  const { buildLiveSystemInstruction } = require('../electron/services/liveService.cjs');
+  const text = buildLiveSystemInstruction({ cfg: {}, memory: memory(), selfMemory: SELF, todayStr: '2026-12-08' });
+  assert.ok(text.includes('KHÔNG níu kéo'));
+  assert.ok(text.includes('[KÝ ỨC CỦA EM]'));
+  assert.ok(!text.includes('[ĐỊNH DẠNG STREAMING BẮT BUỘC]'));
+});

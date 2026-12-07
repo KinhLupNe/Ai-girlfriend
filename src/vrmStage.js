@@ -73,6 +73,8 @@ export class VrmStage {
     // Emotion & lip-sync state
     this.targetEmotion = 'neutral';
     this.emotionExpiry = 0;
+    this.baselineWeights = {};
+    this.moodEnergy = 0.55;
     this.currentExprWeights = { happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0 };
     this.lipSyncLevel = 0;
     this.smoothedLip = 0;
@@ -258,6 +260,16 @@ export class VrmStage {
     this.emotionExpiry = this.elapsed + holdSeconds;
   }
 
+  setMoodBaseline(mood = {}) {
+    this.baselineWeights =
+      mood?.baselineWeights && typeof mood.baselineWeights === 'object'
+        ? { ...mood.baselineWeights }
+        : {};
+    if (mood?.energy !== undefined) {
+      this.moodEnergy = THREE.MathUtils.clamp(Number(mood.energy) || 0.55, 0, 1);
+    }
+  }
+
   setLipSyncLevel(level) {
     this.lipSyncLevel = THREE.MathUtils.clamp(level || 0, 0, 1);
   }
@@ -285,6 +297,17 @@ export class VrmStage {
       this.baseCamera.focusY + 0.04 - this.currentLook.y * 0.55,
       1.4
     );
+  }
+
+  playGesture(kind, duration = 2.5) {
+    const valid = ['wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
+    const picked = valid.includes(kind) ? kind : 'nod';
+    this.gesture = {
+      kind: picked,
+      start: this.elapsed,
+      duration: Math.max(1, Math.min(8, Number(duration) || 2.5))
+    };
+    return picked;
   }
 
   playRandomGesture() {
@@ -316,9 +339,10 @@ export class VrmStage {
   _applyProceduralPose(t) {
     if (!this.currentVrm?.humanoid) return;
 
-    const breath = Math.sin(t * 1.85);
-    const sway = Math.sin(t * 0.85);
-    const subtle = Math.cos(t * 1.15);
+    const tempo = 0.85 + this.moodEnergy * 0.35;
+    const breath = Math.sin(t * 1.85 * tempo);
+    const sway = Math.sin(t * 0.85 * tempo);
+    const subtle = Math.cos(t * 1.15 * tempo);
 
     // Base natural idle pose (arms down, relaxed shoulders & elbows)
     let spineX = 0.02 + breath * 0.015;
@@ -408,10 +432,11 @@ export class VrmStage {
     const em = this.currentVrm?.expressionManager;
     if (!em) return;
 
-    // Decay emotion back to neutral after expiry
-    const activeEmotion =
-      this.elapsed <= this.emotionExpiry ? this.targetEmotion : 'neutral';
-    const targetMap = EMOTION_MAP[activeEmotion] || {};
+    // Decay transient emotion back to persistent PAD baseline after expiry
+    const targetMap =
+      this.elapsed <= this.emotionExpiry
+        ? EMOTION_MAP[this.targetEmotion] || {}
+        : this.baselineWeights || {};
 
     const lerpRate = Math.min(1, dt * 6);
     for (const key of EXPRESSION_KEYS) {

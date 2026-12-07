@@ -1,10 +1,11 @@
 export class AudioQueue {
-  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio } = {}) {
+  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio, providerOverride = '' } = {}) {
     this.api = api;
     this.stage = stage;
     this.onSpeakingChange = onSpeakingChange || (() => {});
     this.onAllFinished = onAllFinished || (() => {});
     this.onFirstAudio = onFirstAudio || (() => {});
+    this.providerOverride = String(providerOverride || '');
 
     this.audioCtx = null;
     this.currentSource = null;
@@ -29,6 +30,10 @@ export class AudioQueue {
     }
   }
 
+  setProviderOverride(provider = '') {
+    this.providerOverride = String(provider || '').trim();
+  }
+
   startTurn(turnId) {
     this.stopAndClear();
     this.activeTurnId = turnId;
@@ -51,7 +56,13 @@ export class AudioQueue {
     if (!this.ttsEnabled) return;
 
     this.queue.push({ turnId, epoch: this.epoch, text: clean, emotion });
-    this._drain();
+    if (this.draining) {
+      if (this.queue[0]) {
+        this._startSynthesis(this.queue[0]);
+      }
+    } else {
+      this._drain();
+    }
   }
 
   async _ensureAudioContext() {
@@ -66,10 +77,37 @@ export class AudioQueue {
     }
   }
 
+  async _decodeBase64ToBuffer(base64) {
+    await this._ensureAudioContext();
+    const binStr = atob(base64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return this.audioCtx.decodeAudioData(bytes.buffer.slice(0));
+  }
+
   _startSynthesis(item) {
     if (!item || item.synthPromise) return;
+    const expectedEpoch = item.epoch;
     item.synthPromise = this.api
-      .synthesizeSpeech({ text: item.text, emotion: item.emotion, turnId: item.turnId })
+      .synthesizeSpeech({
+        text: item.text,
+        emotion: item.emotion,
+        turnId: item.turnId,
+        providerOverride: this.providerOverride || undefined
+      })
+      .then(async (res) => {
+        if (!res?.ok || !res.base64 || expectedEpoch !== this.epoch) {
+          return res;
+        }
+        try {
+          res.decodedBuffer = await this._decodeBase64ToBuffer(res.base64);
+        } catch {
+          // Fallback: _playBase64 will decode or handle playback error
+        }
+        return res;
+      })
       .catch((err) => ({ ok: false, error: err?.message || 'TTS error' }));
   }
 
@@ -86,7 +124,7 @@ export class AudioQueue {
           continue;
         }
 
-        // Synthesize current item, and prefetch only the immediate next item
+        // Synthesize current item, and prefetch immediate next item
         this._startSynthesis(item);
         if (this.queue[0]) {
           this._startSynthesis(this.queue[0]);
@@ -103,6 +141,11 @@ export class AudioQueue {
           continue;
         }
 
+        // Prefetch next queued sentence if it arrived while current item synthesized
+        if (this.queue[0]) {
+          this._startSynthesis(this.queue[0]);
+        }
+
         if (!this.firstAudioReported) {
           this.firstAudioReported = true;
           this.onFirstAudio(item.turnId);
@@ -110,7 +153,7 @@ export class AudioQueue {
 
         this.spokenChunks.push(item.text);
         try {
-          await this._playBase64(res.base64, item.epoch, item.turnId);
+          await this._playBase64(res.base64, item.epoch, item.turnId, res.decodedBuffer || null);
         } catch (err) {
           this.api.recordError?.({
             module: 'audio',
@@ -138,17 +181,11 @@ export class AudioQueue {
     }
   }
 
-  async _playBase64(base64, expectedEpoch, expectedTurnId) {
+  async _playBase64(base64, expectedEpoch, expectedTurnId, preDecodedBuffer = null) {
     await this._ensureAudioContext();
     if (expectedEpoch !== this.epoch || expectedTurnId !== this.activeTurnId) return;
 
-    const binStr = atob(base64);
-    const bytes = new Uint8Array(binStr.length);
-    for (let i = 0; i < binStr.length; i++) {
-      bytes[i] = binStr.charCodeAt(i);
-    }
-
-    const audioBuffer = await this.audioCtx.decodeAudioData(bytes.buffer.slice(0));
+    const audioBuffer = preDecodedBuffer || (await this._decodeBase64ToBuffer(base64));
     if (expectedEpoch !== this.epoch || expectedTurnId !== this.activeTurnId) return;
 
     await new Promise((resolve) => {

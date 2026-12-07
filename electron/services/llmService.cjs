@@ -1,6 +1,14 @@
 const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const memoryStore = require('./memoryStore.cjs');
+const characterStore = require('./characterStore.cjs');
+const contextAssembler = require('./contextAssembler.cjs');
+const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
+const { runWithRetryAndFallback, isUserAborted } = require('./resilience.cjs');
+const { defaultRouter, buildHttpError } = require('./modelRouter.cjs');
+const telemetry = require('./telemetry.cjs');
+const usageTracker = require('./usageTracker.cjs');
+const toolRegistry = require('./toolRegistry.cjs');
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -14,17 +22,58 @@ function formatNow() {
   };
 }
 
+const WEATHER_TTL_MS = 30 * 60 * 1000;
+const WEATHER_FAIL_RETRY_MS = 5 * 60 * 1000;
+const WEATHER_WAIT_FIRST_MS = 1200;
+let weatherInflight = null;
+let weatherFailedAt = 0;
+let weatherFailedCity = null;
+
+/**
+ * Không bao giờ để thời tiết làm chậm lượt chat:
+ * - Còn cache hợp lệ: trả ngay.
+ * - Có cache cũ (hết hạn): trả cache cũ ngay, làm mới chạy nền.
+ * - Chưa có gì: chờ tối đa 1.2s, quá thì trả '' và để lượt sau dùng.
+ * - Lỗi mạng: ghi nhớ 5 phút, không thử lại mỗi lượt (trước đây chờ 4s mỗi lượt).
+ */
 async function fetchWeatherSummary(city) {
   const normalizedCity = (city || '').trim();
   const now = Date.now();
-  if (
-    weatherCache.text &&
-    weatherCache.city === normalizedCity &&
-    now - weatherCache.fetchedAt < 30 * 60 * 1000
-  ) {
+  const sameCity = weatherCache.city === normalizedCity;
+  if (weatherCache.text && sameCity && now - weatherCache.fetchedAt < WEATHER_TTL_MS) {
     return weatherCache.text;
   }
+  if (weatherFailedCity === normalizedCity && now - weatherFailedAt < WEATHER_FAIL_RETRY_MS) {
+    return sameCity ? weatherCache.text : '';
+  }
 
+  if (!weatherInflight || weatherInflight.city !== normalizedCity) {
+    const promise = fetchWeatherFromNetwork(normalizedCity).then((text) => {
+      if (text) {
+        weatherCache = { text, fetchedAt: Date.now(), city: normalizedCity };
+        weatherFailedCity = null;
+      } else {
+        weatherFailedAt = Date.now();
+        weatherFailedCity = normalizedCity;
+      }
+      return text;
+    });
+    weatherInflight = { city: normalizedCity, promise };
+    promise.finally(() => {
+      if (weatherInflight?.promise === promise) weatherInflight = null;
+    });
+  }
+
+  if (weatherCache.text && sameCity) {
+    return weatherCache.text;
+  }
+  return await Promise.race([
+    weatherInflight.promise,
+    new Promise((resolve) => setTimeout(() => resolve(''), WEATHER_WAIT_FIRST_MS))
+  ]);
+}
+
+async function fetchWeatherFromNetwork(normalizedCity) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
@@ -46,9 +95,7 @@ async function fetchWeatherSummary(city) {
     const feelsC = cur.FeelsLikeC;
     const desc = cur.weatherDesc?.[0]?.value || '';
     const humidity = cur.humidity;
-    const summary = `${areaName}: ${tempC}°C (cảm giác ${feelsC}°C), ${desc}, độ ẩm ${humidity}%`;
-    weatherCache = { text: summary, fetchedAt: now, city: normalizedCity };
-    return summary;
+    return `${areaName}: ${tempC}°C (cảm giác ${feelsC}°C), ${desc}, độ ẩm ${humidity}%`;
   } catch {
     return '';
   }
@@ -64,9 +111,11 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
   ).replace(/\{\{NAME\}\}/g, name);
 
   const factsBlock =
-    memory.facts.length > 0
-      ? memory.facts.map((f, idx) => `${idx + 1}. [${f.date}] ${f.text}`).join('\n')
-      : '(Chưa có ghi nhớ dài hạn nào)';
+    memory.shareLongTermMemory === false
+      ? '(Đoạn chat này đang tắt chia sẻ trí nhớ dài hạn)'
+      : memory.facts.length > 0
+        ? memory.facts.map((f, idx) => `${idx + 1}. [${f.date}] ${f.text}`).join('\n')
+        : '(Chưa có ghi nhớ dài hạn nào)';
 
   const sceneBlock = sceneSummary
     ? `\n[BỐI CẢNH MÀN HÌNH GẦN NHẤT]: ${sceneSummary}`
@@ -93,6 +142,7 @@ function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
   let emotion = 'neutral';
   let newMemory = '';
+  let moodSignal = null;
 
   const emoMatch =
     text.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i) ||
@@ -102,22 +152,29 @@ function parseStreamingCompleteText(rawText) {
     text = text.slice(emoMatch[0].length);
   }
 
-  const memMatch = text.match(/\s*\[memory:([^\]]+)\]\s*$/i);
+  const moodMatch = text.match(/\[mood:([^\]]+)\]/i);
+  if (moodMatch) {
+    moodSignal = moodService.parseMoodTag(moodMatch[1]);
+    text = text.replace(moodMatch[0], '');
+  }
+
+  const memMatch = text.match(/\[memory:([^\]]+)\]/i);
   if (memMatch) {
     newMemory = memMatch[1].trim();
-    text = text.slice(0, memMatch.index).trim();
+    text = text.replace(memMatch[0], '');
   }
 
   // Strip any stray bracket tags
   text = text
-    .replace(/\[(?:emotion|memory):[^\]]*\]/gi, '')
+    .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
     .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
     .trim();
 
   return {
     reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
     emotion,
-    newMemory
+    newMemory,
+    moodSignal
   };
 }
 
@@ -227,8 +284,275 @@ function linkSignal(controller, externalSignal) {
   return () => externalSignal.removeEventListener('abort', onAbort);
 }
 
-async function streamChatTurn({ turnId, payload = {}, cfg, signal, onDelta }) {
+function resolveLlmFallbackTarget(cfg, primaryBaseUrl, primaryModel) {
+  if (!cfg.llmFallbackEnabled) return null;
+  const fbBaseUrl = ((cfg.llmFallbackBaseUrl || '').trim() || primaryBaseUrl).replace(/\/+$/, '');
+  const fbModel = (cfg.llmFallbackModel || '').trim() || primaryModel;
+  const fbApiKey = (cfg.llmFallbackApiKey || cfg.llmApiKey || '').trim();
+  if (!fbApiKey) return null;
+  if (fbBaseUrl === primaryBaseUrl && fbModel === primaryModel) return null;
+  return {
+    baseUrl: fbBaseUrl,
+    apiKey: fbApiKey,
+    model: fbModel,
+    label: fbModel
+  };
+}
+
+const MAX_TOOL_ROUNDS = 2;
+const ACTION_TOOLS = new Set([
+  'opera_browser',
+  'youtube_action',
+  'facebook_action',
+  'zalo_action',
+  'media_control',
+  'run_powershell',
+  'web_search',
+  'read_webpage'
+]);
+
+// Câu đệm đọc ngay khi tool chậm bắt đầu. fillerVi có thể là chuỗi hoặc mảng (chọn ngẫu nhiên);
+// các action nhanh trong meta.fastActions (VD: YouTube control) thì không cần câu đệm.
+function pickToolFiller(meta = {}, rawArgs) {
+  if (Array.isArray(meta.fastActions) && meta.fastActions.length > 0) {
+    let action = '';
+    try {
+      const args = typeof rawArgs === 'string' ? JSON.parse(rawArgs || '{}') : rawArgs || {};
+      action = String(args?.action || '').trim().toLowerCase();
+    } catch {
+      action = '';
+    }
+    if (action && meta.fastActions.includes(action)) return '';
+  }
+  const options = (Array.isArray(meta.fillerVi) ? meta.fillerVi : [meta.fillerVi]).filter(Boolean);
+  if (options.length === 0) return '';
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+function mergeExtraContent(existing, incoming) {
+  if (!incoming || typeof incoming !== 'object') return existing || null;
+  const base = existing && typeof existing === 'object' ? { ...existing } : {};
+  for (const [k, v] of Object.entries(incoming)) {
+    if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      base[k] &&
+      typeof base[k] === 'object' &&
+      !Array.isArray(base[k])
+    ) {
+      base[k] = mergeExtraContent(base[k], v);
+    } else {
+      base[k] = v;
+    }
+  }
+  return base;
+}
+
+async function runSingleLlmStreamRequest({
+  target,
+  messages,
+  tools = [],
+  signal,
+  startedAt,
+  onDelta
+}) {
+  const endpoint = `${target.baseUrl}/chat/completions`;
+  const requestBody = {
+    model: target.model,
+    stream: true,
+    messages,
+    max_tokens: 450
+  };
+  if (Array.isArray(tools) && tools.length > 0) {
+    requestBody.tools = tools;
+    requestBody.tool_choice = 'auto';
+  }
+  if (
+    !target.baseUrl.includes('generativelanguage.googleapis.com') &&
+    !/gemini-(3|4)/i.test(target.model)
+  ) {
+    requestBody.temperature = 0.85;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  const unlink = linkSignal(controller, signal);
+
+  let content = '';
+  let usage = null;
+  let firstTokenMs = null;
+  let assistantExtraContent = null;
+  const assistantReasoningDetails = [];
+  const toolCallMap = new Map();
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: buildRequestHeaders(target.baseUrl, target.apiKey),
+      body: JSON.stringify(requestBody)
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      const err = buildHttpError('LLM', response.status, errText, 240);
+      throw err;
+    }
+
+    if (!response.body) {
+      const data = await response.json();
+      const msg = data?.choices?.[0]?.message || {};
+      content = typeof msg.content === 'string' ? msg.content : '';
+      if (msg.extra_content) {
+        assistantExtraContent = mergeExtraContent(assistantExtraContent, msg.extra_content);
+      }
+      if (Array.isArray(msg.reasoning_details)) {
+        assistantReasoningDetails.push(...msg.reasoning_details);
+      }
+      if (Array.isArray(msg.tool_calls)) {
+        msg.tool_calls.forEach((tc, idx) => {
+          const entry = {
+            id: tc?.id || `call_${idx}_${Date.now()}`,
+            type: 'function',
+            function: {
+              name: tc?.function?.name || '',
+              arguments:
+                typeof tc?.function?.arguments === 'string'
+                  ? tc.function.arguments
+                  : JSON.stringify(tc?.function?.arguments || {})
+            }
+          };
+          if (tc?.extra_content) {
+            entry.extra_content = mergeExtraContent(null, tc.extra_content);
+          }
+          if (tc?.thought_signature) {
+            entry.thought_signature = tc.thought_signature;
+          }
+          toolCallMap.set(idx, entry);
+        });
+      }
+      if (data?.usage) usage = data.usage;
+      firstTokenMs = Date.now() - startedAt;
+      if (content && onDelta) {
+        onDelta(content);
+      }
+    } else {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let sseBuffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+
+        const lines = sseBuffer.split(/\r?\n/);
+        sseBuffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data:')) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (dataStr === '[DONE]') continue;
+
+          try {
+            const chunkJson = JSON.parse(dataStr);
+            if (chunkJson?.usage) {
+              usage = chunkJson.usage;
+            }
+            const choiceDelta = chunkJson?.choices?.[0]?.delta;
+            if (choiceDelta?.extra_content) {
+              assistantExtraContent = mergeExtraContent(
+                assistantExtraContent,
+                choiceDelta.extra_content
+              );
+            }
+            if (Array.isArray(choiceDelta?.reasoning_details)) {
+              assistantReasoningDetails.push(...choiceDelta.reasoning_details);
+            }
+            const deltaText = choiceDelta?.content;
+            if (typeof deltaText === 'string' && deltaText.length > 0) {
+              if (firstTokenMs === null) {
+                firstTokenMs = Date.now() - startedAt;
+              }
+              content += deltaText;
+              if (onDelta) onDelta(deltaText);
+            }
+            const rawToolCalls = choiceDelta?.tool_calls;
+            if (Array.isArray(rawToolCalls)) {
+              for (let i = 0; i < rawToolCalls.length; i += 1) {
+                const tc = rawToolCalls[i];
+                let idx;
+                if (Number.isInteger(tc?.index)) {
+                  idx = tc.index;
+                } else if (tc?.id) {
+                  const existingPair = Array.from(toolCallMap.entries()).find(
+                    ([, e]) => e.id === tc.id
+                  );
+                  idx = existingPair ? existingPair[0] : toolCallMap.size;
+                } else {
+                  idx = i;
+                }
+                if (!toolCallMap.has(idx)) {
+                  toolCallMap.set(idx, {
+                    id: tc?.id || `call_${idx}_${Date.now()}`,
+                    type: 'function',
+                    function: { name: '', arguments: '' }
+                  });
+                }
+                const entry = toolCallMap.get(idx);
+                if (tc?.id) entry.id = tc.id;
+                if (tc?.function?.name) entry.function.name += tc.function.name;
+                if (typeof tc?.function?.arguments === 'string') {
+                  entry.function.arguments += tc.function.arguments;
+                }
+                if (tc?.extra_content) {
+                  entry.extra_content = mergeExtraContent(entry.extra_content, tc.extra_content);
+                }
+                if (tc?.thought_signature) {
+                  entry.thought_signature = tc.thought_signature;
+                }
+              }
+            }
+          } catch {
+            // ignore malformed partial SSE JSON
+          }
+        }
+      }
+    }
+
+    const toolCalls = Array.from(toolCallMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([, entry]) => entry)
+      .filter((tc) => tc.function?.name);
+
+    return {
+      content,
+      toolCalls,
+      extraContent: assistantExtraContent,
+      reasoningDetails: assistantReasoningDetails,
+      usage,
+      firstTokenMs
+    };
+  } finally {
+    clearTimeout(timer);
+    unlink();
+  }
+}
+
+async function streamChatTurn({
+  turnId,
+  payload = {},
+  cfg,
+  signal,
+  onDelta,
+  onToolEvent,
+  onVrmAction
+}) {
   const memory = memoryStore.loadMemory();
+  const targetCharId = memory.characterId;
+  const targetConvId = memory.conversationId;
   const nowInfo = formatNow();
   const badgePrefix = cfg.badgePrefix || 'Gatebox';
 
@@ -243,18 +567,79 @@ async function streamChatTurn({ turnId, payload = {}, cfg, signal, onDelta }) {
     };
   }
 
+  const enabledTools = toolRegistry.getEnabledToolSchemas(cfg);
+  const maxRounds = Math.max(2, Math.min(10, Math.round(Number(cfg.toolsMaxRounds ?? 6))));
+  const replyMode = ['normal', 'brief', 'silent'].includes(cfg.toolsReplyMode)
+    ? cfg.toolsReplyMode
+    : 'normal';
+  const replyModeHint =
+    replyMode === 'silent'
+      ? '- CHẾ ĐỘ IM LẶNG KHI SAI VIỆC: Sau khi dùng công cụ hành động (youtube_action, facebook_action, zalo_action, opera_browser, media_control, run_powershell, web_search, read_webpage) thành công, CHỈ trả đúng "[emotion:neutral] [SILENT]" và KHÔNG nói thêm gì. (Chỉ trả lời bình thường nếu gặp lỗi cần báo anh hoặc nếu chỉ trò chuyện/dùng vrm_action).'
+      : replyMode === 'brief'
+        ? '- CHẾ ĐỘ NGẮN GỌN KHI SAI VIỆC: Sau khi hoàn tất công cụ sai việc, chỉ xác nhận cực ngắn 1 câu (3–8 từ tiếng Việt, VD: "Dạ xong rồi nha anh!" hoặc "Em mở rồi đó."), không giải thích dài dòng.'
+        : '- Sau khi gọi tool xong, LUÔN trả lời lại anh bằng tiếng Việt tự nhiên kèm tag [emotion:...] ở đầu.';
+
+  const toolsHint =
+    enabledTools.length > 0
+      ? [
+          '[CÔNG CỤ ĐANG BẬT (FUNCTION CALLING)]:',
+          `Bạn có thể gọi các tool sau khi cần: ${enabledTools.map((t) => t.function.name).join(', ')}.`,
+          enabledTools.some((t) => t.function.name === 'vrm_action')
+            ? '- Có thể gọi vrm_action để đổi biểu cảm/động tác 3D khớp tâm trạng.'
+            : '',
+          enabledTools.some((t) => t.function.name === 'run_powershell')
+            ? '- Khi anh nhờ kiểm tra máy/file/script mới dùng run_powershell (chạy ngầm); nếu Safe Guard chặn thì nói thật cho anh.'
+            : '',
+          enabledTools.some((t) => t.function.name === 'youtube_action')
+            ? '- Với YouTube: LUÔN ưu tiên dùng youtube_action (home về trang chủ, browse mở nhạc/nổi bật/chủ đề, search/play tìm & phát ngay trên đúng 1 tab, control điều khiển player).'
+            : '',
+          enabledTools.some((t) => t.function.name === 'facebook_action')
+            ? '- Với Facebook & Messenger: LUÔN ưu tiên dùng facebook_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "thằng Hoàng"), không cần search trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh, không đoán.'
+            : '',
+          enabledTools.some((t) => t.function.name === 'zalo_action')
+            ? '- Với Zalo Web: LUÔN ưu tiên dùng zalo_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "dì Hồi"), không cần search_contact trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người (VD "dì Hồi" = "Hồi Thái") thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh "trong Zalo anh lưu tên gì", không đoán.'
+            : '',
+          enabledTools.some((t) => t.function.name === 'facebook_action' || t.function.name === 'zalo_action')
+            ? '- QUY TẮC MỞ CHAT KHI CHƯA CÓ NỘI DUNG (BẮT BUỘC): Nếu anh chỉ bảo "nhắn tin cho <tên>" mà CHƯA nói rõ nội dung muốn nhắn, TUYỆT ĐỐI KHÔNG tự bịa nội dung (như "alo", "chào bạn", "ơi"...) và KHÔNG gọi send_message! Chỉ được gọi open_chat để click mở sẵn khung chat với người đó thôi.'
+            : '',
+          cfg.operaConfirmSendAndCall &&
+          enabledTools.some((t) => t.function.name === 'facebook_action' || t.function.name === 'zalo_action')
+            ? '- CHẾ ĐỘ AN TOÀN GỬI TIN / GỌI ĐIỆN ĐANG BẬT: Trước khi gọi send_message hoặc call trên Facebook/Zalo, hãy gọi open_chat trước (nếu cần) và HỎI XÁC NHẬN lại tên người nhận + nội dung/cuộc gọi với anh rồi mới thực hiện!'
+            : '',
+          enabledTools.some((t) => t.function.name === 'opera_browser')
+            ? [
+                '- Với các trang web khác trên Opera dùng opera_browser:',
+                cfg.operaReuseTabs !== false
+                  ? '  + Kiểm tra list_tabs trước để dùng lại tab đang mở nếu có.'
+                  : '  + Có thể dùng list_tabs hoặc open_url khi cần mở trang mới.',
+                '  + Trước khi click hoặc type, gọi snapshot_page lấy mã ref [e1, e2...].',
+                '  + Nếu báo chưa kết nối Extension thì nhắc anh kiểm tra Extension Lym trên Opera.'
+              ].join('\n')
+            : '',
+          replyModeHint
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '';
+
   const weatherText = await fetchWeatherSummary(cfg.weatherCity);
-  const systemInstruction = buildStreamingSystemInstruction(
+  const currentMood = moodService.getMood(targetCharId, cfg.personality);
+  const assembled = contextAssembler.assembleChatContext({
     cfg,
     memory,
+    currentUserText: payload.isGreeting ? '' : (payload.text || '').trim(),
     weatherText,
-    payload.sceneSummary || ''
-  );
-
-  const historyMessages = memory.recentMessages.slice(-20).map((m) => ({
-    role: m.role,
-    content: m.role === 'user' ? `[${m.time}] ${m.content}` : m.content
-  }));
+    sceneSummary: payload.sceneSummary || '',
+    moodBlock: moodService.formatMoodPromptBlock(currentMood, {
+      isFarewell: !payload.isGreeting && moodService.detectFarewell(payload.text || '')
+    }),
+    toolsHint,
+    nowInfo,
+    selfMemory: memoryStore.loadSelfMemoryForPrompt(targetCharId, payload.isGreeting ? '' : payload.text)
+  });
+  memoryStore.recordContextUsage(targetCharId, targetConvId, assembled.stats.usedIds);
+  const systemInstruction = assembled.systemInstruction;
+  const historyMessages = assembled.historyMessages;
 
   let userContent;
   let savedUserText = (payload.text || '').trim();
@@ -282,88 +667,300 @@ async function streamChatTurn({ turnId, payload = {}, cfg, signal, onDelta }) {
     userContent = `[${nowInfo.time}] ${savedUserText}`;
   }
 
+  const messages = [
+    { role: 'system', content: systemInstruction },
+    ...historyMessages,
+    { role: 'user', content: userContent }
+  ];
+
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/chat/completions`;
   const modelName = (cfg.llmModel || 'google/gemini-2.5-flash').trim();
-
-  const requestBody = {
+  const primaryTarget = {
+    baseUrl,
+    apiKey: cfg.llmApiKey,
     model: modelName,
-    stream: true,
-    messages: [
-      { role: 'system', content: systemInstruction },
-      ...historyMessages,
-      { role: 'user', content: userContent }
-    ],
-    max_tokens: 400
+    label: modelName
   };
-  if (!baseUrl.includes('generativelanguage.googleapis.com') && !/gemini-(3|4)/i.test(modelName)) {
-    requestBody.temperature = 0.85;
-  }
+  const fallbackTarget = resolveLlmFallbackTarget(cfg, baseUrl, modelName);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
-  const unlink = linkSignal(controller, signal);
   const startedAt = Date.now();
   let firstTokenMs = null;
   let rawAccumulated = '';
+  let emittedAnyDelta = false;
+  let streamUsage = { prompt_tokens: 0, completion_tokens: 0 };
+  const toolsUsed = [];
+  const actionToolsUsed = [];
+  let lastActionToolOk = true;
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: buildRequestHeaders(baseUrl, cfg.llmApiKey),
-      body: JSON.stringify(requestBody)
-    });
+  const outcome = await runWithRetryAndFallback({
+    moduleName: 'llm',
+    primaryTarget,
+    fallbackTarget,
+    maxRetries: cfg.resilienceMaxRetries ?? 1,
+    signal,
+    router: defaultRouter,
+    canRetry: () => !emittedAnyDelta && toolsUsed.length === 0,
+    onEvent: (evt) => {
+      if (evt.type === 'retry') {
+        telemetry.recordEvent(
+          'llm',
+          `Thử lại LLM lần ${evt.attempt}/${evt.maxRetries} (${evt.target?.label}): ${evt.error}`,
+          'warn'
+        );
+      } else if (evt.type === 'fallback') {
+        telemetry.recordEvent(
+          'llm',
+          `Chuyển dự phòng LLM: ${evt.from} → ${evt.to} (${evt.error})`,
+          'warn'
+        );
+        usageTracker.recordFallback();
+      }
+    },
+    execute: async (target) => {
+      rawAccumulated = '';
+      firstTokenMs = null;
+      streamUsage = { prompt_tokens: 0, completion_tokens: 0 };
+      toolsUsed.length = 0;
+      actionToolsUsed.length = 0;
+      lastActionToolOk = true;
+      const convoMessages = [...messages];
+      const toolResultSummaries = [];
+      let allowTools = enabledTools.length > 0;
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error(`LLM HTTP ${response.status}: ${errText.slice(0, 240)}`);
-    }
+      const emitDelta = (delta) => {
+        if (replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk) {
+          return;
+        }
+        emittedAnyDelta = true;
+        if (onDelta) onDelta(delta);
+      };
 
-    if (!response.body) {
-      const data = await response.json();
-      rawAccumulated = data?.choices?.[0]?.message?.content || '';
-      firstTokenMs = Date.now() - startedAt;
-      if (rawAccumulated && onDelta) onDelta(rawAccumulated);
-    } else {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let sseBuffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        sseBuffer += decoder.decode(value, { stream: true });
-
-        const lines = sseBuffer.split(/\r?\n/);
-        sseBuffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data:')) continue;
-          const dataStr = trimmed.slice(5).trim();
-          if (dataStr === '[DONE]') continue;
-
-          try {
-            const chunkJson = JSON.parse(dataStr);
-            const delta = chunkJson?.choices?.[0]?.delta?.content;
-            if (typeof delta === 'string' && delta.length > 0) {
-              if (firstTokenMs === null) {
-                firstTokenMs = Date.now() - startedAt;
+      for (let round = 0; round <= maxRounds; round += 1) {
+        const roundTools = allowTools && round < maxRounds ? enabledTools : [];
+        let res;
+        let forcedTextFallback = false;
+        // Round 0 is counted by runWithRetryAndFallback; tool rounds are extra requests.
+        if (round > 0) defaultRouter.record(target.model);
+        try {
+          res = await runSingleLlmStreamRequest({
+            target,
+            messages: convoMessages,
+            tools: roundTools,
+            signal,
+            startedAt,
+            onDelta: emitDelta
+          });
+        } catch (err) {
+          if (
+            allowTools &&
+            round === 0 &&
+            !emittedAnyDelta &&
+            err?.status === 400 &&
+            /(tool|function)/i.test(String(err.message || ''))
+          ) {
+            telemetry.recordEvent(
+              'llm',
+              `Model ${target.model} từ chối tools (HTTP 400), tự chuyển sang chat không tool.`,
+              'warn'
+            );
+            allowTools = false;
+            res = await runSingleLlmStreamRequest({
+              target,
+              messages: convoMessages,
+              tools: [],
+              signal,
+              startedAt,
+              onDelta: emitDelta
+            });
+          } else if (
+            round > 0 &&
+            !emittedAnyDelta &&
+            err?.status === 400 &&
+            /thought_signature/i.test(String(err.message || ''))
+          ) {
+            telemetry.recordEvent(
+              'llm',
+              `Thiếu thought_signature ở lượt tool (round ${round}), chuyển sang tổng hợp kết quả không dùng tool_calls.`,
+              'warn'
+            );
+            const summaryText = toolResultSummaries
+              .map((item) => `- ${item.toolName}: ${item.resultJson}`)
+              .join('\n');
+            const fallbackMessages = [
+              ...messages,
+              {
+                role: 'user',
+                content: `[Kết quả công cụ đã chạy xong ở bước trước]:\n${summaryText}\nHãy dựa vào kết quả trên để trả lời trực tiếp cho anh bằng tiếng Việt tự nhiên (có tag [emotion:...] ở đầu).`
               }
-              rawAccumulated += delta;
-              if (onDelta) onDelta(delta);
-            }
-          } catch {
-            // ignore malformed partial SSE JSON
+            ];
+            forcedTextFallback = true;
+            res = await runSingleLlmStreamRequest({
+              target,
+              messages: fallbackMessages,
+              tools: [],
+              signal,
+              startedAt,
+              onDelta: emitDelta
+            });
+          } else {
+            throw err;
           }
         }
+
+        if (res.usage) {
+          streamUsage.prompt_tokens += Number(res.usage.prompt_tokens || 0);
+          streamUsage.completion_tokens += Number(res.usage.completion_tokens || 0);
+        }
+        if (firstTokenMs === null && res.firstTokenMs !== null) {
+          firstTokenMs = res.firstTokenMs;
+        }
+        if (res.content) {
+          rawAccumulated = rawAccumulated ? `${rawAccumulated}\n${res.content}` : res.content;
+        }
+
+        if (
+          forcedTextFallback ||
+          !res.toolCalls ||
+          res.toolCalls.length === 0 ||
+          !allowTools ||
+          round >= maxRounds
+        ) {
+          break;
+        }
+
+        const assistantMsg = {
+          role: 'assistant',
+          content: res.content || null,
+          tool_calls: res.toolCalls
+        };
+        if (res.extraContent) {
+          assistantMsg.extra_content = res.extraContent;
+        }
+        if (Array.isArray(res.reasoningDetails) && res.reasoningDetails.length > 0) {
+          assistantMsg.reasoning_details = res.reasoningDetails;
+        }
+        convoMessages.push(assistantMsg);
+
+        for (let idx = 0; idx < res.toolCalls.length; idx += 1) {
+          if (isUserAborted(signal)) {
+            const abortErr = new Error('Aborted');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          }
+          const tc = res.toolCalls[idx];
+          const toolName = tc.function?.name || '';
+          const meta = toolRegistry.getToolMeta(toolName) || {
+            slow: false,
+            label: toolName || 'tool',
+            fillerVi: ''
+          };
+          toolsUsed.push(toolName);
+
+          if (typeof onToolEvent === 'function') {
+            onToolEvent({
+              phase: 'start',
+              turnId,
+              toolName,
+              label: meta.label,
+              slow: Boolean(meta.slow),
+              fillerText:
+                cfg.toolsFillerEnabled !== false ? pickToolFiller(meta, tc.function?.arguments) : '',
+              argsPreview: String(tc.function?.arguments || '').slice(0, 140)
+            });
+          }
+
+          const resultJson = await toolRegistry.executeToolCall({
+            name: toolName,
+            rawArgs: tc.function?.arguments,
+            cfg,
+            context: { turnId, onVrmAction }
+          });
+
+          let toolOk = true;
+          let parsedRes = null;
+          try {
+            parsedRes = JSON.parse(resultJson);
+            if (parsedRes && parsedRes.ok === false) toolOk = false;
+          } catch {
+            toolOk = true;
+          }
+
+          if (ACTION_TOOLS.has(toolName)) {
+            actionToolsUsed.push(toolName);
+            lastActionToolOk = toolOk;
+          }
+
+          if (typeof onToolEvent === 'function') {
+            onToolEvent({
+              phase: 'end',
+              turnId,
+              toolName,
+              label: meta.label,
+              slow: Boolean(meta.slow),
+              ok: toolOk
+            });
+          }
+
+          if (
+            cfg.operaPruneOldSnapshots !== false &&
+            toolName === 'opera_browser' &&
+            parsedRes?.action === 'snapshot_page' &&
+            parsedRes?.ok !== false
+          ) {
+            for (let m = 0; m < convoMessages.length; m += 1) {
+              const prevMsg = convoMessages[m];
+              if (
+                prevMsg.role === 'tool' &&
+                typeof prevMsg.content === 'string' &&
+                prevMsg.content.includes('"snapshot_page"') &&
+                prevMsg.content.includes('"elements"')
+              ) {
+                prevMsg.content = JSON.stringify({
+                  ok: true,
+                  action: 'snapshot_page',
+                  note: '[Đã rút gọn snapshot cũ vì đã có snapshot trang mới nhất bên dưới]'
+                });
+              }
+            }
+          }
+
+          toolResultSummaries.push({
+            toolName,
+            resultJson: resultJson.slice(0, 1200)
+          });
+
+          convoMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id || `call_${round}_${idx}`,
+            content: resultJson
+          });
+        }
       }
+
+      return true;
     }
+  });
 
-    const parsed = parseStreamingCompleteText(rawAccumulated);
+  const inputTokens =
+    Number(streamUsage?.prompt_tokens) || usageTracker.estimateMessagesTokens(messages);
+  const outputTokens =
+    Number(streamUsage?.completion_tokens) || usageTracker.estimateTokens(rawAccumulated);
+  usageTracker.recordLlmUsage({
+    inputTokens,
+    outputTokens,
+    visionImages: attachedScreen ? 1 : 0
+  });
 
-    memoryStore.appendMessages([
+  const isSilentTurn =
+    replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
+  const parsed = parseStreamingCompleteText(rawAccumulated);
+  const finalReplyText = isSilentTurn ? '' : parsed.reply;
+  const savedAssistantContent = isSilentTurn
+    ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
+    : parsed.reply;
+
+  memoryStore.appendMessages(
+    [
       {
         role: 'user',
         content: savedUserText,
@@ -372,34 +969,55 @@ async function streamChatTurn({ turnId, payload = {}, cfg, signal, onDelta }) {
       },
       {
         role: 'assistant',
-        content: parsed.reply,
+        content: savedAssistantContent,
         time: nowInfo.time,
         date: nowInfo.date
       }
-    ]);
+    ],
+    targetCharId,
+    targetConvId
+  );
 
-    if (parsed.newMemory) {
-      memoryStore.addFact(parsed.newMemory, `${nowInfo.date} ${nowInfo.time}`);
-    }
-
-    return {
-      turnId,
-      reply: parsed.reply,
-      emotion: parsed.emotion,
-      badge: `${badgePrefix} · ${parsed.emotion}`,
-      newMemory: parsed.newMemory,
-      attachedScreen,
-      firstTokenMs,
-      totalLlmMs: Date.now() - startedAt
-    };
-  } finally {
-    clearTimeout(timer);
-    unlink();
+  if (parsed.newMemory && memory.shareLongTermMemory !== false) {
+    // Only a hint: the background extraction pass decides what really gets stored.
+    characterStore.queueMemoryHint(targetCharId, targetConvId, parsed.newMemory);
   }
+
+  const updatedMood = moodService.updateAfterTurn({
+    charId: targetCharId,
+    personality: cfg.personality,
+    userText: payload.isGreeting ? '' : (payload.text || ''),
+    assistantEmotion: parsed.emotion,
+    llmMoodSignal: parsed.moodSignal,
+    isGreeting: Boolean(payload.isGreeting)
+  });
+
+  return {
+    turnId,
+    targetCharId,
+    targetConvId,
+    reply: finalReplyText,
+    silent: isSilentTurn,
+    emotion: parsed.emotion,
+    badge: `${badgePrefix} · ${parsed.emotion}`,
+    newMemory: parsed.newMemory,
+    mood: updatedMood,
+    isFarewell: Boolean(updatedMood?.isFarewell),
+    toolsUsed,
+    attachedScreen,
+    firstTokenMs,
+    totalLlmMs: Date.now() - startedAt,
+    usedFallback: outcome.usedFallback,
+    fallbackFrom: outcome.fallbackFrom || '',
+    fallbackTo: outcome.fallbackTo || '',
+    modelUsed: outcome.target.model
+  };
 }
 
 async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal }) {
   const memory = memoryStore.loadMemory();
+  const targetCharId = memory.characterId;
+  const targetConvId = memory.conversationId;
   const nowInfo = formatNow();
   const name = cfg.characterName || 'Lym';
   const basePrompt = (
@@ -434,61 +1052,115 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
       content: m.role === 'user' ? `[${m.time}] ${m.content}` : m.content
     }));
 
+  const messages = [
+    { role: 'system', content: systemInstruction },
+    ...recentSnippet,
+    {
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: `[${nowInfo.time}] Ảnh chụp màn hình hiện tại (${sourceName || 'Screen'}). Đánh giá xem em có nên lên tiếng lúc này không.`
+        },
+        {
+          type: 'image_url',
+          image_url: { url: `data:image/jpeg;base64,${base64Img}` }
+        }
+      ]
+    }
+  ];
+
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/chat/completions`;
   const modelName =
     cfg.visionUseSeparateModel && (cfg.visionModel || '').trim()
       ? cfg.visionModel.trim()
       : (cfg.llmModel || 'google/gemini-2.5-flash').trim();
 
-  const requestBody = {
+  const primaryTarget = {
+    baseUrl,
+    apiKey: cfg.llmApiKey,
     model: modelName,
-    messages: [
-      { role: 'system', content: systemInstruction },
-      ...recentSnippet,
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: `[${nowInfo.time}] Ảnh chụp màn hình hiện tại (${sourceName || 'Screen'}). Đánh giá xem em có nên lên tiếng lúc này không.`
-          },
-          {
-            type: 'image_url',
-            image_url: { url: `data:image/jpeg;base64,${base64Img}` }
-          }
-        ]
-      }
-    ],
-    max_tokens: 512
+    label: modelName
   };
-  if (!baseUrl.includes('generativelanguage.googleapis.com') && !/gemini-(3|4)/i.test(modelName)) {
-    requestBody.temperature = 0.7;
-  }
+  const fallbackTarget = resolveLlmFallbackTarget(cfg, baseUrl, modelName);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
-  const unlink = linkSignal(controller, signal);
+  const outcome = await runWithRetryAndFallback({
+    moduleName: 'vision',
+    primaryTarget,
+    fallbackTarget,
+    maxRetries: cfg.resilienceMaxRetries ?? 1,
+    signal,
+    router: defaultRouter,
+    onEvent: (evt) => {
+      if (evt.type === 'retry') {
+        telemetry.recordEvent(
+          'vision',
+          `Thử lại Vision lần ${evt.attempt}/${evt.maxRetries}: ${evt.error}`,
+          'warn'
+        );
+      } else if (evt.type === 'fallback') {
+        telemetry.recordEvent(
+          'vision',
+          `Chuyển dự phòng Vision: ${evt.from} → ${evt.to} (${evt.error})`,
+          'warn'
+        );
+        usageTracker.recordFallback();
+      }
+    },
+    execute: async (target) => {
+      const endpoint = `${target.baseUrl}/chat/completions`;
+      const requestBody = {
+        model: target.model,
+        messages,
+        max_tokens: 512
+      };
+      if (
+        !target.baseUrl.includes('generativelanguage.googleapis.com') &&
+        !/gemini-(3|4)/i.test(target.model)
+      ) {
+        requestBody.temperature = 0.7;
+      }
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: buildRequestHeaders(baseUrl, cfg.llmApiKey),
-      body: JSON.stringify(requestBody)
-    });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      const unlink = linkSignal(controller, signal);
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error(`Vision HTTP ${response.status}: ${errText.slice(0, 200)}`);
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: buildRequestHeaders(target.baseUrl, target.apiKey),
+          body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          const err = buildHttpError('Vision', response.status, errText, 200);
+          throw err;
+        }
+
+        const data = await response.json();
+        const rawContent = data?.choices?.[0]?.message?.content || '';
+        return { rawContent, usage: data?.usage || null };
+      } finally {
+        clearTimeout(timer);
+        unlink();
+      }
     }
+  });
 
-    const data = await response.json();
-    const rawContent = data?.choices?.[0]?.message?.content || '';
-    const decision = parseVisionGatekeeperJson(rawContent, mode);
+  const { rawContent, usage } = outcome.value;
+  usageTracker.recordLlmUsage({
+    inputTokens: Number(usage?.prompt_tokens) || usageTracker.estimateMessagesTokens(messages),
+    outputTokens: Number(usage?.completion_tokens) || usageTracker.estimateTokens(rawContent),
+    visionImages: 1
+  });
 
-    if ((decision.should_speak || decision.need_ask) && decision.reply) {
-      memoryStore.appendMessages([
+  const decision = parseVisionGatekeeperJson(rawContent, mode);
+
+  if ((decision.should_speak || decision.need_ask) && decision.reply) {
+    memoryStore.appendMessages(
+      [
         {
           role: 'user',
           content: `[Quan sát màn hình: ${decision.scene_summary || sourceName || 'Screen'}]`,
@@ -501,14 +1173,18 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
           time: nowInfo.time,
           date: nowInfo.date
         }
-      ]);
-    }
-
-    return decision;
-  } finally {
-    clearTimeout(timer);
-    unlink();
+      ],
+      targetCharId,
+      targetConvId
+    );
   }
+
+  return {
+    ...decision,
+    usedFallback: outcome.usedFallback,
+    fallbackFrom: outcome.fallbackFrom || '',
+    fallbackTo: outcome.fallbackTo || ''
+  };
 }
 
 async function fetchLlmModels(payload = {}) {
@@ -600,6 +1276,19 @@ async function testLlmConnection(cfg = {}) {
   }
 }
 
+async function testLlmFallbackConnection(cfg = {}) {
+  const fbModel = (cfg.llmFallbackModel || '').trim();
+  const fbUrl = (cfg.llmFallbackBaseUrl || '').trim();
+  if (!fbModel && !fbUrl) {
+    return { ok: false, error: 'Chưa nhập Model hoặc Base URL dự phòng.' };
+  }
+  return testLlmConnection({
+    llmBaseUrl: fbUrl || cfg.llmBaseUrl,
+    llmApiKey: (cfg.llmFallbackApiKey || '').trim() || cfg.llmApiKey,
+    llmModel: fbModel || cfg.llmModel
+  });
+}
+
 module.exports = {
   formatNow,
   fetchWeatherSummary,
@@ -609,5 +1298,6 @@ module.exports = {
   streamChatTurn,
   evaluateScreenWatch,
   fetchLlmModels,
-  testLlmConnection
+  testLlmConnection,
+  testLlmFallbackConnection
 };

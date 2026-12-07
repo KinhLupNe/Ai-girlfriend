@@ -1,6 +1,11 @@
+import { SileroVadEngine } from './sileroVadEngine.js';
+
 const TARGET_SAMPLE_RATE = 16000;
 const PRE_ROLL_MS = 320;
 const MIN_UTTERANCE_MS = 280;
+const MAX_UTTERANCE_MS = 20000;
+const SPEECH_START_HOLD_FRAMES = 2;
+const SYSTEM_AUDIO_HOLD_MS = 450;
 
 function downsampleFloat32(samples, inRate, outRate) {
   if (inRate === outRate) return samples;
@@ -70,7 +75,8 @@ function concatFloatArrays(chunks) {
 }
 
 export class VadController {
-  constructor({ onSpeechStart, onSpeechEnd, onBargeIn, onVolume, onError } = {}) {
+  constructor({ api, onSpeechStart, onSpeechEnd, onBargeIn, onVolume, onError } = {}) {
+    this.api = api || null;
     this.onSpeechStart = onSpeechStart || (() => {});
     this.onSpeechEnd = onSpeechEnd || (() => {});
     this.onBargeIn = onBargeIn || (() => {});
@@ -81,8 +87,12 @@ export class VadController {
     this.deviceId = '';
     this.sensitivity = 0.55;
     this.silenceMs = 750;
+    this.vadEngine = 'silero';
+    this.vadSystemAudioMode = 'adaptive';
     this.bargeInEnabled = true;
     this.bargeInHoldMs = 160;
+
+    this.silero = new SileroVadEngine();
 
     this.stream = null;
     this.audioCtx = null;
@@ -90,9 +100,18 @@ export class VadController {
     this.filterNode = null;
     this.processorNode = null;
 
+    this.loopbackStream = null;
+    this.loopbackSource = null;
+    this.loopbackAnalyser = null;
+    this.loopbackBuffer = null;
+    this.systemRms = 0;
+    this.lastSystemAudioTs = 0;
+
     this.aiSpeaking = false;
+    this.transcribing = false;
     this.isSpeaking = false;
     this.pttRecording = false;
+    this.speechStartFrames = 0;
 
     this.noiseFloor = 0.008;
     this.lastVoiceTs = 0;
@@ -109,13 +128,20 @@ export class VadController {
   async configure(opts = {}) {
     const nextMode = opts.micMode || 'off';
     const nextDevice = opts.micDeviceId || '';
+    const nextEngine = opts.vadEngine === 'rms' ? 'rms' : 'silero';
+    const nextSysMode = ['adaptive', 'pause', 'off'].includes(opts.vadSystemAudioMode)
+      ? opts.vadSystemAudioMode
+      : 'adaptive';
     const deviceChanged = nextDevice !== this.deviceId;
     const modeChanged = nextMode !== this.mode;
+    const sysModeChanged = nextSysMode !== this.vadSystemAudioMode;
 
     this.mode = nextMode;
     this.deviceId = nextDevice;
     this.sensitivity = Number(opts.vadSensitivity ?? 0.55);
     this.silenceMs = Number(opts.vadSilenceMs ?? 750);
+    this.vadEngine = nextEngine;
+    this.vadSystemAudioMode = nextSysMode;
     this.bargeInEnabled = opts.bargeInEnabled !== false;
     this.bargeInHoldMs = Number(opts.bargeInHoldMs ?? 160);
 
@@ -125,8 +151,17 @@ export class VadController {
     }
 
     if (this.mode === 'vad') {
+      if (this.vadEngine === 'silero' && this.api && !this.silero.isReady()) {
+        this.silero.init(this.api).catch(() => {});
+      }
       if (!this.stream || deviceChanged) {
         await this.startStream();
+      } else if (sysModeChanged) {
+        if (this.vadSystemAudioMode === 'off') {
+          this._stopLoopbackMonitor();
+        } else {
+          await this._startLoopbackMonitor();
+        }
       }
     } else if (this.mode === 'ptt') {
       if (modeChanged && this.stream && !this.pttRecording) {
@@ -139,6 +174,13 @@ export class VadController {
     this.aiSpeaking = Boolean(speaking);
     if (!this.aiSpeaking) {
       this.bargeInSpeechMs = 0;
+    }
+  }
+
+  setTranscribing(active) {
+    this.transcribing = Boolean(active);
+    if (!this.transcribing) {
+      this.speechStartFrames = 0;
     }
   }
 
@@ -156,13 +198,16 @@ export class VadController {
 
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume();
+      }
       this.sourceNode = this.audioCtx.createMediaStreamSource(this.stream);
 
-      // Voice-band bandpass filter to attenuate low rumble & high hiss
+      // Highpass filter removes low rumble/fan hum while keeping full speech band for Whisper
       this.filterNode = this.audioCtx.createBiquadFilter();
-      this.filterNode.type = 'bandpass';
-      this.filterNode.frequency.value = 1100;
-      this.filterNode.Q.value = 0.65;
+      this.filterNode.type = 'highpass';
+      this.filterNode.frequency.value = 85;
+      this.filterNode.Q.value = 0.7;
 
       const bufferSize = 2048;
       this.processorNode = this.audioCtx.createScriptProcessor(bufferSize, 1, 1);
@@ -180,16 +225,96 @@ export class VadController {
       this.filterNode.connect(this.processorNode);
       this.processorNode.connect(silentGain);
       silentGain.connect(this.audioCtx.destination);
+
+      if (this.mode === 'vad' && this.vadSystemAudioMode !== 'off') {
+        await this._startLoopbackMonitor();
+      }
     } catch (err) {
       this.stopStream();
       this.onError(err?.message || 'Không mở được micro.');
     }
   }
 
+  async _startLoopbackMonitor() {
+    this._stopLoopbackMonitor();
+    if (!this.audioCtx || !navigator?.mediaDevices?.getDisplayMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: 1, height: 1, frameRate: 1 },
+        audio: true
+      });
+      stream.getVideoTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {}
+      });
+      if (stream.getAudioTracks().length === 0 || !this.audioCtx) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {}
+        });
+        return;
+      }
+      this.loopbackStream = stream;
+      this.loopbackSource = this.audioCtx.createMediaStreamSource(stream);
+      this.loopbackAnalyser = this.audioCtx.createAnalyser();
+      this.loopbackAnalyser.fftSize = 1024;
+      this.loopbackBuffer = new Float32Array(this.loopbackAnalyser.fftSize);
+      this.loopbackSource.connect(this.loopbackAnalyser);
+    } catch {
+      this._stopLoopbackMonitor();
+    }
+  }
+
+  _stopLoopbackMonitor() {
+    this.systemRms = 0;
+    this.lastSystemAudioTs = 0;
+    if (this.loopbackSource) {
+      try {
+        this.loopbackSource.disconnect();
+      } catch {}
+      this.loopbackSource = null;
+    }
+    this.loopbackAnalyser = null;
+    this.loopbackBuffer = null;
+    if (this.loopbackStream) {
+      this.loopbackStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {}
+      });
+      this.loopbackStream = null;
+    }
+  }
+
+  _sampleSystemAudioRms(now) {
+    if (!this.loopbackAnalyser || !this.loopbackBuffer) {
+      const sysActive = this.systemRms >= 0.008 || now - this.lastSystemAudioTs < SYSTEM_AUDIO_HOLD_MS;
+      return { systemRms: this.systemRms, sysActive };
+    }
+    this.loopbackAnalyser.getFloatTimeDomainData(this.loopbackBuffer);
+    let sumSq = 0;
+    for (let i = 0; i < this.loopbackBuffer.length; i += 1) {
+      const v = this.loopbackBuffer[i];
+      sumSq += v * v;
+    }
+    const instantRms = Math.sqrt(sumSq / this.loopbackBuffer.length);
+    this.systemRms = this.systemRms * 0.55 + instantRms * 0.45;
+    if (this.systemRms >= 0.008) {
+      this.lastSystemAudioTs = now;
+    }
+    const sysActive = this.systemRms >= 0.008 || now - this.lastSystemAudioTs < SYSTEM_AUDIO_HOLD_MS;
+    return { systemRms: this.systemRms, sysActive };
+  }
+
   stopStream() {
+    this._stopLoopbackMonitor();
     this.isSpeaking = false;
+    this.transcribing = false;
     this.pttRecording = false;
     this.bargeInSpeechMs = 0;
+    this.speechStartFrames = 0;
     this.preRollChunks = [];
     this.preRollSamples = 0;
     this.speechChunks = [];
@@ -283,6 +408,18 @@ export class VadController {
 
     const now = performance.now();
     const threshold = this._getThreshold();
+    const useSilero = this.vadEngine === 'silero' && this.silero.isReady();
+    let speechProb = 0;
+    if (useSilero) {
+      const ds16k = downsampleFloat32(frame, sampleRate, TARGET_SAMPLE_RATE);
+      this.silero.feedSamples16k(ds16k);
+      speechProb = this.silero.getLastProb();
+    }
+    const sileroStartProb = Math.max(0.25, Math.min(0.85, 0.8 - this.sensitivity * 0.45));
+    const { systemRms, sysActive } =
+      this.vadSystemAudioMode !== 'off'
+        ? this._sampleSystemAudioRms(now)
+        : { systemRms: 0, sysActive: false };
 
     // Update pre-roll ring buffer
     this.preRollChunks.push(frame);
@@ -294,14 +431,26 @@ export class VadController {
     }
 
     if (!this.isSpeaking) {
+      if (this.transcribing) {
+        this.speechStartFrames = 0;
+        if (rms < threshold) {
+          this.noiseFloor = this.noiseFloor * 0.97 + rms * 0.03;
+        }
+        return;
+      }
+
       if (this.aiSpeaking) {
         if (!this.bargeInEnabled) return;
         const frameMs = (frame.length / sampleRate) * 1000;
         const bargeThreshold = threshold * 1.15;
-        if (rms >= bargeThreshold) {
+        const bargeVoiceOk = useSilero
+          ? rms >= bargeThreshold && speechProb >= sileroStartProb
+          : rms >= bargeThreshold;
+        if (bargeVoiceOk) {
           this.bargeInSpeechMs += frameMs;
           if (this.bargeInSpeechMs >= this.bargeInHoldMs) {
             this.bargeInSpeechMs = 0;
+            this.speechStartFrames = 0;
             this._beginSpeechSegment(now, true);
           }
         } else {
@@ -310,20 +459,61 @@ export class VadController {
         return;
       }
 
-      if (rms >= threshold) {
-        this._beginSpeechSegment(now, false);
+      if (this.vadSystemAudioMode === 'pause' && sysActive) {
+        this.speechStartFrames = 0;
+        return;
+      }
+
+      let isSpeechCandidate = false;
+      let neededHoldFrames = SPEECH_START_HOLD_FRAMES;
+
+      if (this.vadSystemAudioMode === 'adaptive' && sysActive) {
+        const adaptiveRms = Math.max(threshold * 2.2, threshold + systemRms * 1.8);
+        const adaptiveProb = Math.min(0.9, sileroStartProb + 0.25);
+        neededHoldFrames = 4;
+        isSpeechCandidate = useSilero
+          ? rms >= adaptiveRms * 0.85 && speechProb >= adaptiveProb
+          : rms >= adaptiveRms;
       } else {
-        // Slowly adapt noise floor when quiet
-        this.noiseFloor = this.noiseFloor * 0.97 + rms * 0.03;
+        isSpeechCandidate = useSilero
+          ? speechProb >= sileroStartProb && rms >= Math.max(0.004, threshold * 0.45)
+          : rms >= threshold;
+      }
+
+      if (isSpeechCandidate) {
+        this.speechStartFrames += 1;
+        if (this.speechStartFrames >= neededHoldFrames) {
+          this.speechStartFrames = 0;
+          this._beginSpeechSegment(now, false);
+        }
+      } else {
+        this.speechStartFrames = 0;
+        if (!sysActive) {
+          // Slowly adapt noise floor when quiet and no speaker output
+          this.noiseFloor = this.noiseFloor * 0.97 + rms * 0.03;
+        }
       }
     } else {
       this.speechChunks.push(frame);
       this.speechSamples += frame.length;
 
-      if (rms >= threshold * 0.78) {
+      if (now - this.speechStartTs >= MAX_UTTERANCE_MS) {
+        this.isSpeaking = false;
+        this.speechStartFrames = 0;
+        if (useSilero) this.silero.reset();
+        this._finalizeUtterance();
+        return;
+      }
+
+      const keepSpeaking = useSilero
+        ? speechProb >= sileroStartProb * 0.65 || rms >= threshold * 0.78
+        : rms >= threshold * 0.78;
+      if (keepSpeaking) {
         this.lastVoiceTs = now;
       } else if (now - this.lastVoiceTs >= this.silenceMs) {
         this.isSpeaking = false;
+        this.speechStartFrames = 0;
+        if (useSilero) this.silero.reset();
         this._finalizeUtterance();
       }
     }

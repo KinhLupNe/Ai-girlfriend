@@ -1,0 +1,794 @@
+const memoryStore = require('./memoryStore.cjs');
+const moodService = require('./moodService.cjs');
+const contextAssembler = require('./contextAssembler.cjs');
+const toolRegistry = require('./toolRegistry.cjs');
+const telemetry = require('./telemetry.cjs');
+
+let sdkModulePromise = null;
+async function loadGenAiSdk() {
+  if (!sdkModulePromise) {
+    sdkModulePromise = import('@google/genai');
+  }
+  return sdkModulePromise;
+}
+
+function formatNow() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return { time: `${hh}:${mm}`, date: `${dd}/${mo}/${yyyy}` };
+}
+
+function resolveLiveApiKey(cfg = {}) {
+  const direct = String(cfg.liveApiKey || '').trim();
+  if (direct) return direct;
+
+  if (cfg.sttProvider === 'gemini' && String(cfg.sttApiKey || '').trim()) {
+    return String(cfg.sttApiKey).trim();
+  }
+  if (cfg.sttFallbackProvider === 'gemini' && String(cfg.sttFallbackApiKey || '').trim()) {
+    return String(cfg.sttFallbackApiKey).trim();
+  }
+  if (
+    String(cfg.llmBaseUrl || '').includes('generativelanguage.googleapis.com') &&
+    String(cfg.llmApiKey || '').trim()
+  ) {
+    return String(cfg.llmApiKey).trim();
+  }
+  return '';
+}
+
+const JSON_TO_GEMINI_TYPE = {
+  object: 'OBJECT',
+  string: 'STRING',
+  number: 'NUMBER',
+  integer: 'INTEGER',
+  boolean: 'BOOLEAN',
+  array: 'ARRAY'
+};
+
+function convertSchemaToGeminiType(schema = {}) {
+  if (!schema || typeof schema !== 'object') {
+    return { type: 'OBJECT', properties: {} };
+  }
+  const rawType = Array.isArray(schema.type) ? schema.type[0] : schema.type;
+  const geminiType = JSON_TO_GEMINI_TYPE[String(rawType || 'object').toLowerCase()] || 'STRING';
+  const out = { type: geminiType };
+
+  if (schema.description) out.description = String(schema.description);
+  if (Array.isArray(schema.enum)) out.enum = schema.enum.map((v) => String(v));
+
+  if (geminiType === 'OBJECT') {
+    const props = {};
+    if (schema.properties && typeof schema.properties === 'object') {
+      for (const [key, propSchema] of Object.entries(schema.properties)) {
+        props[key] = convertSchemaToGeminiType(propSchema);
+      }
+    }
+    out.properties = props;
+    if (Array.isArray(schema.required) && schema.required.length > 0) {
+      out.required = [...schema.required];
+    }
+  } else if (geminiType === 'ARRAY' && schema.items) {
+    out.items = convertSchemaToGeminiType(schema.items);
+  }
+
+  return out;
+}
+
+function convertToolsToGeminiLive(openAiSchemas = []) {
+  if (!Array.isArray(openAiSchemas) || openAiSchemas.length === 0) return [];
+  const declarations = [];
+  for (const item of openAiSchemas) {
+    const fn = item?.function;
+    if (!fn?.name) continue;
+    declarations.push({
+      name: fn.name,
+      description: String(fn.description || ''),
+      behavior: 'NON_BLOCKING',
+      parameters: convertSchemaToGeminiType(fn.parameters || { type: 'object', properties: {} })
+    });
+  }
+  return declarations.length > 0 ? [{ functionDeclarations: declarations }] : [];
+}
+
+function buildLiveToolsHint(enabledTools = [], cfg = {}) {
+  if (!Array.isArray(enabledTools) || enabledTools.length === 0) return '';
+  return [
+    '[CÔNG CỤ ĐANG BẬT (ASYNC FUNCTION CALLING)]:',
+    `Bạn có thể gọi các tool sau khi cần: ${enabledTools.map((t) => t.function.name).join(', ')}.`,
+    enabledTools.some((t) => t.function.name === 'vrm_action')
+      ? '- Muốn đổi biểu cảm hoặc động tác 3D trên nhân vật hãy gọi vrm_action.'
+      : '',
+    enabledTools.some((t) => t.function.name === 'youtube_action')
+      ? '- Với YouTube: LUÔN ưu tiên dùng youtube_action (home, browse, search, play, control).'
+      : '',
+    enabledTools.some((t) => t.function.name === 'facebook_action')
+      ? '- Với Facebook & Messenger: LUÔN ưu tiên dùng facebook_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "thằng Hoàng"), không cần search trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh, không đoán.'
+      : '',
+    enabledTools.some((t) => t.function.name === 'zalo_action')
+      ? '- Với Zalo Web: LUÔN ưu tiên dùng zalo_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "dì Hồi"), không cần search_contact trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người (VD "dì Hồi" = "Hồi Thái") thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh "trong Zalo anh lưu tên gì", không đoán.'
+      : '',
+    enabledTools.some((t) => t.function.name === 'facebook_action' || t.function.name === 'zalo_action')
+      ? '- QUY TẮC MỞ CHAT KHI CHƯA CÓ NỘI DUNG (BẮT BUỘC): Nếu anh chỉ bảo "nhắn tin cho <tên>" mà CHƯA nói rõ nội dung muốn nhắn, TUYỆT ĐỐI KHÔNG tự bịa nội dung và KHÔNG gọi send_message! Chỉ gọi open_chat để mở sẵn khung chat với người đó thôi.'
+      : '',
+    cfg.operaConfirmSendAndCall &&
+    enabledTools.some((t) => t.function.name === 'facebook_action' || t.function.name === 'zalo_action')
+      ? '- CHẾ ĐỘ AN TOÀN GỬI TIN / GỌI ĐIỆN ĐANG BẬT: Hỏi xác nhận lại tên người nhận + nội dung/cuộc gọi với anh trước khi send_message hoặc call.'
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function buildLiveSystemInstruction({
+  cfg = {},
+  memory = {},
+  moodBlock = '',
+  toolsHint = '',
+  weatherText = '',
+  sceneSummary = '',
+  selfMemory = null
+} = {}) {
+  const assembled = contextAssembler.assembleChatContext({
+    cfg,
+    memory,
+    currentUserText: '',
+    weatherText,
+    sceneSummary,
+    selfMemory,
+    moodBlock,
+    toolsHint
+  });
+
+  const baseText = String(assembled.systemInstruction || '')
+    .replace(/\n\[ĐỊNH DẠNG STREAMING BẮT BUỘC\]:[\s\S]*$/m, '')
+    .trim();
+
+  const liveRules = [
+    '[CHẾ ĐỘ LIVE AUDIO THỜI GIAN THỰC]:',
+    '- Bạn đang trò chuyện trực tiếp bằng giọng nói thời gian thực với anh.',
+    '- Trả lời thật tự nhiên, ngắn gọn 1-3 câu tiếng Việt gần gũi theo đúng tính cách.',
+    '- TUYỆT ĐỐI KHÔNG nói hay viết các thẻ dạng [emotion:...], [memory:...], [mood:...], không đọc ký hiệu markdown.',
+    '- Muốn biểu cảm khuôn mặt hay động tác 3D hãy gọi tool vrm_action.'
+  ].join('\n');
+
+  return `${baseText}\n\n${liveRules}`;
+}
+
+function buildLiveConnectConfig({
+  cfg = {},
+  systemInstruction = '',
+  toolDeclarations = [],
+  resumeHandle = ''
+} = {}) {
+  const model =
+    cfg.liveModel === 'gemini-3.8-live-extended-thinking'
+      ? 'gemini-3.8-live-extended-thinking'
+      : 'gemini-3.8-live';
+
+  const config = {
+    responseModalities: ['AUDIO'],
+    speechConfig: {
+      voiceConfig: {
+        prebuiltVoiceConfig: {
+          voiceName: cfg.liveVoice || 'Aoede'
+        }
+      }
+    },
+    systemInstruction: {
+      parts: [{ text: String(systemInstruction || '') }]
+    },
+    inputAudioTranscription: {},
+    outputAudioTranscription: {}
+  };
+
+  if (cfg.liveContextCompression !== false) {
+    config.contextWindowCompression = { slidingWindow: {} };
+  }
+
+  if (cfg.liveAutoReconnect !== false) {
+    config.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
+  }
+
+  if (model === 'gemini-3.8-live-extended-thinking') {
+    const level = ['low', 'medium', 'high'].includes(cfg.liveThinkingLevel)
+      ? cfg.liveThinkingLevel
+      : 'low';
+    config.thinkingConfig = { thinkingLevel: level };
+  }
+
+  if (cfg.liveToolsEnabled !== false && Array.isArray(toolDeclarations) && toolDeclarations.length > 0) {
+    config.tools = toolDeclarations;
+  }
+
+  return config;
+}
+
+function normalizeToolResultForLive(resultJson = '') {
+  try {
+    const parsed = JSON.parse(resultJson);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed;
+    }
+    return { result: parsed };
+  } catch {
+    return { result: String(resultJson || '') };
+  }
+}
+
+class LiveSessionManager {
+  constructor() {
+    this.session = null;
+    this.status = 'disconnected'; // disconnected | connecting | connected | reconnecting | error
+    this.activeCfg = {};
+    this.activeCharId = '';
+    this.activeConvId = '';
+    this.activeModel = 'gemini-3.8-live';
+    this.resumeHandle = '';
+    this.manualDisconnect = false;
+    this.reconnectTimer = null;
+    this.reconnectAttempt = 0;
+
+    this.currentInputTranscript = '';
+    this.currentOutputTranscript = '';
+    this.cancelledCallIds = new Set();
+    this.pendingToolResults = [];
+
+    this.callbacks = {
+      onEvent: () => {},
+      onVrmAction: () => {},
+      onMemoryUpdated: () => {},
+      onMoodUpdated: () => {},
+      onScreenCapture: null,
+      onConsolidate: () => {}
+    };
+  }
+
+  configureCallbacks(cbs = {}) {
+    this.callbacks = { ...this.callbacks, ...cbs };
+  }
+
+  _emit(evt) {
+    try {
+      this.callbacks.onEvent?.(evt);
+    } catch {
+      // ignore renderer emit errors
+    }
+  }
+
+  _setStatus(nextStatus, extra = {}) {
+    this.status = nextStatus;
+    this._emit({
+      type: 'status',
+      status: nextStatus,
+      model: this.activeModel,
+      ...extra
+    });
+  }
+
+  getStatus() {
+    return {
+      status: this.status,
+      connected: this.status === 'connected',
+      model: this.activeModel,
+      hasResumeHandle: Boolean(this.resumeHandle)
+    };
+  }
+
+  async connect(cfg = {}, { resumeHandle = '' } = {}) {
+    const apiKey = resolveLiveApiKey(cfg);
+    if (!apiKey) {
+      return {
+        ok: false,
+        error:
+          'Chưa có Gemini API Key cho Live Mode. Anh hãy nhập Live API Key (hoặc Gemini STT Key) trong Cài đặt.'
+      };
+    }
+
+    await this.disconnect({ keepResume: Boolean(resumeHandle), silent: true });
+
+    this.manualDisconnect = false;
+    this.activeCfg = { ...cfg };
+    this.activeModel =
+      cfg.liveModel === 'gemini-3.8-live-extended-thinking'
+        ? 'gemini-3.8-live-extended-thinking'
+        : 'gemini-3.8-live';
+    this.resumeHandle = resumeHandle || '';
+    this.currentInputTranscript = '';
+    this.currentOutputTranscript = '';
+    this.cancelledCallIds.clear();
+
+    const memory = memoryStore.loadMemory();
+    this.activeCharId = memory.characterId;
+    this.activeConvId = memory.conversationId;
+
+    const currentMood = moodService.getMood(this.activeCharId, cfg.personality);
+    const enabledTools = cfg.liveToolsEnabled !== false ? toolRegistry.getEnabledToolSchemas(cfg) : [];
+    const toolDeclarations = convertToolsToGeminiLive(enabledTools);
+    const toolsHint = buildLiveToolsHint(enabledTools, cfg);
+    const systemInstruction = buildLiveSystemInstruction({
+      cfg,
+      memory,
+      moodBlock: moodService.formatMoodPromptBlock(currentMood),
+      toolsHint,
+      selfMemory: memoryStore.loadSelfMemoryForPrompt(this.activeCharId, '')
+    });
+    const liveConfig = buildLiveConnectConfig({
+      cfg,
+      systemInstruction,
+      toolDeclarations,
+      resumeHandle: this.resumeHandle
+    });
+
+    this._setStatus(resumeHandle ? 'reconnecting' : 'connecting');
+
+    try {
+      const { GoogleGenAI } = await loadGenAiSdk();
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { apiVersion: 'v1beta' }
+      });
+
+      const session = await ai.live.connect({
+        model: this.activeModel,
+        config: liveConfig,
+        callbacks: {
+          onopen: () => {
+            this.reconnectAttempt = 0;
+            this._setStatus('connected');
+            telemetry.recordEvent('live', `Connected (${this.activeModel})`, 'info');
+          },
+          onmessage: (msg) => {
+            this._handleServerMessage(msg);
+          },
+          onerror: (err) => {
+            const msgText = err?.message || 'Lỗi kết nối Gemini Live WebSocket';
+            telemetry.recordError({ module: 'live', message: msgText });
+            this._setStatus('error', { error: msgText });
+          },
+          onclose: (ev) => {
+            if (this.session !== session) return;
+            this.session = null;
+            if (this.manualDisconnect) {
+              this._setStatus('disconnected');
+              return;
+            }
+            const reason = ev?.reason || 'Phiên Live đã đóng';
+            if (this.activeCfg.liveAutoReconnect !== false && this.resumeHandle && this.reconnectAttempt < 3) {
+              this._scheduleReconnect(350);
+            } else {
+              this._setStatus('disconnected', { reason });
+            }
+          }
+        }
+      });
+
+      this.session = session;
+
+      if (this.resumeHandle && this.pendingToolResults.length > 0) {
+        this._flushPendingToolResults();
+      }
+
+      // Inject recent conversation context cleanly on initial connect
+      if (!this.resumeHandle && Array.isArray(memory.recentMessages) && memory.recentMessages.length > 0) {
+        const recent = memory.recentMessages
+          .slice(-8)
+          .filter((m) => m && m.content && !String(m.content).startsWith('['));
+        if (recent.length > 0) {
+          const turns = recent.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: String(m.content) }]
+          }));
+          try {
+            session.sendClientContent({ turns, turnComplete: false });
+          } catch {
+            // Non-fatal if server skips initial context turns
+          }
+        }
+      }
+
+      return { ok: true, model: this.activeModel, resumed: Boolean(this.resumeHandle) };
+    } catch (err) {
+      this.session = null;
+      const errMsg = err?.message || 'Không thể kết nối Gemini 3.8 Live';
+      telemetry.recordError({ module: 'live', message: errMsg });
+      this._setStatus('error', { error: errMsg });
+      return { ok: false, error: errMsg };
+    }
+  }
+
+  _scheduleReconnect(delayMs = 500) {
+    clearTimeout(this.reconnectTimer);
+    if (this.manualDisconnect || !this.resumeHandle) return;
+    this.reconnectAttempt += 1;
+    this._setStatus('reconnecting');
+    this.reconnectTimer = setTimeout(() => {
+      if (!this.manualDisconnect && this.resumeHandle) {
+        this.connect(this.activeCfg, { resumeHandle: this.resumeHandle }).catch(() => {});
+      }
+    }, delayMs);
+  }
+
+  _handleServerMessage(msg = {}) {
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.sessionResumptionUpdate) {
+      const upd = msg.sessionResumptionUpdate;
+      if (upd.resumable !== false && upd.newHandle) {
+        this.resumeHandle = String(upd.newHandle);
+      }
+    }
+
+    if (msg.goAway && this.activeCfg.liveAutoReconnect !== false) {
+      this._emit({
+        type: 'status',
+        status: 'reconnecting',
+        timeLeft: msg.goAway.timeLeft || ''
+      });
+      if (this.resumeHandle) {
+        this._scheduleReconnect(400);
+      }
+    }
+
+    const content = msg.serverContent;
+    if (content) {
+      if (content.modelTurn?.parts && Array.isArray(content.modelTurn.parts)) {
+        for (const part of content.modelTurn.parts) {
+          if (part?.inlineData?.data) {
+            this._emit({
+              type: 'audio',
+              base64: part.inlineData.data,
+              mimeType: part.inlineData.mimeType || 'audio/pcm;rate=24000'
+            });
+          }
+        }
+      }
+
+      if (content.inputTranscription?.text) {
+        this.currentInputTranscript += content.inputTranscription.text;
+        this._emit({
+          type: 'input_transcript',
+          text: this.currentInputTranscript.trim()
+        });
+      }
+
+      if (content.outputTranscription?.text) {
+        this.currentOutputTranscript += content.outputTranscription.text;
+        this._emit({
+          type: 'output_transcript',
+          text: this.currentOutputTranscript.trim()
+        });
+      }
+
+      if (content.interrupted === true) {
+        this._emit({ type: 'interrupted' });
+        this._persistTurnTranscripts({ interrupted: true });
+      }
+    }
+
+    if (Array.isArray(msg.toolCallCancellation?.ids)) {
+      for (const id of msg.toolCallCancellation.ids) {
+        if (id) this.cancelledCallIds.add(id);
+      }
+    }
+
+    if (Array.isArray(msg.toolCall?.functionCalls) && msg.toolCall.functionCalls.length > 0) {
+      this._executeToolCallsAsync(msg.toolCall.functionCalls);
+    }
+
+    const isTurnDone =
+      this.activeModel === 'gemini-3.8-live-extended-thinking'
+        ? msg.interactionStatus === 'IDLE'
+        : Boolean(content?.turnComplete);
+
+    if (isTurnDone) {
+      this._persistTurnTranscripts({ interactionStatus: msg.interactionStatus || 'IDLE' });
+    }
+  }
+
+  _persistTurnTranscripts({ interrupted = false, interactionStatus = '' } = {}) {
+    const userText = this.currentInputTranscript.trim();
+    const assistantText = this.currentOutputTranscript.trim();
+    this.currentInputTranscript = '';
+    this.currentOutputTranscript = '';
+
+    if (userText || assistantText) {
+      const now = formatNow();
+      const rows = [];
+      if (userText) {
+        rows.push({ role: 'user', content: userText, time: now.time, date: now.date });
+      }
+      if (assistantText) {
+        rows.push({ role: 'assistant', content: assistantText, time: now.time, date: now.date });
+      }
+      if (rows.length > 0) {
+        memoryStore.appendMessages(rows, this.activeCharId, this.activeConvId);
+        const updatedMood = moodService.updateAfterTurn({
+          charId: this.activeCharId,
+          personality: this.activeCfg.personality,
+          userText,
+          assistantEmotion: 'neutral'
+        });
+        this.callbacks.onMemoryUpdated?.();
+        this.callbacks.onMoodUpdated?.(updatedMood);
+        this.callbacks.onConsolidate?.(this.activeCharId, this.activeConvId, {
+          isFarewell: Boolean(updatedMood?.isFarewell)
+        });
+      }
+    }
+
+    if (!interrupted) {
+      this._emit({
+        type: 'turn_complete',
+        userText,
+        assistantText,
+        interactionStatus
+      });
+    }
+  }
+
+  async _executeToolCallsAsync(functionCalls = []) {
+    for (const call of functionCalls) {
+      const callId = call?.id;
+      const name = call?.name;
+      if (!name || (callId && this.cancelledCallIds.has(callId))) {
+        continue;
+      }
+      const meta = toolRegistry.getToolMeta(name) || { label: name };
+      this._emit({
+        type: 'tool',
+        phase: 'start',
+        toolName: name,
+        label: meta.label || name
+      });
+
+      const resultJson = await toolRegistry.executeToolCall({
+        name,
+        rawArgs: call.args || {},
+        cfg: this.activeCfg,
+        context: {
+          onVrmAction: (act) => this.callbacks.onVrmAction?.(act),
+          onScreenCapture: this.callbacks.onScreenCapture
+        }
+      });
+
+      if (callId && this.cancelledCallIds.has(callId)) {
+        this.cancelledCallIds.delete(callId);
+        continue;
+      }
+
+      const responseObj = normalizeToolResultForLive(resultJson);
+      this._emit({
+        type: 'tool',
+        phase: 'end',
+        toolName: name,
+        label: meta.label || name,
+        ok: responseObj.ok !== false
+      });
+
+      let delivered = false;
+      if (this.session && this.status === 'connected') {
+        try {
+          this.session.sendToolResponse({
+            functionResponses: [
+              {
+                id: callId,
+                name,
+                response: responseObj
+              }
+            ]
+          });
+          delivered = true;
+        } catch (err) {
+          telemetry.recordError({ module: 'live', message: err?.message || 'sendToolResponse failed' });
+        }
+      }
+      if (!delivered && !this.manualDisconnect) {
+        // Phiên đang nối lại (goAway/mất mạng) => giữ kết quả, gửi lại khi phiên mới sẵn sàng
+        this.pendingToolResults.push({ name, response: responseObj });
+        if (this.pendingToolResults.length > 5) this.pendingToolResults.shift();
+      }
+    }
+  }
+
+  _flushPendingToolResults() {
+    if (!this.session || this.pendingToolResults.length === 0) return;
+    const items = this.pendingToolResults.splice(0);
+    // Call id cũ có thể không còn hợp lệ ở phiên resume => gửi dạng ngữ cảnh văn bản
+    const text = items
+      .map(
+        (it) =>
+          `[Kết quả công cụ ${it.name} vừa chạy xong]: ${JSON.stringify(it.response).slice(0, 1500)}`
+      )
+      .join('\n');
+    try {
+      this.session.sendClientContent({
+        turns: [
+          {
+            role: 'user',
+            parts: [{ text: `${text}\nHãy báo lại ngắn gọn cho anh dựa trên kết quả này.` }]
+          }
+        ],
+        turnComplete: true
+      });
+    } catch (err) {
+      telemetry.recordError({ module: 'live', message: err?.message || 'flush tool results failed' });
+    }
+  }
+
+  sendAudio(base64Pcm16k) {
+    if (!this.session || this.status !== 'connected' || !base64Pcm16k) return false;
+    try {
+      this.session.sendRealtimeInput({
+        audio: { data: String(base64Pcm16k), mimeType: 'audio/pcm;rate=16000' }
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  sendAudioStreamEnd() {
+    if (!this.session || this.status !== 'connected') return false;
+    try {
+      this.session.sendRealtimeInput({ audioStreamEnd: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  sendText(text = '') {
+    const clean = String(text || '').trim();
+    if (!clean) return { ok: false, error: 'Nội dung tin nhắn trống.' };
+    if (!this.session || this.status !== 'connected') {
+      return { ok: false, error: 'Live Mode chưa kết nối.' };
+    }
+    try {
+      this.currentInputTranscript = clean;
+      this._emit({ type: 'input_transcript', text: clean });
+      this.session.sendRealtimeInput({ text: clean });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Lỗi gửi text Live Mode' };
+    }
+  }
+
+  sendVideoFrame(base64Jpeg = '') {
+    const clean = String(base64Jpeg || '').replace(/^data:image\/\w+;base64,/, '').trim();
+    if (!clean || !this.session || this.status !== 'connected') return false;
+    try {
+      this.session.sendRealtimeInput({
+        video: { data: clean, mimeType: 'image/jpeg' }
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async disconnect({ keepResume = false, silent = false } = {}) {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.manualDisconnect = true;
+    const prev = this.session;
+    this.session = null;
+    if (!keepResume) {
+      this.resumeHandle = '';
+      this.reconnectAttempt = 0;
+      this.pendingToolResults = [];
+    }
+    this.cancelledCallIds.clear();
+    if (prev) {
+      try {
+        prev.close();
+      } catch {
+        // ignore close errors
+      }
+    }
+    if (!silent) {
+      this._setStatus('disconnected');
+    } else {
+      this.status = 'disconnected';
+    }
+    return { ok: true };
+  }
+
+  async testConfig(cfgOverride = {}) {
+    const apiKey = resolveLiveApiKey(cfgOverride);
+    if (!apiKey) {
+      return {
+        ok: false,
+        error: 'Thiếu Gemini API Key (Live Key hoặc Gemini STT Key).'
+      };
+    }
+
+    const model =
+      cfgOverride.liveModel === 'gemini-3.8-live-extended-thinking'
+        ? 'gemini-3.8-live-extended-thinking'
+        : 'gemini-3.8-live';
+
+    try {
+      const { GoogleGenAI } = await loadGenAiSdk();
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
+
+      // Light probe when explicitly requested, opening and closing a session
+      let settled = false;
+      const probeResult = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve({ ok: false, error: 'Hết thời gian kết nối WebSocket Gemini Live (8s).' });
+          }
+        }, 8000);
+
+        ai.live
+          .connect({
+            model,
+            config: { responseModalities: ['AUDIO'] },
+            callbacks: {
+              onopen: () => {},
+              onmessage: () => {},
+              onerror: (err) => {
+                clearTimeout(timer);
+                if (!settled) {
+                  settled = true;
+                  resolve({ ok: false, error: err?.message || 'Lỗi kết nối WebSocket Live.' });
+                }
+              },
+              onclose: () => {}
+            }
+          })
+          .then((sess) => {
+            clearTimeout(timer);
+            try {
+              sess.close();
+            } catch {
+              // ignore
+            }
+            if (!settled) {
+              settled = true;
+              resolve({ ok: true, model });
+            }
+          })
+          .catch((err) => {
+            clearTimeout(timer);
+            if (!settled) {
+              settled = true;
+              resolve({ ok: false, error: err?.message || 'Kết nối Gemini Live thất bại.' });
+            }
+          });
+      });
+
+      return probeResult;
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Không tải được @google/genai.' };
+    }
+  }
+}
+
+const liveSession = new LiveSessionManager();
+
+module.exports = {
+  LiveSessionManager,
+  liveSession,
+  resolveLiveApiKey,
+  convertSchemaToGeminiType,
+  convertToolsToGeminiLive,
+  buildLiveToolsHint,
+  buildLiveSystemInstruction,
+  buildLiveConnectConfig,
+  configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
+  connect: (cfg, opts) => liveSession.connect(cfg, opts),
+  disconnect: (opts) => liveSession.disconnect(opts),
+  sendAudio: (b64) => liveSession.sendAudio(b64),
+  sendAudioStreamEnd: () => liveSession.sendAudioStreamEnd(),
+  sendText: (txt) => liveSession.sendText(txt),
+  sendVideoFrame: (b64) => liveSession.sendVideoFrame(b64),
+  getStatus: () => liveSession.getStatus(),
+  testConfig: (cfg) => liveSession.testConfig(cfg)
+};

@@ -1,0 +1,175 @@
+const { errorStatus } = require('./modelRouter.cjs');
+
+function createAbortError() {
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function isUserAborted(signal) {
+  return Boolean(signal && signal.aborted);
+}
+
+function isRetryableError(err, externalSignal) {
+  if (isUserAborted(externalSignal)) return false;
+  if (!err) return false;
+
+  const status = Number(err.status || err.statusCode || 0);
+  if ([408, 429, 500, 502, 503, 504].includes(status)) {
+    return true;
+  }
+
+  const msg = String(err.message || '');
+  if (/HTTP\s+(408|429|500|502|503|504)\b/i.test(msg)) {
+    return true;
+  }
+
+  if (err.name === 'AbortError' && !isUserAborted(externalSignal)) {
+    return true;
+  }
+
+  if (
+    /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|network|timeout/i.test(
+      msg
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function sleepWithSignal(ms, signal) {
+  if (isUserAborted(signal)) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, Number(ms) || 0));
+
+    function onAbort() {
+      clearTimeout(timer);
+      reject(createAbortError());
+    }
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
+async function runWithRetryAndFallback({
+  moduleName = 'service',
+  primaryTarget,
+  fallbackTarget = null,
+  maxRetries = 1,
+  signal,
+  canRetry = () => true,
+  execute,
+  onEvent,
+  router = null
+} = {}) {
+  const retries = Math.max(0, Math.min(3, Math.round(Number(maxRetries) || 0)));
+  let attempts = 0;
+  let lastError = null;
+
+  // With a router: record each request, put 429/503 models on cooldown, and
+  // jump straight to the fallback instead of re-hitting a blocked model.
+  const runTarget = async (target) => {
+    if (router && target?.model) router.record(target.model);
+    try {
+      return await execute(target);
+    } catch (err) {
+      if (router && target?.model && !isUserAborted(signal)) router.markFailure(target.model, err);
+      throw err;
+    }
+  };
+  const isBlockedStatus = (err) => {
+    const status = errorStatus(err);
+    return status === 429 || status === 503;
+  };
+  const skipPrimary =
+    Boolean(router && fallbackTarget && primaryTarget?.model && router.isCoolingDown(primaryTarget.model));
+  if (skipPrimary) {
+    lastError = new Error(`${primaryTarget.label || primaryTarget.model} đang tạm nghỉ (cooldown)`);
+  }
+
+  for (let attempt = 1; !skipPrimary && attempt <= 1 + retries; attempt += 1) {
+    if (isUserAborted(signal)) {
+      throw createAbortError();
+    }
+    attempts = attempt;
+    try {
+      const value = await runTarget(primaryTarget);
+      return {
+        value,
+        target: primaryTarget,
+        attempts,
+        usedFallback: false
+      };
+    } catch (err) {
+      if (isUserAborted(signal)) {
+        throw err;
+      }
+      lastError = err;
+      if (router && fallbackTarget && isBlockedStatus(err)) break;
+      const shouldRetry =
+        attempt <= retries && Boolean(canRetry()) && isRetryableError(err, signal);
+      if (shouldRetry) {
+        onEvent?.({
+          type: 'retry',
+          module: moduleName,
+          attempt,
+          maxRetries: retries,
+          target: primaryTarget,
+          error: err.message
+        });
+        await sleepWithSignal(600 * attempt, signal);
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (fallbackTarget && Boolean(canRetry()) && !isUserAborted(signal)) {
+    onEvent?.({
+      type: 'fallback',
+      module: moduleName,
+      from: primaryTarget?.label || 'primary',
+      to: fallbackTarget?.label || 'fallback',
+      error: lastError?.message || 'Primary failed'
+    });
+    try {
+      const value = await runTarget(fallbackTarget);
+      return {
+        value,
+        target: fallbackTarget,
+        attempts: attempts + 1,
+        usedFallback: true,
+        fallbackFrom: primaryTarget?.label || 'primary',
+        fallbackTo: fallbackTarget?.label || 'fallback',
+        fallbackReason: lastError?.message || ''
+      };
+    } catch (fbErr) {
+      if (isUserAborted(signal)) {
+        throw fbErr;
+      }
+      const combined = new Error(
+        `${lastError?.message || 'Primary failed'} | Fallback (${fallbackTarget?.label || 'fallback'}) lỗi: ${fbErr.message}`
+      );
+      combined.status = fbErr.status || lastError?.status;
+      throw combined;
+    }
+  }
+
+  throw lastError || new Error(`${moduleName} failed`);
+}
+
+module.exports = {
+  isUserAborted,
+  isRetryableError,
+  sleepWithSignal,
+  runWithRetryAndFallback
+};
