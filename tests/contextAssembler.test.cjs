@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assembleChatContext } = require('../electron/services/contextAssembler.cjs');
+const { assembleChatContext, buildTurnMessages } = require('../electron/services/contextAssembler.cjs');
 
 const NOW_INFO = { full: 'Thứ Ba, 08/12/2026 20:00', date: '08/12/2026', time: '20:00' };
 
@@ -102,4 +102,15 @@ test('Live: buildLiveSystemInstruction vẫn giữ quy tắc tạm biệt sau kh
   assert.ok(text.includes('KHÔNG níu kéo'));
   assert.ok(text.includes('[KÝ ỨC CỦA EM]'));
   assert.ok(!text.includes('[ĐỊNH DẠNG STREAMING BẮT BUỘC]'));
+});
+
+test('buildTurnMessages: system → lịch sử → câu của anh', () => {
+  const out = buildTurnMessages({
+    systemInstruction: 'SYS',
+    historyMessages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }],
+    userContent: '[10:00] chào em'
+  });
+  assert.deepEqual(out.map((m) => m.role), ['system', 'user', 'assistant', 'user']);
+  assert.equal(out[0].content, 'SYS');
+  assert.equal(out[3].content, '[10:00] chào em');
 });

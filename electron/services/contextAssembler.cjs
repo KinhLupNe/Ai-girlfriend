@@ -336,7 +336,18 @@ function assembleChatContext({
   };
 }
 
+// The messages sent for one chat turn: system → history → the user's line.
+// Shared by llmService and the persona eval so both build turns the same way.
+function buildTurnMessages({ systemInstruction = '', historyMessages = [], userContent = '' } = {}) {
+  return [
+    { role: 'system', content: systemInstruction },
+    ...historyMessages,
+    { role: 'user', content: userContent }
+  ];
+}
+
 module.exports = {
+  buildTurnMessages,
   normalizeVi,
   tokenizeVietnamese,
   recencyScore,

@@ -7,7 +7,8 @@
     "build": "vite build",
     "start": "electron .",
     "test": "node --test tests/",
-    "eval:goodbye": "node scripts/eval-goodbye.cjs"
+    "eval:goodbye": "node scripts/eval-goodbye.cjs",
+    "eval:persona": "node scripts/eval-persona.cjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

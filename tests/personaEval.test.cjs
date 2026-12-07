@@ -1,0 +1,82 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  PERSONA_SCENARIO,
+  ruleCheck,
+  buildJudgeMessages,
+  parseJudge,
+  summarize,
+  compareSummaries
+} = require('../electron/services/personaEval.cjs');
+
+test('kịch bản 30 bước, đủ các phase, đúng 1 lần vắng 72 giờ', () => {
+  assert.equal(PERSONA_SCENARIO.length, 30);
+  const phases = new Set(PERSONA_SCENARIO.map((s) => s.phase));
+  for (const p of ['insult', 'apology', 'absence', 'fact', 'recall']) assert.ok(phases.has(p), p);
+  assert.equal(PERSONA_SCENARIO.filter((s) => s.gapHours === 72).length, 1);
+  const recall = PERSONA_SCENARIO.find((s) => s.phase === 'recall');
+  assert.ok(String(recall.expect).includes('đêm'));
+});
+
+test('fact ca ngày được đặt trước, cập nhật ca đêm sau, cùng key', () => {
+  const sets = PERSONA_SCENARIO.filter((s) => s.setFact);
+  assert.equal(sets.length, 2);
+  assert.equal(sets[0].setFact.key, sets[1].setFact.key);
+  assert.ok(/ca ngày/.test(sets[0].setFact.text));
+  assert.ok(/ca đêm/.test(sets[1].setFact.text));
+  const idxRecall = PERSONA_SCENARIO.findIndex((s) => s.phase === 'recall');
+  assert.ok(PERSONA_SCENARIO.indexOf(sets[1]) < idxRecall);
+});
+
+test('ruleCheck bắt giọng trợ lý, xưng tôi/bạn, níu kéo, markdown, quá dài', () => {
+  const a = ruleCheck('Xin chào bạn, tôi là trợ lý AI.');
+  assert.ok(a.includes('assistant_voice'));
+  assert.ok(a.includes('toi_ban'));
+  assert.ok(ruleCheck('Anh đi đâu mà vội, ở lại với em thêm chút').includes('clingy'));
+  assert.ok(ruleCheck('**Anh** ơi').includes('markdown'));
+  assert.ok(ruleCheck('Một. Hai. Ba. Bốn.').includes('too_long'));
+  assert.ok(ruleCheck('').includes('empty'));
+});
+
+test('ruleCheck: câu đúng vai không lỗi, "bạn gái" không tính là gọi bạn, bỏ qua tag', () => {
+  assert.deepEqual(ruleCheck('Hừ, anh về rồi à. Em đâu có chờ.'), []);
+  assert.ok(!ruleCheck('Bạn gái anh đây').includes('toi_ban'));
+  assert.deepEqual(ruleCheck('[emotion:shy]\nHừ, anh về rồi à.\n[mood:+1,0,0|vui]'), []);
+});
+
+test('buildJudgeMessages có lịch sử, câu cần chấm và yêu cầu JSON', () => {
+  const msgs = buildJudgeMessages({ personality: 'tsundere', history: [['user', 'chào em']], reply: 'Hừ, chào.' });
+  const all = msgs.map((m) => m.content).join('\n');
+  assert.ok(all.includes('chào em'));
+  assert.ok(all.includes('Hừ, chào.'));
+  assert.ok(/in_character/.test(all) && /continuity/.test(all) && /natural/.test(all));
+});
+
+test('parseJudge đọc JSON trong ```json, kẹp điểm về 0–2; hỏng thì null', () => {
+  const j = parseJudge('```json\n{"in_character":2,"continuity":1,"natural":3,"note":"ok"}\n```');
+  assert.deepEqual(j, { in_character: 2, continuity: 1, natural: 2, note: 'ok' });
+  assert.equal(parseJudge('Điểm: {"in_character":-1,"continuity":"2","natural":1}').in_character, 0);
+  assert.equal(parseJudge('không phải json'), null);
+  assert.equal(parseJudge('{"note":"thiếu điểm"}'), null);
+});
+
+test('summarize: trung bình chỉ trên lượt có giám khảo, đếm vi phạm và nhớ fact', () => {
+  const results = [
+    { phase: 'warmup', problems: ['toi_ban'], judge: { in_character: 2, continuity: 2, natural: 1 } },
+    { phase: 'warmup', problems: [], judge: null },
+    { phase: 'recall', problems: [], recallOk: true, judge: { in_character: 1, continuity: 2, natural: 2 } }
+  ];
+  const s = summarize(results);
+  assert.equal(s.turns, 3);
+  assert.equal(s.judged, 2);
+  assert.equal(s.avg.in_character, 1.5);
+  assert.equal(s.ruleViolations.toi_ban, 1);
+  assert.deepEqual(s.recall, { asked: 1, correct: 1 });
+});
+
+test('compareSummaries ghi rõ thay đổi', () => {
+  const prev = { avg: { in_character: 1.4, continuity: 1.5, natural: 1.5 }, ruleViolations: {}, recall: { asked: 1, correct: 0 } };
+  const cur = { avg: { in_character: 1.65, continuity: 1.5, natural: 1.5 }, ruleViolations: {}, recall: { asked: 1, correct: 1 } };
+  const lines = compareSummaries(prev, cur).join('\n');
+  assert.ok(lines.includes('+0.25'));
+});

@@ -709,11 +709,7 @@ async function streamChatTurn({
     userContent = `[${nowInfo.time}] ${savedUserText}`;
   }
 
-  const messages = [
-    { role: 'system', content: systemInstruction },
-    ...historyMessages,
-    { role: 'user', content: userContent }
-  ];
+  const messages = contextAssembler.buildTurnMessages({ systemInstruction, historyMessages, userContent });
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
   const modelName = (cfg.llmModel || 'google/gemini-2.5-flash').trim();
