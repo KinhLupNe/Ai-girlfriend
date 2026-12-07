@@ -390,7 +390,20 @@ git commit -m "docs: số liệu eval đợt 2 và hướng dẫn test"
 
 ## Số liệu
 
+Đo ngày 08/12/2026, nhân vật "Nhân vật mới" (sweet), model chat `gemini-3.1-flash-lite` (3.5 gần hết quota ngày), giám khảo `gemini-3.1-flash-lite`, 30 lượt.
+
 | Lần chạy | Đúng vai | Liền mạch | Tự nhiên | Vi phạm luật | Nhớ fact |
 |---|---|---|---|---|---|
-| trước | | | | | |
-| sau | | | | | |
+| trước (`--no-persona`) | 1.97 | 2.00 | 1.97 | 0 | 1/1 |
+| sau (thẻ nhắc vai + bảng thể hiện) | 2.00 | 2.00 | 2.00 | 0 | 1/1 |
+
+Nhận xét:
+- Không giảm, đạt điều kiện của Task 6.
+- Giám khảo chấm gần trần (2.00) ở cả hai lần, nên con số chưa phân biệt được trước/sau.
+- Đọc từng câu thì khác biệt có cả hai chiều:
+  - lời xin lỗi (#13) bản sau dịu hơn, hợp preset "ngọt ngào";
+  - lần về sau 3 ngày (#20) bản sau không nhắc chuyện vắng mặt.
+- Việc sau:
+  - giám khảo khắt khe hơn hoặc chấm so sánh từng cặp;
+  - đo thêm nhân vật tsundere (trôi tính cách dễ thấy hơn);
+  - đo trên `gemini-3.5-flash-lite` khi còn quota.

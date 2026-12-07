@@ -173,16 +173,15 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ## Đợt 2: Tính cách ổn định
 
-Các phần dưới đây sẽ có sau khi làm xong kế hoạch
-`docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md`.
+Kế hoạch: `docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md`. Số liệu trước/sau ghi ở cuối file đó.
 
 ### 4.1 Bộ test đánh giá tính cách
 
 - **Cài đặt:**
   - Có API key Gemini.
-  - Chat chính đang chạy `gemini-3.5-flash-lite`.
-  - Giám khảo tự dùng `gemini-3.1-flash-lite`.
-- **Làm** (khoảng 5 phút, khoảng 60 lượt gọi):
+  - Script dùng "Model chat" trong config và nhân vật đang dùng; đổi được bằng `--model` và `--character`.
+  - Giám khảo luôn dùng `gemini-3.1-flash-lite`.
+- **Làm** (khoảng 6–7 phút, 60 lượt gọi):
 
 ```powershell
 cd "D:\My gf\lym-companion"; npm run eval:persona -- --label thu
@@ -194,14 +193,28 @@ Chạy nhanh 10 lượt:
 cd "D:\My gf\lym-companion"; npm run eval:persona -- --turns 10 --label nhanh
 ```
 
+Chọn model và nhân vật (nên dùng khi "Model chat" đang để tên sai, hoặc muốn đo nhân vật khác):
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.5-flash-lite --character Neko --label neko
+```
+
+So sánh có và không có thẻ nhắc vai (`--no-persona` chạy kiểu cũ):
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:persona -- --no-persona --label khong-the
+```
+
 - **Đúng là khi:**
-  - Có bảng điểm `đúng vai`, `liền mạch`, `tự nhiên` (thang 0–2).
-  - Có số lần vi phạm luật và `nhớ fact: x/1`.
-  - Có dòng so sánh với lần chạy trước.
+  - Mỗi lượt in câu của anh, câu Lym trả lời, luật vi phạm (nếu có) và điểm giám khảo dạng `đúng vai/liền mạch/tự nhiên`.
+  - Cuối có bảng điểm trung bình (thang 0–2), số lần vi phạm luật và `nhớ fact: x/1`.
   - Có file kết quả trong `data/evals/`.
+  - Có dòng "So với …". Dòng này chỉ hiện khi đã có lần chạy trước cùng nhân vật, cùng model và cùng số lượt.
+  - Nếu 3 lượt đầu đều lỗi gọi model, script tự dừng và nhắc kiểm tra "Model chat".
 - **Đọc kết quả:**
   - `assistant_voice` hoặc `toi_ban` > 0 nghĩa là Lym rơi về giọng trợ lý.
   - `nhớ fact: 0/1` nghĩa là Lym quên chuyện anh đã chuyển sang ca đêm.
+- Mỗi lần chạy tốn 30 lượt của model chat. Khi 3.5 Flash Lite sắp hết 500 lượt/ngày, nên chạy bằng `--model gemini-3.1-flash-lite`.
 
 ### 4.2 Thẻ nhắc vai (chống trôi tính cách)
 
@@ -235,12 +248,16 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --turns 10 --label nhanh
 - **Đúng là khi:**
   - Ở 95, Lym trêu nhiều hơn rõ rệt; ở 5, Lym chân thành, ít cà khịa.
   - Khung "Lym đang thể hiện" đổi ngay khi kéo, chưa cần Lưu.
+  - Đổi "Tính cách mẫu" thì hai thanh trượt tự về mặc định của tính cách đó:
+    - tsundere 30/70
+    - ngọt ngào 70/20
+    - lầy lội 50/80
 
 ### 4.5 Khôi phục phiên bản tính cách
 
 - **Làm:**
-  1. Đổi tính cách mẫu hoặc thanh trượt, rồi Lưu.
-  2. Xem danh sách lịch sử phiên bản bên dưới.
+  1. Đổi tính cách mẫu, system prompt hoặc thanh trượt, rồi bấm 💾 Lưu nhân vật này.
+  2. Bấm mở phần "Lịch sử phiên bản tính cách" ngay dưới khung "Lym đang thể hiện".
   3. Bấm "Khôi phục" ở bản cũ.
 - **Đúng là khi:**
   - Các giá trị quay về bản cũ.
