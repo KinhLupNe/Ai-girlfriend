@@ -14,7 +14,7 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 2. **Kế hoạch** → `docs/superpowers/plans/YYYY-MM-DD-<tên>.md`. Chia task, mỗi task có test viết trước.
 3. **Làm** trên nhánh riêng `feat/<tên>`, không làm thẳng trên `main`. Viết test trước, xem nó hỏng, rồi mới code. Commit sau mỗi task.
 4. **Rà soát toàn nhánh** bằng một agent riêng. Sửa lỗi nghiêm trọng và quan trọng, kèm test.
-5. **Báo cáo hoàn thành** → `docs/bao-cao/YYYY-MM-DD-<mã>-<tên>.md`, theo mẫu `docs/bao-cao/_MAU.md`.
+5. **Báo cáo hoàn thành** → `docs/bao-cao/YYYY-MM-DD-<mã chặng>-<tên>.md` (mã chặng theo ROADMAP, ví dụ `2.2H`), theo mẫu `docs/bao-cao/_MAU.md`.
 6. **Cập nhật** `docs/ROADMAP.md` (trạng thái, link báo cáo, mục "Đang làm") và `docs/HUONG_DAN_TEST.md`.
 7. **Merge vào `main` và push chỉ khi anh đồng ý rõ ràng.**
 
@@ -47,5 +47,5 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
   - `gemini-3.5-flash-lite` (chat chính) và `gemini-3.1-flash-lite` (dự phòng và trí nhớ): mỗi model 15 lượt/phút, 500 lượt/ngày, reset lúc 0h giờ Mỹ.
   - Gemma 4 nhiều lượt hơn nhưng hay báo 503.
   - 3.1 Flash Lite phải gửi `reasoning_effort: 'none'`, nếu không sẽ treo.
-- **Kiểm tra giao diện không cần mở app:** dùng bản giả lập phục vụ `dist/`, giả `window.lymAPI` (xem báo cáo 3.1).
+- **Kiểm tra giao diện không cần mở app:** dùng bản giả lập phục vụ `dist/`, giả `window.lymAPI` (xem báo cáo 2.3b).
 - **File Windows dùng CRLF.** Script vá file phải giữ nguyên kiểu xuống dòng. Sửa regex thì dùng công cụ Edit, vì heredoc làm lệch dấu `\`.

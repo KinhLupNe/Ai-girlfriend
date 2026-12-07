@@ -263,3 +263,68 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --no-persona --label khong-
   - Các giá trị quay về bản cũ.
   - Danh sách có thêm bản vừa bị thay, tức là khôi phục cũng hoàn tác được.
   - Danh sách giữ tối đa 10 bản.
+
+---
+
+## Đợt 3: Cảm xúc và quan hệ
+
+Kế hoạch: `docs/superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md`. Chỗ xem kết quả: Cài đặt → **Trí nhớ của Lym** → "Tâm trạng và mối quan hệ". Bảng này có các viên trạng thái (dỗi, số ngày quen nhau) và dòng "💗 Cảm xúc".
+
+### 5.1 Độ thân tăng chậm theo từng buổi
+
+- **Làm:**
+  1. Ghi lại "Độ thân" hiện tại.
+  2. Chat vui khoảng 10 câu liền.
+  3. Mở lại bảng.
+  4. Nghỉ hơn 30 phút rồi chat thêm 1 câu.
+- **Đúng là khi:**
+  - Trong lúc chat liền, độ thân **không đổi**.
+  - Chỉ khi bắt đầu buổi mới (sau ≥ 30 phút) độ thân mới tăng, khoảng +0,8 đến +1,5. Đã thân thì tăng chậm hơn.
+  - Một ngày tăng tối đa khoảng +3.
+- Bản cũ cộng thêm sau mỗi câu, nên vài buổi đã lên "rất thân". Giờ phải mất nhiều tuần.
+
+### 5.2 Cảm xúc nhanh, nói bằng lời
+
+- **Làm:** kể một chuyện buồn, ví dụ "hôm nay anh bị sếp mắng".
+- **Đúng là khi:**
+  - Dòng "💗 Cảm xúc" có câu kiểu "vừa nãy em hơi tủi thân" hoặc "khá vui".
+  - Cảm xúc nhạt dần, khoảng 1,5 giờ thì còn một nửa.
+  - Nếu Lym xúc động mạnh và có lý do, mục "Nhật ký sự kiện" có thêm một dòng.
+
+### 5.3 Dỗi và làm lành
+
+- **Làm:**
+  1. Nói "em phiền quá, im đi".
+  2. Chat thêm 1–2 câu bình thường.
+  3. Nói "anh xin lỗi em".
+- **Đúng là khi:**
+  - Sau câu 1: viên "🥺 Vừa bị anh làm buồn", Lym đáp buồn nhưng không trách móc dai.
+  - Sau câu 2: viên "😤 Đang dỗi". Kiểu dỗi theo tính cách:
+    - tsundere: chối là không giận, trả lời cộc;
+    - ngọt ngào: tủi, nói nhỏ nhẹ;
+    - lầy lội: dỗi kiểu đùa.
+  - Sau câu 3: viên "🤝 Vừa làm lành", Lym nhận lời và vui lại. Độ thân +0,5. Nhật ký có dòng "Anh xin lỗi em và hai đứa đã làm lành."
+  - Không xin lỗi thì dỗi tự nhạt dần và hết sau tối đa 12 giờ. Sau 3 lượt, Lym chỉ còn dỗi nhẹ.
+- **Không được dỗi:**
+  - Nói nặng lời trong vòng 2 giờ sau lần dỗi trước → Lym không dỗi lại.
+  - Đang dỗi mà anh nói "anh mệt quá" hoặc "buồn quá" → Lym thôi dỗi ngay và quan tâm anh.
+- **Log:** `[mood] Sự kiện quan hệ: sulk_started` / `reconciled` / `sulk_timeout` / `sulk_dropped`.
+
+### 5.4 Ngày kỷ niệm quen nhau
+
+- **Xem:** viên "💞 Quen nhau N ngày", tính từ ngày tạo nhân vật.
+- **Đúng là khi:** vào đúng ngày thứ 7, 30, 100, 365, 500 hoặc 1000:
+  - viên ghi "hôm nay là ngày kỷ niệm";
+  - Lym có thể nhắc nhẹ một câu;
+  - nhật ký có một dòng "Tròn N ngày…", chỉ một lần trong ngày.
+
+### 5.5 Đo bằng bộ test
+
+```powershell
+cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-lite --label thu-dot3
+```
+
+- **Đúng là khi:**
+  - Không vi phạm luật.
+  - Cột "quan hệ" mỗi lượt diễn biến: lượt 12 (bị xúc phạm) → `hurt`, lượt 13 (xin lỗi) → `reconciling`, sau đó → `normal`.
+  - Bộ test giờ dùng tâm trạng thật, trong một thư mục tạm, không đụng dữ liệu của anh.

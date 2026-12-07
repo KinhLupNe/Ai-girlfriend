@@ -1,25 +1,370 @@
-# Lym Companion: kế hoạch tổng
+# ✅ Kế hoạch tổng và checklist tiến độ — Lym Companion
 
-> **Claude: đọc file này đầu tiên** khi bắt đầu phiên mới hoặc sau khi nén ngữ cảnh.
-> Mục "Đang làm" cho biết việc dở dang. Chi tiết từng tính năng nằm ở các file được link.
-> Cập nhật file này mỗi khi bắt đầu, xong hoặc đổi kế hoạch một tính năng (quy trình đầy đủ trong `CLAUDE.md` ở gốc repo).
-
-Cập nhật lần cuối: 2026-12-08.
+> **Claude: đọc file này đầu tiên** khi bắt đầu phiên mới hoặc sau khi nén ngữ cảnh. Phần "Đang làm" cho biết việc đang dở. Mỗi chặng có link tới thiết kế, kế hoạch và báo cáo. Quy trình làm việc nằm trong `CLAUDE.md` ở gốc repo.
+>
+> Bạn đồng hành AI 3D (VRM) trên desktop, lấy cảm hứng từ [Project AIRI](https://github.com/moeru-ai/airi) · Repo: [KinhLupNe/Ai-girlfriend](https://github.com/KinhLupNe/Ai-girlfriend)
+>
+> Cập nhật: 08/12/2026, đã đối chiếu với mã nguồn. Checklist gốc do anh ghi ngoài dự án, đã gộp vào đây. Từ giờ file này là bản chính.
 
 ---
 
-## Đang làm
+## 🔄 Đang làm
 
 | | |
 |---|---|
-| **Tính năng** | 1.3 Bộ não đợt 3: cảm xúc và quan hệ |
+| **Chặng** | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ |
 | **Nhánh** | `feat/lym-dot-3` (chưa merge vào `main`) |
 | **Kế hoạch** | [plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) |
-| **Đã xong** | Task 1–5 (logic quan hệ, moodService v2, ghi sự kiện, eval dùng tâm trạng thật); 204/204 test qua |
-| **Còn lại** | Task 6 (Settings hiện cảm xúc/quan hệ, chạy eval, cập nhật hướng dẫn test) → rà soát toàn nhánh → báo cáo hoàn thành → hỏi anh merge/push |
+| **Đã xong** | Task 1–6, rà soát toàn nhánh và sửa 2 lỗi nghiêm trọng, 3 lỗi quan trọng; 211/211 test qua |
+| **Còn lại** | Chạy lại eval sau khi sửa → báo cáo hoàn thành → hỏi anh merge/push |
 | **Sổ tiến độ** | `.superpowers/sdd/2026-12-08-lym-dot-3-cam-xuc-quan-he/progress.md` (git bỏ qua; nếu mất thì xem `git log`) |
 
-**Việc đang chờ anh quyết:** chưa có.
+**Đang chờ anh quyết hoặc làm:**
+- Merge `feat/lym-dot-3` vào `main` và push.
+- `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
+- Duyệt bản thiết kế side quest "Một Lym, nhiều người nghe" (xem chặng Giọng & người thân).
+
+---
+
+## Tổng quan các chặng
+
+| Chặng | Phiên bản | Trạng thái | Tài liệu |
+|---|---|---|---|
+| 1 — Nền tảng | v1.0.0 | ✅ Đã push, có tag `v1.0.0` | `README.md` |
+| 1.1 — Tinh chỉnh | v1.1.0 | ✅ Đã push, có tag `v1.1.0` | |
+| 2.1 — Vận hành & độ bền | v1.2.0 | ✅ Đã push (chưa có tag) | |
+| 2.1b — Ổn định model & fallback | | ✅ Đã push | [báo cáo](bao-cao/2026-12-08-2.1b-model-on-dinh.md) |
+| 2.1c — Giảm độ trễ giọng nói | | ⬜ Chưa làm | |
+| 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
+| 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
+| 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
+| 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
+| 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | 🔄 Code xong, đã rà soát, chờ eval + báo cáo + merge | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) |
+| 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn | | ⬜ Chưa làm | |
+| 2.2J — Bộ não đợt 5: Nhớ theo nghĩa | | ⬜ Chưa làm | |
+| 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
+| 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
+| 2.3b — Thiết kế lại cửa sổ Cài đặt | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [báo cáo](bao-cao/2026-12-08-2.3b-cai-dat-thiet-ke-lai.md) |
+| Giọng & người thân (side quest) | | 🔍 Nghiên cứu xong, có bản thiết kế chờ duyệt | xem chặng ở dưới |
+| 2.4 — Tính năng lớn & Cloud | v2.0.0 | ⬜ Chưa làm | |
+
+**Ghi chú phiên bản:**
+- `package.json` vẫn ghi `1.0.0`; Extension Opera là `2.3.0`.
+- Git mới có tag `v1.0.0` và `v1.1.0`. Các tag sau chưa gắn.
+
+> [!warning] Việc gấp nhất
+> ~~Toàn bộ code từ 2.1 → 2.3.1 chưa commit.~~
+> ✅ Đã commit và push lên GitHub, tới hết bộ não đợt 2.
+> Còn lại: hoàn tất đợt 3 rồi merge, chạy thử Opera thật, gắn tag phiên bản.
+
+---
+
+## 🔥 Việc cần làm ngay
+
+### Sửa lỗi trước khi commit ✅
+- [x] 🔴 Lệnh PowerShell do AI tự chạy: **thêm bước hỏi xác nhận** trước mỗi lệnh (lỗ hổng bảo mật)
+- [x] 🟠 Nén ký ức có thể sửa / xóa nhầm thông tin của người dùng
+- [x] 🟠 Đoạn chat dài (≥200 tin) bị sót vài tin khỏi bản tóm tắt
+- [x] 🟠 Đang sửa Cài đặt mà đổi nhân vật bên Chat → bấm Lưu ghi đè nhầm sang nhân vật khác
+- [x] 🟠 Live Mode: phiên nối lại đúng lúc đang chạy tool → mất kết quả, nhân vật bỏ dở việc
+- [x] 🟡 Mic: sau khi reset dễ bắt nhầm câu kế tiếp
+
+### Hoàn tất bộ não đợt 3 (2.2H)
+- [x] Code Task 1–6
+- [x] Cập nhật hướng dẫn test (mục 5.x của `HUONG_DAN_TEST.md`)
+- [x] Rà soát toàn nhánh; sửa 2 lỗi nghiêm trọng và 3 lỗi quan trọng (211/211 test qua)
+- [ ] Chạy bộ test tính cách sau khi sửa và ghi số liệu
+- [ ] Viết báo cáo hoàn thành
+- [ ] Merge vào `main` + push GitHub *(chờ anh đồng ý)*
+
+### Phát hành
+- [ ] Chạy thử toàn bộ app (chế độ Thường + Live + Opera)
+- [ ] Gắn tag phiên bản (mới có `v1.0.0`, `v1.1.0`) và push tag. Kiểm tra không lọt API key / lịch sử chat
+- [ ] Cập nhật số phiên bản app (`package.json` đang ghi `1.0.0`) và README (đang mô tả bản cơ bản)
+- [x] Thêm test tự động vào repo: `npm test` = `node --test tests/`, hiện 211 test
+- [ ] Reload Extension 2.3.0 trong `opera://extensions` + khởi động lại app, thử YouTube / Facebook / Zalo thật
+- [x] Bật LLM dự phòng `gemini-3.1-flash-lite` *(đã bật; giờ nằm ở Cài đặt → Model AI → Dự phòng khi model chính lỗi)*
+- [ ] Đóng gói bộ cài mới + cập nhật `HUONG_DAN_CAI_DAT.md`
+- [ ] Sửa `start.bat` (dòng đầu có `zz` thừa)
+
+---
+
+## Giai đoạn 1 — Nói và nhìn ổn định ✅
+
+### Chặng 1 — Nền tảng (v1.0.0)
+
+**Trò chuyện bằng giọng nói**
+- [x] Mic + nhận diện giọng nói, lọc tiếng ồn, mặc định tắt mic khi mở app
+- [x] Chuyển giọng nói thành chữ (nhiều nhà cung cấp), lọc lỗi "nghe nhầm" khi im lặng
+- [x] AI trả lời dạng stream, ngắt câu mượt, tách cảm xúc / ghi nhớ ra khỏi lời thoại
+- [x] Đọc thành tiếng (MiniMax, tự chuyển sang Edge TTS khi lỗi) + nhép miệng theo giọng
+
+**Nhìn màn hình**
+- [x] Chọn màn hình / cửa sổ, có ảnh xem trước
+- [x] Phát hiện màn hình thay đổi chính xác hơn (kể cả thay đổi nhỏ, nền tối)
+- [x] 3 chế độ: chỉ nói khi cần / cổ vũ năng nổ / chỉ xem khi được hỏi
+- [x] Tự gửi kèm ảnh màn hình khi người dùng hỏi về màn hình
+
+**Giao diện (4 cửa sổ)**
+- [x] Nhân vật 3D trong suốt, luôn trên cùng, kéo thả, co giãn, rê chuột vào thì mờ đi
+- [x] Chỉnh vị trí / xoay / zoom nhân vật, nạp model VRM và hoạt họa riêng
+- [x] Cửa sổ Cài đặt tách riêng API key và tùy chỉnh, có nút test từng nhà cung cấp, thử mic
+- [x] Cửa sổ Chat nổi cạnh nhân vật, đồng bộ theo thời gian thực
+- [x] Thanh HUD đáy màn hình hiện sóng âm khi nói
+
+**Sửa lỗi**
+- [x] Cuộn trang Cài đặt, vỡ giao diện Chat, âm thanh không tự phát
+- [x] Kẹt nút Dừng, lộ tag ra khung thoại, nhìn màn hình bị im lặng
+
+### Chặng 1.1 — Tinh chỉnh (v1.1.0)
+- [x] Ngắt lời nhân vật khi đang nói nhạy hơn
+- [x] Đọc đúng từ kỹ thuật / tiếng Anh / đơn vị sang tiếng Việt + từ điển phát âm tự thêm
+- [x] Nhân vật nháy mắt, liếc mắt, quay đầu theo con trỏ chuột (có bật/tắt)
+- [x] 5 cử chỉ: vẫy tay, nghiêng đầu, nhún, lắc đầu nũng, gật đầu
+
+---
+
+## Giai đoạn 2 — Nâng cao
+
+> **Mục tiêu:** từ trợ lý biết nói / nhìn → nhân vật đồng hành có trí nhớ dài hạn, cảm xúc liền mạch, biết dùng công cụ, có chế độ Live và nhiều giác quan mới.
+>
+> **Nguyên tắc:**
+> - Không làm hỏng chế độ Thường (giọng clone MiniMax / Edge, chi phí thấp)
+> - Mọi tính năng lớn đều có công tắc bật / tắt trong Cài đặt, chạy như module riêng
+> - Dữ liệu cá nhân (log, ký ức, cảm xúc, API key) chỉ ở máy; gói chia sẻ không bao giờ chứa key
+
+### Chặng 2.1 — Vận hành & độ bền (v1.2.0) ✅
+
+**Log & chẩn đoán**
+- [x] Log lỗi / cảnh báo lưu ra file, giới hạn dung lượng, tự xoay vòng
+- [x] Log độ trễ từng khâu: mic → STT → LLM → TTS → phát tiếng
+- [x] Tự che API key trong log
+- [x] Nút mở thư mục log + xuất báo cáo chẩn đoán
+
+**Theo dõi chi phí**
+- [x] Đếm token LLM, số giây mic, số ký tự TTS, số ảnh gửi Vision — theo ngày / tháng
+- [x] Bảng đơn giá chỉnh được → ước tính chi phí USD (hôm nay / tháng / tất cả)
+
+**Tự phục hồi**
+- [x] Tự thử lại khi lỗi mạng / quá tải / timeout (không thử lại khi đã trả lời dở)
+- [x] LLM dự phòng, STT dự phòng, TTS dự phòng (MiniMax → Edge)
+- [x] Hiện nhãn "dự phòng" trên giao diện khi đang chạy backup
+
+**Tiện ích**
+- [x] Xuất / nhập file cấu hình chung *(giờ ở Cài đặt → Sao lưu)*
+
+### Chặng 2.1b — Ổn định model & fallback ✅
+> Báo cáo: [bao-cao/2026-12-08-2.1b-model-on-dinh.md](bao-cao/2026-12-08-2.1b-model-on-dinh.md)
+- [x] Chuyển sang model dự phòng dưới 1 giây khi lỗi, tối đa 8 giây khi treo
+- [x] Model dự phòng chậm thì gửi song song thêm 1 yêu cầu, bên nào trả lời trước thắng
+- [x] Thử lại nhanh khi lỗi server
+- [x] Sửa lỗi `gemini-3.1-flash-lite` treo hơn 60 giây (tắt phần suy nghĩ)
+- [x] Chuỗi model trí nhớ chạy nền: 3.1 Flash Lite → Gemma 26B → Gemma 31B; Gemma bỏ thẻ suy nghĩ
+- [x] Bộ đếm lượt gọi lưu lại giữa các lần mở app (`data/router-state.json`)
+- [x] Ghi log khi câu trả lời bị cắt giữa chừng
+- [x] Lọc lệnh công cụ bị model viết nhầm thành chữ (`[vrm_action …]`)
+- [x] Test không ghi vào log thật
+
+### Chặng 2.1c — Giảm độ trễ giọng nói ⬜
+- [ ] Rút ngắn thời gian mỗi lượt (hiện 17–26 giây, chữ đầu 4–9 giây)
+- [ ] Giải quyết TTS: MiniMax hết credit, Edge mất khoảng 5 giây mới ra tiếng
+- [ ] Bước đầu: đo trong 4–9 giây chờ tiếng đầu, phần nào do model, phần nào do giọng đọc
+
+### Chặng 2.2 — Bộ não (v1.3.0)
+
+#### 2.2A — Nhiều nhân vật & giao diện Chat mới ✅
+- [x] Mỗi nhân vật có hồ sơ riêng: tên, avatar, model VRM, tính cách, giọng nói, ký ức
+- [x] Nhiều cuộc hội thoại cho mỗi nhân vật, tự đặt tiêu đề
+- [x] Bật / tắt chia sẻ trí nhớ dài hạn cho từng đoạn chat
+- [x] Tự chuyển dữ liệu cũ sang cấu trúc mới, không mất tin nhắn / ký ức
+- [x] Chat mới: thanh avatar để đổi nhân vật nhanh + nút tạo nhân vật
+- [x] Màn hình trò chuyện: mốc thời gian, đồng hồ dung lượng bối cảnh, nút nhìn màn hình, mic
+- [x] Màn hình danh sách hội thoại: tìm kiếm tiếng Việt không dấu, tạo / đổi tên / xóa
+- [x] Cài đặt → Quản lý nhân vật: tạo / sửa / nhân bản / xóa, chọn avatar, VRM, giọng riêng
+
+#### 2.2B — Trí nhớ 4 tầng & nén bối cảnh ✅
+- [x] Trí nhớ ngắn hạn: giữ nguyên văn khoảng 10–14 lượt gần nhất
+- [x] Tóm tắt cuộn cho từng đoạn chat
+- [x] Hồ sơ lõi: thông tin quan trọng về người dùng, tự thêm / sửa / xóa, không đụng vào mục đã ghim
+- [x] Nhật ký sự kiện: tự tóm tắt hội thoại cũ, chạy ngầm sau khi trả lời xong
+- [x] Cho phép dùng model rẻ riêng để nén ký ức, có giới hạn ngân sách bối cảnh
+- [x] Chỉ lấy vài ký ức liên quan đến câu đang nói, tìm theo từ khóa không dấu
+- [x] Cài đặt → Trí nhớ: xem, sửa, ghim ký ức quan trọng
+- [x] Hiển thị dung lượng bối cảnh trên Chat và tab Trí nhớ
+- [ ] Tìm ký ức theo nghĩa (embedding) khi kho ký ức lớn → chuyển sang 2.2J
+
+#### 2.2C — Cảm xúc & mối quan hệ ✅
+- [x] 3 kiểu tính cách có sẵn (tsundere / ngọt ngào / hài hước) + tự viết tính cách riêng
+- [x] Tâm trạng, năng lượng, độ thân thiết lưu bền, riêng cho từng nhân vật
+- [x] Đếm chuỗi ngày trò chuyện liên tục
+- [x] AI tự cập nhật tâm trạng kèm lý do
+- [x] Có quán tính (dỗi kéo dài vài lượt) + biết người dùng vắng mặt bao lâu
+- [x] Biểu cảm nền của VRM theo tâm trạng, chỉnh tay / reset trong Cài đặt
+- [x] Sự kiện quan hệ: giận lâu, làm lành, kỷ niệm *(làm ở 2.2H, chờ merge)*
+- [x] Tính cách thay đổi dần theo độ thân thiết *(làm ở 2.2G)*
+
+#### 2.2D — Function tools ✅
+**Khung tool**
+- [x] Gọi tool nhiều vòng mỗi lượt (giới hạn 2–10), tự quay về chat thường nếu model không hỗ trợ tool
+- [x] Câu "đợi em tra xíu nha…" khi tool chạy chậm
+- [x] 3 kiểu phản hồi sau khi làm việc: bình thường / ngắn gọn / im lặng
+- [ ] Cắm MCP server làm nguồn tool ngoài
+
+**Tool trong máy**
+- [x] Nhân vật tự đổi biểu cảm / cử chỉ
+- [x] Điều khiển nhạc: play / pause / chuyển bài / âm lượng / tắt tiếng
+- [x] Chạy lệnh PowerShell, có hộp **hỏi xác nhận** trước mỗi lệnh (tùy chọn "Hỏi anh xác nhận", đang bật)
+
+**Internet**
+- [x] Tìm kiếm web (không cần key) và đọc tóm tắt trang
+
+**Điều khiển trình duyệt (Opera Extension)**
+- [x] Extension kết nối an toàn với app (chỉ máy mình, có mã khóa, chặn nguồn lạ)
+- [x] Click / gõ như người thật, đọc trang và đánh số phần tử để thao tác
+- [x] Chặn trang nhạy cảm, ưu tiên dùng lại tab đang mở, tự rút gọn để tiết kiệm token
+- [x] YouTube: trang chủ, chủ đề, tìm, phát / tạm dừng, chọn video, xem bài đang phát (Extension 2.3.0: click đúng chỗ hơn, bỏ trang Xu hướng vì YouTube chuyển hướng)
+- [x] Facebook / Messenger: nhắn tin, gọi, đọc tin, lướt feed, thông báo
+- [x] Chọn người nhận linh hoạt (FB / Zalo): AI tự chọn trong danh sách đang hiện, nhớ biệt danh ("mẹ", "sếp"…), kiểm tra lại tên trên đầu khung chat trước khi gửi
+- [x] Zalo Web: tìm người theo tên gần đúng (bỏ dì / cô / chú…), nhắn, gọi, đọc tin chưa đọc
+- [x] An toàn: chưa nói nội dung thì chỉ mở chat, không tự gửi; tùy chọn hỏi lại trước khi gửi / gọi
+
+#### 2.2E — Mic thông minh hơn ✅
+- [x] 3 chế độ mic: tắt / tự nghe / nhấn để nói
+- [x] Nhận diện giọng nói offline (Silero), tự lùi về cách cũ nếu không tải được
+- [x] Chống tiếng "click" lẻ, giới hạn câu tối đa 20 giây
+- [x] Không nghe tiếp trong lúc đang chuyển giọng thành chữ
+- [x] Chống bắt nhầm nhạc / YouTube / game đang phát trên máy (3 chế độ)
+- [x] Phím tắt bật / tắt mic toàn máy (mặc định `Alt+V`)
+- [x] Đọc trước câu kế tiếp để nói liền mạch hơn
+
+#### 2.2F — Nâng cấp bộ não (đợt 1) ✅
+> Nghiên cứu: `reports/Thiết kế bộ não bạn gái ảo.md` (Mem0, Letta, Zep, LD-Agent, Replika, Nomi…) — 15 khuyến nghị, đợt 1 làm khuyến nghị 1–5
+> [Thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [Báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md)
+- [x] Task 0 — Định tuyến model cho gói free:
+  - lượt nền chạy chuỗi model riêng, không ăn quota chat;
+  - model bị 429/503 thì "nghỉ" và chuyển dự phòng ngay.
+
+  Chuỗi hiện tại: 3.1 Flash Lite → Gemma 26B → Gemma 31B.
+- [x] Task 1 — Fact đã ghim không bao giờ bị xóa (tối đa 30 ghim), sửa / xóa / ghim theo id
+- [x] Task 2 — Kho ký ức của Lym: lời hứa, biệt danh, quan điểm, chuyện riêng, thói quen, ngày kỷ niệm
+- [x] Task 3 — Trích fact kiểu Mem0 chạy nền (thêm / sửa / xóa / giữ theo id), tag `[memory]` chỉ còn là gợi ý
+- [x] Task 4 — Nối lượt trích vào Thường + Live; lượt nén viết lại khối "Lym hiện tại"
+- [x] Task 5 — Prompt mới: "Bản thân em" / "Em hiện tại" / "Ký ức của em" + ghi lại ký ức đã dùng
+- [x] Task 6 — Tạm biệt không níu kéo, chỉ nói nhớ khi anh quay lại, dỗi tối đa 2 lượt
+- [x] Task 7 — Bảng "Lym đang nhớ gì" trong Cài đặt → Trí nhớ
+- [x] Task 8 — Script đánh giá tạm biệt bằng LLM thật (`npm run eval:goodbye`) + kiểm tra tổng
+
+> [!note] Quota gói free Gemini
+> - 3.5 Flash Lite: 15 lượt/phút, 500 lượt/ngày.
+> - 3.1 Flash Lite: 15/500, quota riêng.
+> - Gemma 4: 30 lượt/phút, 14.4K lượt/ngày, nhưng hay 503.
+> - Live: không giới hạn ngày.
+> - Reset lúc 0h giờ Pacific, khoảng 14–15h chiều giờ VN.
+
+#### 2.2G — Bộ não đợt 2: Tính cách ổn định ✅
+> Khuyến nghị 6, 12, 15 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [Báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md)
+- [x] Thẻ nhắc vai mỗi lượt, để chat lâu không trôi về giọng trợ lý
+- [x] Cách thể hiện tính cách đổi theo 4 mức thân, lõi tính cách giữ nguyên
+- [x] Thanh trượt "Mở lòng" và "Trêu chọc" (đổi tính cách mẫu thì về mặc định)
+- [x] Khôi phục 10 phiên bản tính cách gần nhất
+- [x] Bộ test chấm điểm tính cách `npm run eval:persona` (đúng vai / liền mạch / tự nhiên)
+- [x] Live Mode có nhắc vai lúc kết nối
+- [ ] Nhắc vai giữa phiên Live
+
+#### 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ 🔄
+> Khuyến nghị 8, 9, 11 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · Nhánh `feat/lym-dot-3`
+- [x] Độ thân tăng chậm theo buổi trò chuyện (không theo từng câu), tối đa +3/ngày, vắng hơn 7 ngày thì phai nhẹ
+- [x] Độ ấm áp thay đổi nhanh: tụt khi bị tổn thương, hồi khi làm lành
+- [x] Cảm xúc từng lượt tự phai dần, đưa vào lời Lym bằng chữ (không có số)
+- [x] Chuyện cảm xúc mạnh được ghi vào nhật ký (tối đa 1 lần / 6 giờ) thay vì quên sau 8 giờ
+- [x] Dỗi có trạng thái: tổn thương → dỗi → làm lành; giảm dần, tối đa 12 giờ, nghỉ 2 giờ giữa hai lần
+- [x] Không dỗi khi anh đang buồn / mệt (ngay đúng lượt đó); anh xin lỗi là làm lành ngay
+- [x] Không bắt nhầm câu vô hại ("xem phim đi", "thôi bỏ đi") là câu nặng lời
+- [x] Kiểu dỗi theo tính cách: tsundere chối, ngọt ngào tủi, hài hước dỗi đùa
+- [x] Ngày kỷ niệm 7 / 30 / 100 / 365 / 500 / 1000 ngày quen nhau
+- [x] Cài đặt hiện cảm xúc bằng lời, trạng thái dỗi, số ngày quen nhau
+- [x] Bộ test `eval:persona` dùng tâm trạng thật
+- [ ] Chạy eval, viết báo cáo, merge *(xem "Việc cần làm ngay")*
+- [ ] Cập nhật cảm xúc / dỗi giữa phiên Live (hiện Live chỉ nạp lúc kết nối)
+
+#### 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn ⬜
+> Khuyến nghị 13, 10, 14
+- [ ] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ ("hôm qua anh đi phỏng vấn sao rồi?")
+- [ ] Im lặng khi anh đang chơi game / gõ / họp; có công tắc và thanh tần suất
+- [ ] Tự ngẫm: rút ra nhận định về mối quan hệ từ nhật ký
+- [ ] Gợi ý đi ngủ khi chat khuya dài, thống kê giờ dùng mỗi ngày
+- [ ] Thoát vai và đưa đường dây nóng khi có dấu hiệu tự hại
+- [ ] Lym được phép không đồng ý, không chiều theo mọi thứ
+
+#### 2.2J — Bộ não đợt 5: Nhớ theo nghĩa ⬜
+> Khuyến nghị 7
+- [ ] Tìm ký ức theo nghĩa (embedding) kết hợp từ khóa, thử với tiếng Việt không dấu và teencode
+
+### Chặng 2.3 — Live Mode (v1.4.0) ✅
+- [x] Chế độ Live chạy song song chế độ Thường, có nút `LIVE` trên thanh nổi
+- [x] Nói chuyện 2 chiều trực tiếp, nhép miệng, ngắt lời được
+- [x] Live dùng chung trí nhớ, tâm trạng; nhớ 8 tin gần nhất khi mới vào
+- [x] Lưu lời thoại Live vào đoạn chat, cập nhật tâm trạng và ký ức như chế độ Thường
+- [x] Tự nối lại phiên mượt khi kết nối sắp hết hạn / bị ngắt
+- [x] Gọi tool trong Live mà không ngắt mạch hội thoại
+- [x] Gửi khung hình màn hình vào Live
+- [x] Không gửi âm thanh khi im lặng (tiết kiệm tiền)
+- [x] Chọn model thường hoặc model suy nghĩ sâu (thấp / vừa / cao)
+- [x] Chọn giọng gốc Gemini hoặc giọng clone MiniMax (tự dự phòng Edge)
+
+#### 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 (v1.4.x) ✅
+- [x] Đã push. Chưa chạy thử Opera thật (xem "Phát hành")
+
+### Chặng 2.3b — Thiết kế lại cửa sổ Cài đặt ✅
+> [Thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [Báo cáo](bao-cao/2026-12-08-2.3b-cai-dat-thiet-ke-lai.md)
+- [x] 4 nhóm / 11 mục, mỗi cài đặt chỉ nằm ở một chỗ
+- [x] Ô tìm kiếm hiểu từ đồng nghĩa, bấm là nhảy tới đúng ô
+- [x] Thông số kỹ thuật gập vào "Nâng cao"
+- [x] Tổng quan: dịch vụ nào ổn, model nào đang nghỉ / hết lượt, 3 lỗi mới nhất
+- [x] Mọi ô chọn model là danh sách sổ xuống
+- [x] Nút Lưu chỉ hiện khi có thay đổi
+
+### Chặng 2.4 — Tính năng lớn & Cloud (v2.0.0) ⬜
+*Thứ tự dự kiến, dễ trước khó sau:*
+- [ ] Gói nhân vật `.lympack`: VRM + avatar + tính cách + từ điển phát âm, xuất / nhập / sao lưu cloud (không kèm API key)
+- [ ] Camera / webcam: nhân vật nhìn biểu cảm, bối cảnh người dùng (dùng lại phần nhìn màn hình)
+- [ ] Cảm nhạc: bắt nhịp nhạc đang phát → nhún nhảy, gật đầu, đổi biểu cảm (dùng lại phần bắt âm thanh hệ thống)
+- [ ] Phiên dịch song ngữ realtime (Anh / Nhật / Trung ↔ Việt) + phụ đề trên HUD
+- [ ] Discord: tham gia voice chat, nghe và trả lời mọi người
+- [ ] Chơi game Minecraft, dùng chung tính cách và ký ức
+
+### Giọng & người thân 🔍 (side quest, anh trao đổi ở phiên riêng)
+> Nghiên cứu:
+> - `reports/Nhận giọng và xưng hô.md`
+> - `reports/Nhân cách nhiều vai xã hội.md` *(chưa commit)*
+>
+> Thiết kế: `docs/superpowers/specs/2026-12-08-nhan-cach-nhieu-vai-design.md`: "Một Lym, nhiều người nghe". Chờ anh duyệt, chưa commit.
+- [ ] Nói chuyện với mẹ anh qua loa ngoài:
+  - biết đang nói với ai: code giữ chế độ `solo` / `guest` / `shared`, không để LLM đoán;
+  - xưng hô đúng (cháu–bác, con–mẹ);
+  - nhớ riêng từng người, lọc chuyện riêng của anh bằng code;
+  - nói rõ mình là AI.
+- [ ] Nhận ra giọng của anh, chạy trên máy *(bản thiết kế hiện tại chốt **không** nhận giọng; cần khử vọng trước nếu làm sau)*
+
+---
+
+## 🐞 Lỗi tồn đọng (từ các báo cáo)
+- [ ] Cả 2 model cùng hỏng thì báo sai nguyên nhân lỗi (báo cáo 2.1b)
+- [ ] Bảng model ở Tổng quan hiện model tên sai là "Ổn" (báo cáo 2.3b)
+- [ ] Bộ test tính cách chấm quá dễ (gần điểm tối đa) → cần giám khảo khắt khe hơn (báo cáo 2.2G)
+- [ ] Một lần Lưu có thể tạo 2 bản lịch sử tính cách (báo cáo 2.2G)
+- [ ] Nút Khôi phục tính cách thiếu xử lý lỗi, có thể ghi đè chỉnh sửa chưa lưu (báo cáo 2.2G)
+- [ ] Luật bắt lỗi "tôi / bạn" bắt nhầm "bạn thân", "bạn ấy" (báo cáo 2.2G)
+- [ ] Câu trả lời đôi khi bị cụt, chưa rõ nguyên nhân *(đã có log để bắt)* (báo cáo 2.1b)
+- [ ] Đợt 3: câu ngày kỷ niệm có trong prompt cả ngày (Lym có thể nhắc nhiều lần); "anh mệt", "buồn ghê" chưa được nhận là đang buồn; Live chưa cập nhật dỗi giữa phiên *(báo cáo 2.2H khi xong)*
+
+## Ý tưởng khác
+- [ ] Đưa dự án lên Android
+- [ ] Cư xử giống người nhất có thể
+
+## Lưu ý an toàn khi push
+- Cấu hình, ký ức, log, dữ liệu nhân vật (`data/`) đều nằm trong `.gitignore`
+- Trước mỗi lần release: rà lại file sẽ commit, đảm bảo không lọt API key hay lịch sử chat (Claude quét mẫu `AIza…`, `sk-…`, `gsk_…` trước mỗi lần push)
 
 ---
 
@@ -27,90 +372,26 @@ Cập nhật lần cuối: 2026-12-08.
 
 | Thư mục / file | Dùng để |
 |---|---|
-| `docs/ROADMAP.md` (file này) | Kế hoạch tổng: giai đoạn → tính năng → trạng thái, kèm link |
-| `docs/superpowers/specs/` | Thiết kế của từng tính năng: vì sao, mục tiêu, không làm gì, quyết định |
+| `docs/ROADMAP.md` (file này) | Kế hoạch tổng + checklist: chặng → tính năng → việc nhỏ, kèm link |
+| `docs/superpowers/specs/` | Thiết kế từng tính năng: vì sao, mục tiêu, không làm gì, quyết định |
 | `docs/superpowers/plans/` | Kế hoạch chi tiết từng task (test trước, rồi code) |
-| `docs/bao-cao/` | **Báo cáo hoàn thành** của mỗi tính năng: đã làm gì, số liệu, quyết định, việc để lại. Mẫu: [`_MAU.md`](bao-cao/_MAU.md) |
+| `docs/bao-cao/` | **Báo cáo hoàn thành** mỗi chặng. Tên file: `YYYY-MM-DD-<mã chặng>-<tên>.md`, theo mẫu [`_MAU.md`](bao-cao/_MAU.md) |
 | `docs/HUONG_DAN_TEST.md` | Cách anh tự setup và test từng tính năng |
-| `reports/`, `research_notes/` | Báo cáo nghiên cứu (đọc khi thiết kế tính năng mới) |
-| `CLAUDE.md` (gốc repo) | Quy tắc làm việc cho Claude |
+| `reports/`, `research_notes/` | Báo cáo nghiên cứu |
+| `CLAUDE.md` (gốc repo) | Quy tắc và quy trình làm việc cho Claude |
 
 **Ký hiệu trạng thái:**
-- ✅ xong và đã merge
+- ✅ xong và đã push
 - 🔄 đang làm
 - 🔍 nghiên cứu xong, chưa lên kế hoạch
 - ⬜ chưa bắt đầu
 - ⏸ tạm hoãn
 
-**Mã tính năng:** `<giai đoạn>.<số>`, ví dụ `1.3`. Tính năng lớn có thể chia nhỏ tiếp: `1.3.a`, `1.3.b`.
-
----
-
-## Giai đoạn 0: Nền tảng (v1.0 → v1.1) ✅
-
-Xong ngày 07/12/2026, trước khi có tài liệu kiểu này. Xem `README.md`.
-
-- Nhân vật VRM trong cửa sổ nổi, chat nổi, HUD giọng nói, mờ khi rê chuột.
-- Nghe:
-  - micro hands-free (Silero VAD), ngắt lời (barge-in);
-  - STT bằng Groq hoặc Gemini.
-- Nói: MiniMax TTS, dự phòng bằng Edge TTS, chuẩn hóa phát âm.
-- Xem màn hình (Vision Watch), Live Mode (Gemini Live).
-- Công cụ: biểu cảm VRM, điều khiển nhạc, PowerShell, Opera Bridge (YouTube, Facebook, Zalo).
-- Nhiều nhân vật, nhiều đoạn chat, trí nhớ 4 tầng bản đầu.
-
-## Giai đoạn 1: Bộ não Lym
-
-Nguồn: [reports/Thiết kế bộ não bạn gái ảo.md](../reports/Thiết%20kế%20bộ%20não%20bạn%20gái%20ảo.md), gồm 15 khuyến nghị. Thứ tự các đợt đã chốt với anh.
-
-| Mã | Tính năng | Khuyến nghị | Trạng thái | Tài liệu |
-|---|---|---|---|---|
-| 1.1 | Đợt 1: trí nhớ kiểu Mem0, fact ghim, ký ức của Lym, bảng "Lym đang nhớ gì", quy tắc tạm biệt | 1–5 | ✅ | [thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [báo cáo](bao-cao/2026-12-08-1.1-dot-1-bo-nao.md) |
-| 1.2 | Đợt 2: tính cách ổn định (thẻ nhắc vai, tính cách theo mức thân, thanh trượt, lịch sử phiên bản, bộ test `eval:persona`) | 6, 12, 15 | ✅ | [thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bao-cao/2026-12-08-1.2-dot-2-tinh-cach.md) |
-| 1.3 | Đợt 3: cảm xúc và quan hệ (độ thân chậm theo buổi, cảm xúc nhanh bằng lời, dỗi/làm lành có trạng thái, ngày kỷ niệm) | 8, 9, 11 | 🔄 | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) |
-| 1.4 | Đợt 4: Lym chủ động nhắn, Lym tự ngẫm lại, an toàn và sức khỏe tinh thần | 13, 10, 14 | ⬜ | — |
-| 1.5 | Đợt 5: tìm ký ức theo nghĩa (embedding) | 7 | ⬜ | — |
-
-## Giai đoạn 2: Model và độ ổn định
-
-| Mã | Tính năng | Trạng thái | Tài liệu |
-|---|---|---|---|
-| 2.1 | Định tuyến model gói free (đếm lượt/phút và lượt/ngày, nghỉ khi lỗi 429/503, chừa quota cho chat) | ✅ | trong [báo cáo 1.1](bao-cao/2026-12-08-1.1-dot-1-bo-nao.md) |
-| 2.2 | Ổn định model:<br>• tắt suy nghĩ cho 3.1 Flash Lite<br>• chuỗi model trí nhớ<br>• fallback chuyển nhanh, bộ canh treo 8 giây<br>• thử lại nhanh khi 5xx<br>• gửi song song cho dự phòng<br>• lưu bộ đếm lượt gọi<br>• ghi câu bị cắt<br>• lọc lệnh công cụ giả | ✅ | [báo cáo](bao-cao/2026-12-08-2.2-model-on-dinh.md) |
-| 2.3 | Giảm độ trễ giọng nói. Mỗi lượt đang mất 17–26 giây, chữ đầu mất 4–9 giây; MiniMax hết credit, Edge chậm | ⬜ | ghi chú trong [báo cáo 2.2](bao-cao/2026-12-08-2.2-model-on-dinh.md) |
-
-## Giai đoạn 3: Giao diện
-
-| Mã | Tính năng | Trạng thái | Tài liệu |
-|---|---|---|---|
-| 3.1 | Thiết kế lại cửa sổ Cài đặt:<br>• 11 mục, 4 nhóm<br>• ô tìm kiếm<br>• phần Nâng cao<br>• Tổng quan có trạng thái model<br>• ô chọn model dạng danh sách | ✅ | [thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [báo cáo](bao-cao/2026-12-08-3.1-cai-dat-thiet-ke-lai.md) |
-
-## Giai đoạn 4: Giọng và người thân (side quest)
-
-Anh sẽ trao đổi riêng. Nghiên cứu: [reports/Nhận giọng và xưng hô.md](../reports/Nhận%20giọng%20và%20xưng%20hô.md).
-
-| Mã | Tính năng | Trạng thái | Ghi chú |
-|---|---|---|---|
-| 4.1 | Nhận ra giọng của anh: sherpa-onnx, model CAM++ khoảng 30 MB, chạy trên máy | 🔍 | Phải khử vọng (echo) trước. Giọng Việt và câu ngắn làm sai số tăng |
-| 4.2 | Nói chuyện với mẹ anh qua điện thoại bật loa: code giữ trạng thái "đang nói với ai", xưng cháu–bác hoặc con–mẹ, nhớ riêng từng người | 🔍 | Không để LLM tự đoán đang nói với ai. Lym phải nói rõ mình là AI |
-
-## Giai đoạn 5: Phát hành
-
-| Mã | Tính năng | Trạng thái |
-|---|---|---|
-| 5.1 | Đóng gói bản v1.2.0 (bộ cài, cập nhật `HUONG_DAN_CAI_DAT.md`) | ⬜ |
-
----
-
-## Việc tồn đọng (lỗi nhỏ đã biết, chưa sửa)
-
-Danh sách đầy đủ nằm trong mục "Việc để lại" của từng báo cáo. Những việc đáng làm sớm:
-
-- **Thông báo lỗi khi cả hai model cùng hỏng** ghi "404" của model chính, trong khi nguyên nhân thật là model dự phòng (báo cáo 2.2).
-- **Bộ test `eval:persona` chấm gần trần (2.00)**, nên chưa phân biệt được trước và sau. Cần giám khảo khắt khe hơn hoặc chấm so sánh từng cặp (báo cáo 1.2).
-- **Một lần Lưu có thể sinh 2 bản lịch sử tính cách** khi đổi tính cách mẫu và thanh trượt cùng lúc (báo cáo 1.2).
-- **Bảng model ở Tổng quan hiện model tên sai** (ví dụ `adadd`) là "Ổn" (báo cáo 3.1).
+**Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
-
-- 2026-12-08: tạo kế hoạch tổng. Chốt thứ tự đợt 2 → 3 → 4 → 5. Tách "nhận giọng + người thân" thành giai đoạn 4 (side quest).
+- 2026-12-08: tạo kế hoạch tổng. Gộp checklist anh ghi ngoài dự án vào đây, dùng số chặng của anh. Đối chiếu với code:
+  - dự phòng LLM đã bật;
+  - số test 211;
+  - đã có tag `v1.0.0` và `v1.1.0`.
+- 2026-12-08: thứ tự bộ não: đợt 2 → 3 → 4 → 5. "Giọng & người thân" là side quest. Bản thiết kế side quest chốt không nhận giọng.
