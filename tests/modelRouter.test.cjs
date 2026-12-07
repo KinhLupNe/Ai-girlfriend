@@ -294,3 +294,62 @@ test('createStallWatchdog: chunk đến đều thì không abort; im quá idleMs
   assert.equal(dog.stalled, true);
   dog.stop();
 });
+
+test('fallback bị 503 (quá tải tạm thời) → thử lại fallback 1 lần ngay', async () => {
+  const calls = [];
+  let fbTries = 0;
+  const t0 = Date.now();
+  const out = await runWithRetryAndFallback({
+    primaryTarget: PRIMARY,
+    fallbackTarget: FALLBACK,
+    execute: async (target) => {
+      calls.push(target.model);
+      if (target === PRIMARY) throw httpError(404, 'not found');
+      fbTries += 1;
+      if (fbTries === 1) throw httpError(503, 'overloaded');
+      return 'ok';
+    }
+  });
+  assert.deepEqual(calls, [PRIMARY.model, FALLBACK.model, FALLBACK.model]);
+  assert.equal(out.value, 'ok');
+  assert.equal(out.usedFallback, true);
+  assert.ok(Date.now() - t0 < 1500, 'không được chờ lâu');
+});
+
+test('fallback bị 429 → không thử lại (hết lượt thì thử lại cũng vô ích)', async () => {
+  const calls = [];
+  await assert.rejects(
+    runWithRetryAndFallback({
+      primaryTarget: PRIMARY,
+      fallbackTarget: FALLBACK,
+      execute: async (target) => {
+        calls.push(target.model);
+        if (target === PRIMARY) throw httpError(404, 'not found');
+        throw httpError(429, 'PerMinute');
+      }
+    }),
+    /Fallback/
+  );
+  assert.deepEqual(calls, [PRIMARY.model, FALLBACK.model]);
+});
+
+test('fallback bị treo (watchdog cắt) → thử lại fallback 1 lần', async () => {
+  let fbTries = 0;
+  const out = await runWithRetryAndFallback({
+    primaryTarget: PRIMARY,
+    fallbackTarget: FALLBACK,
+    execute: async (target) => {
+      if (target === PRIMARY) throw httpError(503, 'overloaded');
+      fbTries += 1;
+      if (fbTries === 1) {
+        const err = new Error('LLM fallback không phản hồi sau 8s');
+        err.name = 'AbortError';
+        err.stalled = true;
+        throw err;
+      }
+      return 'ok';
+    }
+  });
+  assert.equal(fbTries, 2);
+  assert.equal(out.value, 'ok');
+});

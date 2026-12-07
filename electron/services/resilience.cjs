@@ -91,6 +91,17 @@ function createStallWatchdog({ controller, firstChunkMs = 8000, idleMs = 10000 }
 
 // How long a primary that went quiet rests before chat tries it again.
 const STALL_COOLDOWN_MS = 60 * 1000;
+// Pause before the fallback's one quick second try.
+const FALLBACK_RETRY_DELAY_MS = 400;
+
+// Server-side hiccups worth one more try: 5xx overload, a stalled stream,
+// or a network error. Not 429 (quota) and not other 4xx (bad request/model).
+function isTransientServerError(err, externalSignal) {
+  if (!isRetryableError(err, externalSignal)) return false;
+  const status = Number(err?.status || err?.statusCode || 0) ||
+    Number((String(err?.message || '').match(/HTTP\s+(\d{3})\b/i) || [])[1] || 0);
+  return status !== 429 && status !== 408;
+}
 
 async function runWithRetryAndFallback({
   moduleName = 'service',
@@ -181,20 +192,40 @@ async function runWithRetryAndFallback({
       to: fallbackTarget?.label || 'fallback',
       error: lastError?.message || 'Primary failed'
     });
+    const fallbackResult = (value, extra) => ({
+      value,
+      target: fallbackTarget,
+      attempts: attempts + extra,
+      usedFallback: true,
+      fallbackFrom: primaryTarget?.label || 'primary',
+      fallbackTo: fallbackTarget?.label || 'fallback',
+      fallbackReason: lastError?.message || ''
+    });
     try {
-      const value = await runTarget(fallbackTarget);
-      return {
-        value,
-        target: fallbackTarget,
-        attempts: attempts + 1,
-        usedFallback: true,
-        fallbackFrom: primaryTarget?.label || 'primary',
-        fallbackTo: fallbackTarget?.label || 'fallback',
-        fallbackReason: lastError?.message || ''
-      };
-    } catch (fbErr) {
+      return fallbackResult(await runTarget(fallbackTarget), 1);
+    } catch (firstFbErr) {
+      let fbErr = firstFbErr;
       if (isUserAborted(signal)) {
         throw fbErr;
+      }
+      // Overload (5xx), a stall or a network blip usually clears in a moment:
+      // give the fallback one quick second try. Quota (429) and 4xx won't.
+      if (isTransientServerError(fbErr, signal) && Boolean(canRetry())) {
+        onEvent?.({
+          type: 'retry',
+          module: moduleName,
+          attempt: 1,
+          maxRetries: 1,
+          target: fallbackTarget,
+          error: fbErr.message
+        });
+        try {
+          await sleepWithSignal(FALLBACK_RETRY_DELAY_MS, signal);
+          return fallbackResult(await runTarget(fallbackTarget), 2);
+        } catch (retryErr) {
+          if (isUserAborted(signal)) throw retryErr;
+          fbErr = retryErr;
+        }
       }
       const combined = new Error(
         `${lastError?.message || 'Primary failed'} | Fallback (${fallbackTarget?.label || 'fallback'}) lỗi: ${fbErr.message}`

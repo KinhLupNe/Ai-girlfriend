@@ -6,9 +6,10 @@ const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
 const { runWithRetryAndFallback, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
 
-// When a fallback model exists, the primary gets this long to start answering
-// before we give up on it and switch (measured p50 ≈ 3s on Gemini Flash Lite).
-const PRIMARY_FIRST_CHUNK_MS = 8000;
+// When a fallback model exists, each model gets this long to start answering
+// before we give up on it: the primary switches to the fallback, the fallback
+// gets one quick second try (measured p50 ≈ 3s on Gemini Flash Lite).
+const FIRST_CHUNK_MS = 8000;
 const { defaultRouter, buildHttpError, requestTuning } = require('./modelRouter.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
@@ -774,9 +775,9 @@ async function streamChatTurn({
             signal,
             startedAt,
             onDelta: emitDelta,
-            // Only the first request to the primary may fail fast: after that there
-            // is either no fallback left or text/tools already happened.
-            firstChunkTimeoutMs: fallbackTarget && target === primaryTarget && round === 0 ? PRIMARY_FIRST_CHUNK_MS : 0
+            // Only the first round may fail fast: later rounds already showed
+            // text or ran tools, so cutting them would repeat work.
+            firstChunkTimeoutMs: fallbackTarget && round === 0 ? FIRST_CHUNK_MS : 0
           });
         } catch (err) {
           if (
