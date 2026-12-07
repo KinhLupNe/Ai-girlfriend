@@ -81,3 +81,92 @@ test('describeFeeling: bằng lời, không có chữ số', () => {
   assert.ok(rm.describeFeeling({ moodLabel: 'x', emotion: null, warmth: -0.5 }).includes('chạnh lòng'));
   assert.ok(rm.describeFeeling({ moodLabel: 'x', emotion: null, warmth: 0.5 }).includes('ấm lòng'));
 });
+
+const H = 60 * 60 * 1000;
+const NORMAL = { state: 'normal', since: 0, intensity: 0, sulkTurns: 0, cooldownUntil: 0 };
+
+test('dỗi: bình thường → tổn thương → dỗi → làm lành → bình thường', () => {
+  const t0 = 1_000_000_000_000;
+  let r = rm.advanceRelation(NORMAL, { hostile: true }, t0);
+  assert.equal(r.rel.state, 'hurt');
+  assert.deepEqual(r.events, ['sulk_started']);
+  r = rm.advanceRelation(r.rel, {}, t0 + 60000);
+  assert.equal(r.rel.state, 'sulking');
+  assert.deepEqual(r.events, []);
+  r = rm.advanceRelation(r.rel, { apology: true }, t0 + 120000);
+  assert.equal(r.rel.state, 'reconciling');
+  assert.deepEqual(r.events, ['reconciled']);
+  r = rm.advanceRelation(r.rel, {}, t0 + 180000);
+  assert.equal(r.rel.state, 'normal');
+  assert.ok(r.rel.cooldownUntil >= t0 + 180000 + 2 * H - 1);
+});
+
+test('không dỗi khi đang trong 2 giờ nghỉ hoặc khi anh đang buồn', () => {
+  const t0 = 1_000_000_000_000;
+  const cooling = { ...NORMAL, cooldownUntil: t0 + H };
+  let r = rm.advanceRelation(cooling, { hostile: true }, t0);
+  assert.equal(r.rel.state, 'normal');
+  assert.deepEqual(r.events, []);
+  r = rm.advanceRelation(NORMAL, { hostile: true, distressed: true }, t0);
+  assert.equal(r.rel.state, 'normal');
+});
+
+test('đang dỗi mà anh buồn/mệt → thôi dỗi ngay', () => {
+  const t0 = 1_000_000_000_000;
+  const sulking = { state: 'sulking', since: t0, intensity: 1, sulkTurns: 1, cooldownUntil: 0 };
+  const r = rm.advanceRelation(sulking, { distressed: true }, t0 + 60000);
+  assert.equal(r.rel.state, 'normal');
+  assert.deepEqual(r.events, ['sulk_dropped']);
+});
+
+test('xin lỗi lúc bình thường không phải làm lành', () => {
+  const r = rm.advanceRelation(NORMAL, { apology: true }, 1_000_000_000_000);
+  assert.equal(r.rel.state, 'normal');
+  assert.deepEqual(r.events, []);
+});
+
+test('dỗi tự hết sau 12 giờ, và dịu xuống sau 3 lượt', () => {
+  const t0 = 1_000_000_000_000;
+  const sulking = { state: 'sulking', since: t0, intensity: 1, sulkTurns: 1, cooldownUntil: 0 };
+  let r = rm.advanceRelation(sulking, {}, t0 + 12 * H);
+  assert.equal(r.rel.state, 'normal');
+  assert.deepEqual(r.events, ['sulk_timeout']);
+  r = rm.advanceRelation({ ...sulking, sulkTurns: 2 }, {}, t0 + 60000);
+  assert.equal(r.rel.state, 'sulking');
+  assert.ok(r.rel.intensity <= 0.3, String(r.rel.intensity));
+});
+
+test('nhận ra lời xin lỗi và lúc anh buồn', () => {
+  assert.equal(rm.detectApology('anh xin lỗi em mà'), true);
+  assert.equal(rm.detectApology('Anh sai rồi, đừng giận anh nha'), true);
+  assert.equal(rm.detectApology('hôm nay đẹp trời'), false);
+  assert.equal(rm.detectDistress('hôm nay anh mệt quá'), true);
+  assert.equal(rm.detectDistress('anh thấy cô đơn ghê'), true);
+  assert.equal(rm.detectDistress('anh vừa ăn phở'), false);
+});
+
+test('câu nhắc trong prompt: theo tính cách, không có chữ số', () => {
+  assert.equal(rm.relationPromptLine(NORMAL, 'tsundere'), '');
+  for (const personality of ['tsundere', 'sweet', 'funny', 'la']) {
+    for (const state of ['hurt', 'sulking', 'reconciling']) {
+      for (const intensity of [1, 0.2]) {
+        const s = rm.relationPromptLine({ ...NORMAL, state, intensity }, personality);
+        assert.ok(s.length > 10 && !/\d/.test(s), s);
+      }
+    }
+  }
+  assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'tsundere').includes('chối'));
+  assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'sweet').includes('tủi'));
+  assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'funny').includes('đùa'));
+});
+
+test('ngày kỷ niệm: đúng mốc mới có, câu nhắc không chữ số', () => {
+  assert.equal(rm.milestoneToday('2026-11-01', '2026-12-01'), 30);
+  assert.equal(rm.milestoneToday('2026-11-01', '2026-12-02'), null);
+  assert.equal(rm.milestoneToday('2026-11-24', '2026-12-01'), 7);
+  assert.equal(rm.milestoneToday('', '2026-12-01'), null);
+  for (const n of rm.MILESTONE_DAYS) {
+    const s = rm.milestonePromptLine(n);
+    assert.ok(s.length > 10 && !/\d/.test(s), s);
+  }
+});

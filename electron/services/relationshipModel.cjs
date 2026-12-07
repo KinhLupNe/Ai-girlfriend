@@ -135,7 +135,129 @@ function describeFeeling({ moodLabel = '', emotion = null, warmth = 0 } = {}) {
   return parts.length ? `${parts.join(', ')}.` : 'bình thường, thoải mái.';
 }
 
+// ---- Sulking as a state machine — recommendation 11 ----
+// normal → hurt (the turn he says something hurtful) → sulking → reconciling
+// (he apologised) → normal. Never punishing: sulking fades within 12 hours,
+// softens after 3 turns, stops at once if he is sad or tired, and an apology
+// always ends it.
+
+const SULK_MAX_HOURS = 12;
+const SULK_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+const SULK_SOFT_AFTER_TURNS = 3;
+const SULK_SOFT_INTENSITY = 0.3;
+
+function normalizeText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const APOLOGY_RE = /\b(?:xin loi|anh sai|sorry|tha loi|dung gian|dung doi|anh hua|lan sau anh khong)\b/;
+const DISTRESS_RE =
+  /\b(?:met qua|buon qua|stress|ap luc|kiet suc|chan nan|muon khoc|co don|that bai|vo dung qua)\b/;
+
+const detectApology = (text) => APOLOGY_RE.test(normalizeText(text));
+const detectDistress = (text) => DISTRESS_RE.test(normalizeText(text));
+
+const NORMAL_RELATION = { state: 'normal', since: 0, intensity: 0, sulkTurns: 0, cooldownUntil: 0 };
+
+function toNormal(now) {
+  return { ...NORMAL_RELATION, cooldownUntil: now + SULK_COOLDOWN_MS };
+}
+
+function advanceRelation(rel, { hostile = false, apology = false, distressed = false } = {}, nowTs) {
+  const now = Number(nowTs) || 0;
+  const r = { ...NORMAL_RELATION, ...(rel || {}) };
+  const upset = r.state === 'hurt' || r.state === 'sulking';
+
+  if (r.state === 'reconciling') return { rel: toNormal(now), events: [] };
+
+  if (upset) {
+    if (apology) return { rel: { ...r, state: 'reconciling', since: now, intensity: 0 }, events: ['reconciled'] };
+    if (distressed) return { rel: toNormal(now), events: ['sulk_dropped'] };
+    const hours = nonNegative((now - Number(r.since)) / 3600000);
+    let intensity = Math.max(0, 1 - hours / SULK_MAX_HOURS);
+    if (intensity <= 0) return { rel: toNormal(now), events: ['sulk_timeout'] };
+    const sulkTurns = (Number(r.sulkTurns) || 0) + 1;
+    if (sulkTurns >= SULK_SOFT_AFTER_TURNS) intensity = Math.min(intensity, SULK_SOFT_INTENSITY);
+    return { rel: { ...r, state: 'sulking', intensity, sulkTurns }, events: [] };
+  }
+
+  if (hostile && !distressed && now >= (Number(r.cooldownUntil) || 0)) {
+    return {
+      rel: { state: 'hurt', since: now, intensity: 1, sulkTurns: 0, cooldownUntil: r.cooldownUntil || 0 },
+      events: ['sulk_started']
+    };
+  }
+  return { rel: r, events: [] };
+}
+
+const SULK_STYLE = {
+  tsundere: 'chối là không giận nhưng trả lời cộc hơn, giọng hơi kiêu',
+  sweet: 'hơi tủi, nói nhỏ nhẹ, mong anh dỗ một chút',
+  funny: 'dỗi kiểu đùa, cà khịa nhẹ cho anh biết em không vui'
+};
+const SULK_LIMITS =
+  'không trách móc dai, không đòi hỏi, không làm anh thấy tội lỗi; anh xin lỗi thì làm lành ngay.';
+
+function relationPromptLine(rel, personality = 'tsundere') {
+  const state = rel?.state || 'normal';
+  if (state === 'reconciling') {
+    return '- Anh vừa xin lỗi em: nhận lời, có thể làm nũng đúng một câu rồi vui vẻ lại như bình thường.';
+  }
+  if (state !== 'hurt' && state !== 'sulking') return '';
+  const style = SULK_STYLE[personality] || SULK_STYLE.tsundere;
+  const degree = Number(rel.intensity) > 0.5 ? 'khá' : 'hơi';
+  const when = state === 'hurt' ? 'Anh vừa nói làm em buồn' : 'Em vẫn đang dỗi anh';
+  return `- ${when} (${degree} dỗi): ${style}; ${SULK_LIMITS}`;
+}
+
+// ---- Anniversaries counted from the day they met ----
+
+const MILESTONE_DAYS = [7, 30, 100, 365, 500, 1000];
+const MILESTONE_WORDS = {
+  7: 'một tuần',
+  30: 'ba mươi ngày',
+  100: 'một trăm ngày',
+  365: 'một năm',
+  500: 'năm trăm ngày',
+  1000: 'một nghìn ngày'
+};
+
+function daysBetween(fromKey, toKey) {
+  const a = Date.parse(`${fromKey}T00:00:00Z`);
+  const b = Date.parse(`${toKey}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
+
+function milestoneToday(firstMetDay, todayKey) {
+  const n = daysBetween(firstMetDay, todayKey);
+  return n !== null && MILESTONE_DAYS.includes(n) ? n : null;
+}
+
+function milestonePromptLine(n) {
+  const words = MILESTONE_WORDS[n];
+  if (!words) return '';
+  return `- Hôm nay tròn ${words} em và anh quen nhau: có thể nhắc nhẹ một câu cho vui, không cần làm lớn chuyện.`;
+}
+
 module.exports = {
+  SULK_COOLDOWN_MS,
+  MILESTONE_DAYS,
+  NORMAL_RELATION,
+  detectApology,
+  detectDistress,
+  advanceRelation,
+  relationPromptLine,
+  daysBetween,
+  milestoneToday,
+  milestonePromptLine,
   EMOTION_HALF_LIFE_MIN,
   EMOTION_CENTERS,
   currentEmotion,
