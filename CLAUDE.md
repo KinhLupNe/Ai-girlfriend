@@ -1,0 +1,51 @@
+# Lym Companion: hướng dẫn cho Claude
+
+App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói hai chiều, trí nhớ, tâm trạng, công cụ điều khiển máy. Người dùng nói tiếng Việt.
+
+## Đọc trước tiên
+
+1. **`docs/ROADMAP.md`**: kế hoạch tổng. Mục "Đang làm" cho biết tính năng nào đang dở, ở nhánh nào, còn task nào.
+2. Thiết kế và kế hoạch của tính năng đang làm, theo link trong ROADMAP.
+3. Sổ tiến độ ở `.superpowers/sdd/<tên kế hoạch>/progress.md`, nếu có. Task có dòng `Task N: complete` là đã xong, đừng làm lại. Kiểm tra thêm bằng `git log`.
+
+## Quy trình mỗi tính năng
+
+1. **Thiết kế** → `docs/superpowers/specs/YYYY-MM-DD-<tên>-design.md`. Gồm: vì sao, mục tiêu, không làm gì, phản mục tiêu, ràng buộc, quyết định.
+2. **Kế hoạch** → `docs/superpowers/plans/YYYY-MM-DD-<tên>.md`. Chia task, mỗi task có test viết trước.
+3. **Làm** trên nhánh riêng `feat/<tên>`, không làm thẳng trên `main`. Viết test trước, xem nó hỏng, rồi mới code. Commit sau mỗi task.
+4. **Rà soát toàn nhánh** bằng một agent riêng. Sửa lỗi nghiêm trọng và quan trọng, kèm test.
+5. **Báo cáo hoàn thành** → `docs/bao-cao/YYYY-MM-DD-<mã>-<tên>.md`, theo mẫu `docs/bao-cao/_MAU.md`.
+6. **Cập nhật** `docs/ROADMAP.md` (trạng thái, link báo cáo, mục "Đang làm") và `docs/HUONG_DAN_TEST.md`.
+7. **Merge vào `main` và push chỉ khi anh đồng ý rõ ràng.**
+
+Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhật ROADMAP ngay. Đừng đợi tới cuối.
+
+## Quy tắc
+
+- **Luôn trả lời anh bằng tiếng Việt.** Xưng hô trong app: Lym xưng "em", gọi người dùng là "anh".
+- **Không in API key** hay bí mật nào. `data/config.json` chứa key thật, không in nội dung file này.
+- **Dữ liệu chat và trí nhớ thật của anh** (`data/characters/…`): chỉ in số lượng, độ dài, cấu trúc. Không in nội dung.
+- **Không gửi email** hay thông tin cá nhân của anh ra dịch vụ ngoài.
+- **Không thêm thư viện** khi chưa hỏi.
+
+## Kỹ thuật
+
+| Việc | Lệnh / chỗ |
+|---|---|
+| Chạy app | `start.bat` (chạy Electron từ source) |
+| Test | `npm test` (`node --test tests/`). Không gọi mạng, không ghi vào `data/` |
+| Build giao diện | `npm run build` (Vite) |
+| Đánh giá bằng model thật (tốn lượt gọi) | `npm run eval:goodbye`, `npm run eval:persona -- --model gemini-3.1-flash-lite` |
+| Log | `data/logs/app.log` (giờ UTC), `data/logs/metrics.jsonl` |
+
+- **Mã nguồn:**
+  - `electron/services/*.cjs`: dịch vụ, CommonJS.
+  - `electron/main.cjs`: IPC.
+  - `src/`: giao diện, ESM, build bằng Vite.
+  - `settings.html`: cửa sổ Cài đặt.
+- **Gói Gemini miễn phí:**
+  - `gemini-3.5-flash-lite` (chat chính) và `gemini-3.1-flash-lite` (dự phòng và trí nhớ): mỗi model 15 lượt/phút, 500 lượt/ngày, reset lúc 0h giờ Mỹ.
+  - Gemma 4 nhiều lượt hơn nhưng hay báo 503.
+  - 3.1 Flash Lite phải gửi `reasoning_effort: 'none'`, nếu không sẽ treo.
+- **Kiểm tra giao diện không cần mở app:** dùng bản giả lập phục vụ `dist/`, giả `window.lymAPI` (xem báo cáo 3.1).
+- **File Windows dùng CRLF.** Script vá file phải giữ nguyên kiểu xuống dòng. Sửa regex thì dùng công cụ Edit, vì heredoc làm lệch dấu `\`.
