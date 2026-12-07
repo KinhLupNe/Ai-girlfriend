@@ -163,7 +163,7 @@ function normalizeText(text) {
 
 const APOLOGY_RE = /\b(?:xin loi|anh sai|sorry|tha loi|dung gian|dung doi|anh hua|lan sau anh khong)\b/;
 const DISTRESS_RE =
-  /\b(?:met qua|buon qua|stress|ap luc|kiet suc|chan nan|muon khoc|co don|that bai|vo dung qua)\b/;
+  /\b(?:met qua|buon qua|stress|ap luc|kiet suc|chan nan|muon khoc|co don|that bai|vo dung qua|minh vo dung|anh vo dung)\b/;
 
 const detectApology = (text) => APOLOGY_RE.test(normalizeText(text));
 const detectDistress = (text) => DISTRESS_RE.test(normalizeText(text));

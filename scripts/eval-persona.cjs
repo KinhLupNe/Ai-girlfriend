@@ -17,7 +17,7 @@ const os = require('os');
 const {
   formatMoodPromptBlock,
   createMoodService,
-  detectFarewell,
+  turnFlags,
   parseMoodTag
 } = require('../electron/services/moodService.cjs');
 const { requestTuning } = require('../electron/services/modelRouter.cjs');
@@ -193,7 +193,7 @@ async function main() {
       cfg,
       memory,
       currentUserText: step.user,
-      moodBlock: formatMoodPromptBlock(mood, { isFarewell: detectFarewell(step.user) }),
+      moodBlock: formatMoodPromptBlock(mood, turnFlags(step.user)),
       expressionBlock: persona.expressionBlock,
       nowInfo
     });

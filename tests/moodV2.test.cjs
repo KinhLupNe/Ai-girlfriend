@@ -124,3 +124,89 @@ test('setMood (thanh trượt Settings) đặt độ thân', () => {
   assert.equal(m.closeness, 80);
   assert.equal(mood.getMood('c', 'tsundere', T0 + MIN).relationshipTier.label, 'Cực kỳ gắn bó');
 });
+
+// ---- Final review fixes ----
+
+function sulkingMood(mood) {
+  turn(mood, T0);
+  turn(mood, T0 + MIN, { userText: 'em phiền quá, im đi', assistantEmotion: 'angry' });
+  return turn(mood, T0 + 2 * MIN, { userText: 'ừ', assistantEmotion: 'angry' });
+}
+
+test('đúng lượt anh than mệt/buồn: prompt bỏ câu dỗi, thêm câu an ủi', () => {
+  const { mood } = service();
+  const m = sulkingMood(mood);
+  assert.equal(m.relation.state, 'sulking');
+  const block = formatMoodPromptBlock(m, { userDistressed: true });
+  assert.ok(!block.includes('đang dỗi'), block);
+  assert.ok(block.includes('an ủi'), block);
+});
+
+test('đúng lượt anh xin lỗi lúc đang dỗi: prompt bảo nhận lời ngay', () => {
+  const { mood } = service();
+  const m = sulkingMood(mood);
+  const block = formatMoodPromptBlock(m, { userApologized: true });
+  assert.ok(block.includes('nhận lời'), block);
+  assert.ok(!block.includes('đang dỗi'), block);
+});
+
+test('câu vô hại không làm Lym dỗi', () => {
+  for (const text of ['tối nay xem phim đi em', 'thôi bỏ đi, không sao đâu', 'công việc hôm nay phiền quá', 'em tắt đi', 'anh thấy mình vô dụng']) {
+    const { mood } = service();
+    turn(mood, T0);
+    const out = turn(mood, T0 + MIN, { userText: text, assistantEmotion: 'sad' });
+    assert.equal(out.relation.state, 'normal', text);
+    assert.ok(!out.events.some((e) => e.type === 'sulk_started'), text);
+  }
+  const { mood } = service();
+  turn(mood, T0);
+  assert.equal(turn(mood, T0 + MIN, { userText: 'em phiền quá, im đi', assistantEmotion: 'sad' }).relation.state, 'hurt');
+});
+
+test('model chấm lượt đó tích cực (dp ≥ 0) thì không dỗi', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  const out = turn(mood, T0 + MIN, {
+    userText: 'im đi đồ ngốc, haha',
+    assistantEmotion: 'teasing',
+    llmMoodSignal: { dp: 1, de: 1, da: 0, reason: 'anh trêu em' }
+  });
+  assert.equal(out.relation.state, 'normal');
+});
+
+test('anh than thở chuyện buồn cả buổi không làm giảm độ thân', () => {
+  const { mood } = service();
+  mood.setMood('c', { affection: 60 }, 'tsundere', T0 - H);
+  for (let i = 0; i < 4; i += 1) {
+    turn(mood, T0 + i * MIN, { userText: 'hôm nay anh mệt quá, bị sếp mắng', assistantEmotion: 'sad' });
+  }
+  const after = turn(mood, T0 + 40 * MIN, { userText: 'chào em', assistantEmotion: 'happy' });
+  assert.ok(after.closeness >= 60, String(after.closeness));
+});
+
+test('cảm xúc mạnh: tối đa một sự kiện mỗi 6 giờ, độ quan trọng 2', () => {
+  const { mood } = service();
+  const sig = { dp: 2, de: 1, da: 1, reason: 'anh khen em xinh' };
+  const a = turn(mood, T0, { llmMoodSignal: sig });
+  const b = turn(mood, T0 + H, { llmMoodSignal: { ...sig, reason: 'anh rủ em đi chơi' } });
+  const c = turn(mood, T0 + 7 * H, { llmMoodSignal: sig });
+  const strong = (o) => o.events.filter((e) => e.type === 'strong_emotion');
+  assert.equal(strong(a).length, 1);
+  assert.equal(strong(a)[0].importance, 2);
+  assert.equal(strong(b).length, 0);
+  assert.equal(strong(c).length, 1);
+});
+
+test('thôi dỗi vì anh buồn: bỏ lý do giận và hết chạnh lòng', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  turn(mood, T0 + MIN, {
+    userText: 'em phiền quá, im đi',
+    assistantEmotion: 'angry',
+    llmMoodSignal: { dp: -2, de: 0, da: -1, reason: 'anh mắng em' }
+  });
+  const out = turn(mood, T0 + 2 * MIN, { userText: 'anh mệt quá, chán nản lắm', assistantEmotion: 'sad' });
+  assert.equal(out.relation.state, 'normal');
+  assert.equal(out.moodReason, '');
+  assert.ok(out.warmth >= 0, String(out.warmth));
+});

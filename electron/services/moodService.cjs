@@ -6,6 +6,7 @@ const rm = require('./relationshipModel.cjs');
 
 const STATE_VERSION = 2;
 const RECONCILE_BONUS = 0.5;
+const STRONG_EMOTION_GAP_MS = 6 * 60 * 60 * 1000;
 const POSITIVE_EMOTIONS = new Set(['happy', 'excited', 'teasing', 'shy']);
 const NEGATIVE_EMOTIONS = new Set(['sad', 'angry']);
 
@@ -39,17 +40,18 @@ const WARM_PATTERNS = [
   'thank you'
 ];
 
+// Matched as whole words and aimed at her: "phim đi" must not read as "im đi",
+// and "công việc phiền quá" / "thôi bỏ đi" / "anh vô dụng" are not about her.
 const HOSTILE_PATTERNS = [
   'ghet em',
   'im di',
-  'phien qua',
+  'em phien qua',
+  'phien em qua',
   'do ngu',
   'cut di',
   'chan em',
-  'bo di',
-  'tat di',
   'bien di',
-  'vo dung'
+  'em vo dung'
 ];
 
 const TIRED_PATTERNS = [
@@ -356,9 +358,10 @@ function analyzeUserSentiment(userText = '') {
     if (norm.includes(pat)) warmHits += 1;
   }
 
+  const padded = ` ${norm.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
   let hostileHits = 0;
   for (const pat of HOSTILE_PATTERNS) {
-    if (norm.includes(pat)) hostileHits += 1;
+    if (padded.includes(` ${pat} `)) hostileHits += 1;
   }
 
   let tiredHits = 0;
@@ -396,10 +399,37 @@ function analyzeUserSentiment(userText = '') {
   };
 }
 
-function formatMoodPromptBlock(enrichedMood, { isFarewell = false } = {}) {
+// What the user's current line says, read before the reply is written (the
+// mood state itself only updates after the reply).
+function turnFlags(userText = '') {
+  const text = String(userText || '');
+  return {
+    isFarewell: detectFarewell(text),
+    userDistressed: analyzeUserSentiment(text).tired || rm.detectDistress(text),
+    userApologized: rm.detectApology(text)
+  };
+}
+
+function formatMoodPromptBlock(
+  enrichedMood,
+  { isFarewell = false, userDistressed = false, userApologized = false } = {}
+) {
   if (!enrichedMood) return '';
   const tier = enrichedMood.relationshipTier || getRelationshipTier(enrichedMood.affection);
-  const relationLine = rm.relationPromptLine(enrichedMood.relation, enrichedMood.personality);
+  const state = enrichedMood.relation?.state;
+  const upset = state === 'hurt' || state === 'sulking';
+  let relationLine = rm.relationPromptLine(enrichedMood.relation, enrichedMood.personality);
+  let comfortLine = '';
+  if (userDistressed) {
+    // His sadness comes first: never sulk at someone who is down.
+    relationLine = '';
+    comfortLine =
+      '- Anh đang buồn hoặc mệt: gác chuyện dỗi và chuyện của em lại, an ủi và quan tâm anh trước.';
+  } else if (upset && userApologized) {
+    relationLine = rm.relationPromptLine({ state: 'reconciling' }, enrichedMood.personality);
+  } else if (upset && isFarewell) {
+    relationLine = '';
+  }
   const lines = [
     '[TRẠNG THÁI TÂM TRẠNG & MỐI QUAN HỆ HIỆN TẠI]:',
     enrichedMood.feelingText
@@ -409,7 +439,8 @@ function formatMoodPromptBlock(enrichedMood, { isFarewell = false } = {}) {
     `- Mức độ thân thiết với anh: ${tier.label} (${tier.promptHint}).`,
     enrichedMood.absenceNote ? `- Nhịp xa cách: ${enrichedMood.absenceNote}` : '',
     relationLine,
-    !relationLine && Number(enrichedMood.sulkStreak) >= 2
+    comfortLine,
+    !relationLine && !comfortLine && Number(enrichedMood.sulkStreak) >= 2
       ? '- Em đã dỗi đủ rồi: lượt này hãy dịu lại, nói chuyện bình thường với anh.'
       : '',
     enrichedMood.milestoneToday ? rm.milestonePromptLine(enrichedMood.milestoneToday) : '',
@@ -554,9 +585,14 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     const distressed = !isGreeting && (sentiment.tired || rm.detectDistress(text));
     const apology = !isGreeting && rm.detectApology(text);
     const lymFeeling = POSITIVE_EMOTIONS.has(emoKey) ? 1 : NEGATIVE_EMOTIONS.has(emoKey) ? -1 : 0;
-    const valence = isGreeting
+    let valence = isGreeting
       ? 0
       : rm.turnValence({ hostile, warm: sentiment.warm, llmDa: da, isFarewell, lymFeeling });
+    // Him opening up about a bad day is never held against him.
+    if (distressed) valence = Math.max(0, valence);
+    // A hurtful-looking phrase that the model read as fine (dp ≥ 0) is teasing,
+    // not an insult: no sulk.
+    const sulkTrigger = hostile && !(llm !== null && dp >= 0);
 
     // Closeness moves once per conversation session (recommendation 8).
     let closeness = decayed.closeness;
@@ -608,22 +644,45 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     const nextE = clamp(base.energy + (decayed.energy - base.energy) * 0.85 + totalDeltaE, 0, 1);
 
     // Sulking as a state machine (recommendation 11).
-    const { rel, events: relEvents } = rm.advanceRelation(raw.relation, { hostile, apology, distressed }, nowTs);
+    const { rel, events: relEvents } = rm.advanceRelation(
+      raw.relation,
+      { hostile: sulkTrigger, apology, distressed },
+      nowTs
+    );
     if (relEvents.includes('reconciled')) {
       closeness = clamp(closeness + RECONCILE_BONUS, 0, 100);
       warmth = rm.clamp(Math.max(warmth, 0) + 0.1, -1, 1);
     }
+    if (relEvents.includes('reconciled') || relEvents.includes('sulk_dropped')) {
+      // The sulk is over: drop its hurt feeling and its reason (unless this
+      // turn's tag gave a new one).
+      warmth = Math.max(warmth, 0);
+      if (nextReasonAt !== nowTs) {
+        nextReason = '';
+        nextReasonAt = 0;
+      }
+    }
     const sulkStreak = ['angry', 'sad'].includes(emoKey) ? (Number(decayed.sulkStreak) || 0) + 1 : 0;
     const events = relEvents.map((type) => relationEvent(type, nextReason));
 
-    if (llm && Math.abs(dp) >= 2 && llm.reason && String(llm.reason).trim()) {
+    // A strong feeling with a reason becomes an episode, at most one per
+    // STRONG_EMOTION_GAP_MS so frequent "+2" tags do not flood the log.
+    let lastStrongEmotionAt = Number(raw.lastStrongEmotionAt) || 0;
+    if (
+      llm &&
+      Math.abs(dp) >= 2 &&
+      llm.reason &&
+      String(llm.reason).trim() &&
+      (nowTs - lastStrongEmotionAt >= STRONG_EMOTION_GAP_MS || nowTs < lastStrongEmotionAt)
+    ) {
       const word = rm.EMOTION_WORDS[emoKey] || (dp > 0 ? 'vui' : 'buồn');
       events.push({
         type: 'strong_emotion',
         summary: `Em thấy ${word} vì ${String(llm.reason).trim().slice(0, 120)}.`,
         moodTag: emoKey,
-        importance: 3
+        importance: 2
       });
+      lastStrongEmotionAt = nowTs;
     }
 
     // Anniversaries counted from the day they met.
@@ -675,6 +734,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       gainedToday,
       firstMetDay,
       celebrated,
+      lastStrongEmotionAt,
       moodReason: nextReason,
       moodReasonUpdatedAt: nextReasonAt,
       lastInteractionAt: nowTs,
@@ -710,6 +770,7 @@ module.exports = {
   createMoodService,
   applyTimeDecay,
   formatMoodPromptBlock,
+  turnFlags,
   analyzeUserSentiment,
   getRelationshipTier,
   parseMoodTag,

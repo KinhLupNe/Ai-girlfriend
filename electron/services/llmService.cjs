@@ -696,9 +696,12 @@ async function streamChatTurn({
     currentUserText: payload.isGreeting ? '' : (payload.text || '').trim(),
     weatherText,
     sceneSummary: payload.sceneSummary || '',
-    moodBlock: moodService.formatMoodPromptBlock(currentMood, {
-      isFarewell: !payload.isGreeting && moodService.detectFarewell(payload.text || '')
-    }),
+    // Read this turn's line now: the mood state only updates after the reply,
+    // so "anh mệt quá" or "anh xin lỗi" must change this very prompt.
+    moodBlock: moodService.formatMoodPromptBlock(
+      currentMood,
+      payload.isGreeting ? {} : moodService.turnFlags(payload.text || '')
+    ),
     expressionBlock: persona.expressionBlock,
     toolsHint,
     nowInfo,

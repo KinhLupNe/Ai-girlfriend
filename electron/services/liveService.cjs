@@ -519,6 +519,9 @@ class LiveSessionManager {
           charId: this.activeCharId,
           personality: this.activeCfg.personality,
           userText,
+          // A row with only Lym's words is not a turn of his: keep it out of
+          // the session score and the sulk machine.
+          isGreeting: !userText,
           assistantEmotion: 'neutral',
           firstMetAt: characterStore.getCharacter(this.activeCharId, this.activeCfg)?.createdAt
         });
