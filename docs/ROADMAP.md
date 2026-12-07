@@ -20,6 +20,28 @@
 
 Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026 — [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md).
 
+**Việc xếp hàng ngay sau đợt 4** (anh đã đồng ý qua phiên side quest: "tài liệu trước, đợi phiên chính xong đợt 4"). Đây là **tổ chức lại tài liệu bộ não thành cây phân cấp, chưa đụng code**:
+- **Cấu trúc:**
+  - `docs/bo-nao/README.md`: bản đồ tầng, khối, trạng thái, link.
+  - `00-kien-truc/`
+  - `01-nghien-cuu/{thiet-ke-bo-nao, nhan-giong-xung-ho, nhan-cach-nhieu-vai}/`
+  - `10-tang-ben/{loi-nhan-cach, chuan-muc-ranh-gioi}/`
+  - `20-tang-trung/{nguoi-va-quan-he, tri-nho, cam-xuc-trang-thai}/`
+  - `30-tang-nhanh/{tinh-huong, ghep-ngu-canh-soat-cau}/`
+  - `40-vong-cham/` (đợt 4)
+- **Mỗi khối** có `thiet-ke/ke-hoach/bao-cao`, giữ ngày trong tên file.
+- **Theo 9 khối** của `docs/superpowers/specs/2026-12-08-kien-truc-bo-nao-tong-quat.md` (do phiên side quest viết, chưa commit).
+- **Cách làm:**
+  - Dùng `git mv` để giữ lịch sử.
+  - Sửa mọi link trong ROADMAP, CLAUDE.md, HUONG_DAN_TEST.md và các báo cáo.
+  - Tài liệu không thuộc bộ não (thiết kế Cài đặt, báo cáo 2.1b/2.3b) giữ nguyên chỗ.
+  - **Không xóa** các file side quest chưa commit:
+    - `kien-truc-bo-nao-tong-quat.md`
+    - `loi-nhan-cach-design.md`
+    - `nhan-cach-nhieu-vai-design.md`
+    - `reports/Nhân cách nhiều vai xã hội.md` và `research_notes/Nhân cách nhiều vai xã hội/`
+  - Hỏi anh trước khi push.
+
 **Đang chờ anh quyết hoặc làm:**
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 - Duyệt bản thiết kế side quest "Một Lym, nhiều người nghe" (xem chặng Giọng & người thân).
@@ -391,6 +413,7 @@ Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: xếp hàng "tổ chức lại tài liệu bộ não thành cây phân cấp" ngay sau đợt 4 (yêu cầu của anh, chuyển qua phiên side quest).
 - 2026-12-08: viết thiết kế và kế hoạch 2.2I (đợt 4), chờ anh duyệt.
 - 2026-12-08: xong 2.2H (bộ não đợt 3), merge và push.
 - 2026-12-08: tạo kế hoạch tổng. Gộp checklist anh ghi ngoài dự án vào đây, dùng số chặng của anh. Đối chiếu với code:
