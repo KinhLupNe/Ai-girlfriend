@@ -35,6 +35,7 @@ const memoryConsolidator = require('./services/memoryConsolidator.cjs');
 const factExtractor = require('./services/factExtractor.cjs');
 const selfMemoryStore = require('./services/selfMemoryStore.cjs');
 const moodService = require('./services/moodService.cjs');
+const personaExpression = require('./services/personaExpression.cjs');
 const telemetry = require('./services/telemetry.cjs');
 const usageTracker = require('./services/usageTracker.cjs');
 const ttsService = require('./services/ttsService.cjs');
@@ -1048,6 +1049,39 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
     }
     return res;
+  });
+
+  ipcMain.handle('characters:restore-persona', (_event, { id, versionId } = {}) => {
+    const cfg = loadConfig();
+    const res = characterStore.restorePersonaVersion(id, versionId, cfg);
+    if (res?.ok) {
+      broadcastToWindows('config:updated', loadEffectiveConfig());
+      broadcastToWindows('characters:updated', {
+        characters: res.characters,
+        activeCharacterId: res.activeCharacterId
+      });
+    }
+    return res;
+  });
+
+  // Settings preview: how Lym would express herself with these values at the
+  // active character's current closeness.
+  ipcMain.handle('persona:preview', (_event, { personality, openness, teasing } = {}) => {
+    const cfg = loadEffectiveConfig();
+    const mood = moodService.getMood(cfg.activeCharacterId, personality || cfg.personality);
+    const turnCfg = {
+      ...cfg,
+      personality: personality || cfg.personality,
+      expressionOpenness: openness,
+      expressionTeasing: teasing
+    };
+    const tierId = mood?.relationshipTier?.id;
+    const sliders = personaExpression.normalizeSliders({ openness, teasing }, turnCfg.personality);
+    return {
+      tierLabel: mood?.relationshipTier?.label || '',
+      expression: personaExpression.describeExpression({ personality: turnCfg.personality, tierId, sliders }),
+      card: personaExpression.personaForTurn({ cfg: turnCfg, mood }).personaCard
+    };
   });
 
   ipcMain.handle('characters:duplicate', (_event, id) => {

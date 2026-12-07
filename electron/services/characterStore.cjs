@@ -3,6 +3,7 @@ const path = require('path');
 const { DATA_DIR, PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const { estimateTokens } = require('./usageTracker.cjs');
 const { normalizeVi, tokenizeVietnamese } = require('./contextAssembler.cjs');
+const { normalizeSliders } = require('./personaExpression.cjs');
 
 const MAX_MESSAGES_PER_CONV = 200;
 const MAX_FACTS_PER_CHAR = 80;
@@ -14,6 +15,29 @@ const VALID_FACT_SOURCES = new Set(['user', 'auto', 'hint']);
 const MAX_EPISODES_PER_CHAR = 120;
 const MAX_CONTEXT_TOKENS = 8000;
 const VALID_CATEGORIES = new Set(['profile', 'preference', 'relationship', 'rule', 'general']);
+const MAX_PERSONA_HISTORY = 10;
+// Fields that make up "who she is": a change to any of them saves the old
+// version so it can be restored (recommendation 12: change must be reversible).
+const PERSONA_FIELDS = ['personality', 'systemPrompt', 'expressionOpenness', 'expressionTeasing'];
+const PRESETS = ['tsundere', 'sweet', 'funny'];
+
+function normalizePersonaHistory(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((v) => v && typeof v.id === 'string' && v.id && PRESETS.includes(v.personality))
+    .slice(0, MAX_PERSONA_HISTORY)
+    .map((v) => {
+      const sliders = normalizeSliders({ openness: v.expressionOpenness, teasing: v.expressionTeasing }, v.personality);
+      return {
+        id: v.id,
+        savedAt: Number(v.savedAt) || 0,
+        personality: v.personality,
+        systemPrompt: String(v.systemPrompt || ''),
+        expressionOpenness: sliders.openness,
+        expressionTeasing: sliders.teasing
+      };
+    });
+}
 
 function sanitizeId(id) {
   return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -129,6 +153,10 @@ function createCharacterStore({
     const personality = ['tsundere', 'sweet', 'funny'].includes(raw.personality)
       ? raw.personality
       : globalCfg.personality || 'tsundere';
+    const sliders = normalizeSliders(
+      { openness: raw.expressionOpenness, teasing: raw.expressionTeasing },
+      personality
+    );
     return {
       id: sanitizeId(raw.id) || 'char_default',
       name: String(raw.name || globalCfg.characterName || 'Lym').trim() || 'Lym',
@@ -151,7 +179,10 @@ function createCharacterStore({
       minimaxSpeed: Number(raw.minimaxSpeed) || Number(globalCfg.minimaxSpeed) || 1.0,
       edgeVoice: String(raw.edgeVoice || globalCfg.edgeVoice || 'vi-VN-HoaiMyNeural').trim(),
       activeConversationId: sanitizeId(raw.activeConversationId) || '',
-      createdAt: Number(raw.createdAt) || Date.now()
+      createdAt: Number(raw.createdAt) || Date.now(),
+      expressionOpenness: sliders.openness,
+      expressionTeasing: sliders.teasing,
+      personaHistory: normalizePersonaHistory(raw.personaHistory)
     };
   }
 
@@ -516,7 +547,9 @@ function createCharacterStore({
       'minimaxVoiceId',
       'minimaxVoiceName',
       'minimaxSpeed',
-      'edgeVoice'
+      'edgeVoice',
+      'expressionOpenness',
+      'expressionTeasing'
     ];
     const nextRaw = { ...existing };
     for (const k of allowed) {
@@ -525,6 +558,11 @@ function createCharacterStore({
       }
     }
     const updated = normalizeProfile(nextRaw, globalCfg);
+    if (PERSONA_FIELDS.some((k) => updated[k] !== existing[k])) {
+      const snapshot = { id: makeId('pv'), savedAt: Date.now() };
+      for (const k of PERSONA_FIELDS) snapshot[k] = existing[k];
+      updated.personaHistory = [snapshot, ...existing.personaHistory].slice(0, MAX_PERSONA_HISTORY);
+    }
     writeJsonAtomic(profilePath(cleanId), updated);
     return {
       ok: true,
@@ -532,6 +570,18 @@ function createCharacterStore({
       ...listCharacters(globalCfg),
       activeCharacterId: idx.activeCharacterId
     };
+  }
+
+  // Puts back an older personality version; the current one is saved first,
+  // so a restore can itself be undone.
+  function restorePersonaVersion(id, versionId, globalCfg = {}) {
+    const existing = getCharacter(sanitizeId(id), globalCfg);
+    if (!existing) return { ok: false, error: 'Không tìm thấy nhân vật.' };
+    const version = existing.personaHistory.find((v) => v.id === versionId);
+    if (!version) return { ok: false, error: 'Không tìm thấy phiên bản này.' };
+    const patch = {};
+    for (const k of PERSONA_FIELDS) patch[k] = version[k];
+    return updateCharacter(existing.id, patch, globalCfg);
   }
 
   function duplicateCharacter(id, globalCfg = {}) {
@@ -556,6 +606,8 @@ function createCharacterStore({
           minimaxVoiceName: src.minimaxVoiceName,
           minimaxSpeed: src.minimaxSpeed,
           edgeVoice: src.edgeVoice,
+          expressionOpenness: src.expressionOpenness,
+          expressionTeasing: src.expressionTeasing,
           setActive: false
         },
         globalCfg
@@ -1367,6 +1419,7 @@ function createCharacterStore({
     getCharacter,
     createCharacter,
     updateCharacter,
+    restorePersonaVersion,
     duplicateCharacter,
     deleteCharacter,
     switchCharacter,

@@ -101,6 +101,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
   duplicateCharacter: (id) => ipcRenderer.invoke('characters:duplicate', id),
   deleteCharacter: (id) => ipcRenderer.invoke('characters:delete', id),
   switchCharacter: (id) => ipcRenderer.invoke('characters:switch', id),
+  restorePersona: (payload) => ipcRenderer.invoke('characters:restore-persona', payload),
+  previewPersona: (payload) => ipcRenderer.invoke('persona:preview', payload),
   onCharactersUpdated: (handler) => subscribe('characters:updated', handler),
 
   listConversations: (charId) => ipcRenderer.invoke('conversations:list', charId),
