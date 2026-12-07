@@ -84,3 +84,62 @@ test('request chat tới gemini-3.1-flash-lite (fallback) gửi kèm reasoning_e
   }
   assert.equal(sent.reasoning_effort, 'none');
 });
+
+test('onStarted được gọi đúng 1 lần, trước chữ đầu tiên', async () => {
+  const events = [];
+  await withFetch(
+    [
+      [10, ': keep-alive\n\n'],
+      [10, line('Chào ')],
+      [10, line('anh')],
+      [5, 'data: [DONE]\n\n']
+    ],
+    async () => {
+      await runSingleLlmStreamRequest({
+        target: TARGET,
+        messages: [],
+        startedAt: Date.now(),
+        onStarted: () => events.push('started'),
+        onDelta: (d) => events.push(d)
+      });
+    }
+  );
+  assert.deepEqual(events, ['started', 'Chào ', 'anh']);
+});
+
+test('gửi song song qua mạng: yêu cầu treo bị thay, chỉ chữ của bên thắng hiện ra', async () => {
+  const { runHedged } = require('../electron/services/resilience.cjs');
+  const orig = global.fetch;
+  let calls = 0;
+  global.fetch = async (_url, opts) => {
+    calls += 1;
+    // 1st request hangs, 2nd answers quickly.
+    const chunks = calls === 1 ? [[5000, line('muộn')]] : [[20, line('Em đây')], [5, 'data: [DONE]\n\n']];
+    return sseResponse(chunks, opts.signal);
+  };
+  const shown = [];
+  try {
+    const t0 = Date.now();
+    const res = await runHedged({
+      hedgeAfterMs: 100,
+      attempt: ({ signal, onStarted, isWinner }) =>
+        runSingleLlmStreamRequest({
+          target: TARGET,
+          messages: [],
+          startedAt: t0,
+          signal,
+          onStarted,
+          firstChunkTimeoutMs: 2000,
+          onDelta: (d) => {
+            if (isWinner()) shown.push(d);
+          }
+        })
+    });
+    assert.equal(res.content, 'Em đây');
+    assert.deepEqual(shown, ['Em đây']);
+    assert.equal(calls, 2);
+    assert.ok(Date.now() - t0 < 1000);
+  } finally {
+    global.fetch = orig;
+  }
+});

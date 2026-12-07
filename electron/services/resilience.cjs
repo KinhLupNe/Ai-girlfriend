@@ -103,6 +103,81 @@ function isTransientServerError(err, externalSignal) {
   return status !== 429 && status !== 408;
 }
 
+// Hedged request: run attempt(); if it has not started answering after
+// hedgeAfterMs, run a second copy alongside it. The first copy to start
+// answering (onStarted) or to finish wins; the other is aborted. Each attempt
+// gets { signal, onStarted, isWinner }: onStarted() claims the win and returns
+// whether this attempt won, isWinner() says whether it may emit output.
+function runHedged({ attempt, hedgeAfterMs = 3000, signal, onHedge } = {}) {
+  return new Promise((resolve, reject) => {
+    const runs = [];
+    let winner = -1;
+    let settled = false;
+    let hedgeTimer = null;
+
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedgeTimer);
+      fn(value);
+    };
+
+    const claim = (idx) => {
+      if (winner === -1) {
+        winner = idx;
+        clearTimeout(hedgeTimer);
+        runs.forEach((r, i) => {
+          if (i !== idx && !r.done) r.controller.abort();
+        });
+      }
+      return winner === idx;
+    };
+
+    const start = (idx) => {
+      const controller = new AbortController();
+      const onOuterAbort = () => controller.abort();
+      if (signal?.aborted) controller.abort();
+      else signal?.addEventListener('abort', onOuterAbort, { once: true });
+      const run = { controller, done: false };
+      runs[idx] = run;
+      const settle = () => {
+        run.done = true;
+        signal?.removeEventListener('abort', onOuterAbort);
+      };
+      Promise.resolve()
+        .then(() =>
+          attempt({
+            signal: controller.signal,
+            onStarted: () => claim(idx),
+            isWinner: () => winner === -1 || winner === idx
+          })
+        )
+        .then(
+          (value) => {
+            settle();
+            if (claim(idx)) finish(resolve, value);
+          },
+          (err) => {
+            settle();
+            if (winner === idx || isUserAborted(signal)) return finish(reject, err);
+            if (winner !== -1) return; // the loser we aborted
+            const other = runs[1 - idx];
+            // No second copy running: fail now and let the caller decide.
+            if (!other || other.done) finish(reject, err);
+          }
+        );
+    };
+
+    start(0);
+    hedgeTimer = setTimeout(() => {
+      if (settled || winner !== -1 || runs[0].done || isUserAborted(signal)) return;
+      onHedge?.();
+      start(1);
+    }, Math.max(0, Number(hedgeAfterMs) || 0));
+    hedgeTimer.unref?.();
+  });
+}
+
 async function runWithRetryAndFallback({
   moduleName = 'service',
   primaryTarget,
@@ -239,6 +314,7 @@ async function runWithRetryAndFallback({
 }
 
 module.exports = {
+  runHedged,
   createStallWatchdog,
   STALL_COOLDOWN_MS,
   isUserAborted,

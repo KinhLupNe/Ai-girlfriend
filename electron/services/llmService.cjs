@@ -4,12 +4,16 @@ const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
-const { runWithRetryAndFallback, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
+const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
 
 // When a fallback model exists, each model gets this long to start answering
 // before we give up on it: the primary switches to the fallback, the fallback
 // gets one quick second try (measured p50 ≈ 3s on Gemini Flash Lite).
 const FIRST_CHUNK_MS = 8000;
+// The fallback model sometimes hangs on Google's side. If it has not started
+// answering after this long, send one more identical request alongside it and
+// use whichever answers first (costs one extra request, only on slow turns).
+const FALLBACK_HEDGE_MS = 3000;
 const { defaultRouter, buildHttpError, requestTuning } = require('./modelRouter.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
@@ -361,9 +365,16 @@ async function runSingleLlmStreamRequest({
   signal,
   startedAt,
   onDelta,
-  firstChunkTimeoutMs = 0
+  firstChunkTimeoutMs = 0,
+  onStarted = null
 }) {
   const endpoint = `${target.baseUrl}/chat/completions`;
+  let started = false;
+  const markStarted = () => {
+    if (started) return;
+    started = true;
+    onStarted?.();
+  };
   const requestBody = {
     model: target.model,
     stream: true,
@@ -447,6 +458,7 @@ async function runSingleLlmStreamRequest({
       }
       if (data?.usage) usage = data.usage;
       firstTokenMs = Date.now() - startedAt;
+      markStarted();
       if (content && onDelta) {
         onDelta(content);
       }
@@ -459,8 +471,12 @@ async function runSingleLlmStreamRequest({
         const { done, value } = await reader.read();
         if (done) break;
         sseBuffer += decoder.decode(value, { stream: true });
-        if (watchdog && /"(content|tool_calls)"\s*:\s*("[^"]|\[)/.test(sseBuffer)) watchdog.stop();
-        else watchdog?.touch();
+        if (!started && /"(content|tool_calls)"\s*:\s*("[^"]|\[)/.test(sseBuffer)) {
+          watchdog?.stop();
+          markStarted();
+        } else if (!started) {
+          watchdog?.touch();
+        }
 
         const lines = sseBuffer.split(/\r?\n/);
         sseBuffer = lines.pop() || '';
@@ -767,8 +783,8 @@ async function streamChatTurn({
         let forcedTextFallback = false;
         // Round 0 is counted by runWithRetryAndFallback; tool rounds are extra requests.
         if (round > 0) defaultRouter.record(target.model);
-        try {
-          res = await runSingleLlmStreamRequest({
+        const requestOnce = (extra = {}) =>
+          runSingleLlmStreamRequest({
             target,
             messages: convoMessages,
             tools: roundTools,
@@ -777,8 +793,33 @@ async function streamChatTurn({
             onDelta: emitDelta,
             // Only the first round may fail fast: later rounds already showed
             // text or ran tools, so cutting them would repeat work.
-            firstChunkTimeoutMs: fallbackTarget && round === 0 ? FIRST_CHUNK_MS : 0
+            firstChunkTimeoutMs: fallbackTarget && round === 0 ? FIRST_CHUNK_MS : 0,
+            ...extra
           });
+        try {
+          res =
+            round === 0 && fallbackTarget && target === fallbackTarget
+              ? await runHedged({
+                  hedgeAfterMs: FALLBACK_HEDGE_MS,
+                  signal,
+                  onHedge: () => {
+                    defaultRouter.record(target.model);
+                    telemetry.recordEvent(
+                      'llm',
+                      `${target.model} chưa trả lời sau ${FALLBACK_HEDGE_MS / 1000}s: gửi thêm 1 yêu cầu song song`,
+                      'info'
+                    );
+                  },
+                  attempt: ({ signal: attemptSignal, onStarted, isWinner }) =>
+                    requestOnce({
+                      signal: attemptSignal,
+                      onStarted,
+                      onDelta: (delta) => {
+                        if (isWinner()) emitDelta(delta);
+                      }
+                    })
+                })
+              : await requestOnce();
         } catch (err) {
           if (
             allowTools &&
