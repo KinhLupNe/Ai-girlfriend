@@ -1,4 +1,7 @@
 const MIN_SENTENCE_CHARS = 12;
+// A tool call the model wrote out as text, e.g. [vrm_action emotion="happy"]:
+// never shown or spoken. Plain brackets like [2] or [Mướp] stay.
+const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$/i;
 const BARE_EMOTION_RE =
   /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
@@ -92,6 +95,8 @@ export class SentenceChunker {
         this.emotion = emoMatch[1].toLowerCase();
         this.onEmotion(this.emotion);
         this.rawBuffer = rest;
+      } else if (PSEUDO_TOOL_TAG_RE.test(fullTag)) {
+        this.rawBuffer = rest.replace(/^ +/, '');
       } else {
         safePart += fullTag;
         this.rawBuffer = rest;

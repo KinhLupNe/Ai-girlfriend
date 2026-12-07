@@ -143,3 +143,39 @@ test('gửi song song qua mạng: yêu cầu treo bị thay, chỉ chữ của b
     global.fetch = orig;
   }
 });
+
+const finishLine = (reason) => `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: reason }] })}\n\n`;
+
+test('trả về finishReason và complete khi luồng kết thúc đúng', async () => {
+  await withFetch([[5, line('Chào anh.')], [5, finishLine('stop')], [5, 'data: [DONE]\n\n']], async () => {
+    const out = await runSingleLlmStreamRequest({ target: TARGET, messages: [], startedAt: Date.now() });
+    assert.equal(out.finishReason, 'stop');
+    assert.equal(out.complete, true);
+  });
+});
+
+test('luồng đứt giữa chừng (không finish_reason, không [DONE]) → complete=false', async () => {
+  await withFetch([[5, line('Thế hóa ra nhà mình có tận')]], async () => {
+    const out = await runSingleLlmStreamRequest({ target: TARGET, messages: [], startedAt: Date.now() });
+    assert.equal(out.content, 'Thế hóa ra nhà mình có tận');
+    assert.equal(out.finishReason, null);
+    assert.equal(out.complete, false);
+  });
+});
+
+test('model dừng vì length / bị chặn → complete=false, giữ lý do', async () => {
+  for (const reason of ['length', 'content_filter']) {
+    await withFetch([[5, line('Câu dở')], [5, finishLine(reason)], [5, 'data: [DONE]\n\n']], async () => {
+      const out = await runSingleLlmStreamRequest({ target: TARGET, messages: [], startedAt: Date.now() });
+      assert.equal(out.finishReason, reason);
+      assert.equal(out.complete, false);
+    });
+  }
+});
+
+test('gọi công cụ (tool_calls) là kết thúc đúng', async () => {
+  await withFetch([[5, finishLine('tool_calls')], [5, 'data: [DONE]\n\n']], async () => {
+    const out = await runSingleLlmStreamRequest({ target: TARGET, messages: [], startedAt: Date.now() });
+    assert.equal(out.complete, true);
+  });
+});

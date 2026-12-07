@@ -148,6 +148,12 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
   ].join('\n');
 }
 
+// A tool call the model wrote out as text, e.g. [vrm_action emotion="happy" gesture="nod"]
+// or [vrm_action emotion="shy"/]. Plain brackets like [2] or [Mướp] are left alone.
+const PSEUDO_TOOL_TAG_RE = /\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]/gi;
+// finish_reason values that mean the model ended its answer on purpose.
+const COMPLETE_FINISH_REASONS = new Set(['stop', 'tool_calls', 'function_call', 'end_turn']);
+
 function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
   let emotion = 'neutral';
@@ -178,6 +184,8 @@ function parseStreamingCompleteText(rawText) {
   text = text
     .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
     .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
+    .replace(PSEUDO_TOOL_TAG_RE, '')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim();
 
   return {
@@ -408,6 +416,8 @@ async function runSingleLlmStreamRequest({
   let usage = null;
   let firstTokenMs = null;
   let assistantExtraContent = null;
+  let finishReason = null;
+  let sawDone = false;
   const assistantReasoningDetails = [];
   const toolCallMap = new Map();
 
@@ -458,6 +468,8 @@ async function runSingleLlmStreamRequest({
         });
       }
       if (data?.usage) usage = data.usage;
+      finishReason = data?.choices?.[0]?.finish_reason ? String(data.choices[0].finish_reason).toLowerCase() : null;
+      sawDone = true;
       firstTokenMs = Date.now() - startedAt;
       markStarted();
       if (content && onDelta) {
@@ -486,10 +498,15 @@ async function runSingleLlmStreamRequest({
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith('data:')) continue;
           const dataStr = trimmed.slice(5).trim();
-          if (dataStr === '[DONE]') continue;
+          if (dataStr === '[DONE]') {
+            sawDone = true;
+            continue;
+          }
 
           try {
             const chunkJson = JSON.parse(dataStr);
+            const chunkFinish = chunkJson?.choices?.[0]?.finish_reason;
+            if (chunkFinish) finishReason = String(chunkFinish).toLowerCase();
             if (chunkJson?.usage) {
               usage = chunkJson.usage;
             }
@@ -565,7 +582,11 @@ async function runSingleLlmStreamRequest({
       extraContent: assistantExtraContent,
       reasoningDetails: assistantReasoningDetails,
       usage,
-      firstTokenMs
+      firstTokenMs,
+      finishReason,
+      // false when the model stopped on purpose for a bad reason (length,
+      // content filter...) or the stream simply ended without a finish signal.
+      complete: finishReason ? COMPLETE_FINISH_REASONS.has(finishReason) : sawDone
     };
   } catch (err) {
     if (watchdog?.stalled && !isUserAborted(signal)) {
@@ -890,6 +911,13 @@ async function streamChatTurn({
         }
         if (res.content) {
           rawAccumulated = rawAccumulated ? `${rawAccumulated}\n${res.content}` : res.content;
+        }
+        if (res.complete === false) {
+          telemetry.recordEvent(
+            'llm',
+            `Câu trả lời của ${target.model} bị cắt giữa chừng (lý do: ${res.finishReason || 'luồng bị đứt, không có tín hiệu kết thúc'}, ${String(res.content || '').length} ký tự)`,
+            'warn'
+          );
         }
 
         if (
