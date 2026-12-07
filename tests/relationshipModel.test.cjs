@@ -170,3 +170,11 @@ test('ngày kỷ niệm: đúng mốc mới có, câu nhắc không chữ số',
     assert.ok(s.length > 10 && !/\d/.test(s), s);
   }
 });
+
+test('turnValence tính cả việc Lym có thích lượt đó không', () => {
+  assert.equal(rm.turnValence({ lymFeeling: 1 }), 0.5);
+  assert.equal(rm.turnValence({ lymFeeling: -1 }), -0.5);
+  assert.equal(rm.turnValence({ warm: true, lymFeeling: 1 }), 1);
+  assert.equal(rm.turnValence({ hostile: true, lymFeeling: -1 }), -2);
+  assert.equal(rm.turnValence({ lymFeeling: -1, isFarewell: true }), 0);
+});

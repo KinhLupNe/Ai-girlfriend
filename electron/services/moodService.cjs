@@ -2,6 +2,12 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('./configStore.cjs');
 const { normalizeVi } = require('./contextAssembler.cjs');
+const rm = require('./relationshipModel.cjs');
+
+const STATE_VERSION = 2;
+const RECONCILE_BONUS = 0.5;
+const POSITIVE_EMOTIONS = new Set(['happy', 'excited', 'teasing', 'shy']);
+const NEGATIVE_EMOTIONS = new Set(['sad', 'angry']);
 
 const BASELINES = {
   sweet: { pleasure: 0.3, energy: 0.55 },
@@ -101,10 +107,19 @@ function dayDiff(dayA, dayB) {
 function defaultRawState(personality = 'tsundere', nowTs = Date.now()) {
   const base = getBaseline(personality);
   return {
-    version: 1,
+    version: STATE_VERSION,
     pleasure: base.pleasure,
     energy: base.energy,
+    closeness: 50,
     affection: 50,
+    warmth: 0,
+    emotion: null,
+    relation: { ...rm.NORMAL_RELATION },
+    session: { startedAt: 0, valence: 0, turns: 0 },
+    closenessDay: '',
+    gainedToday: 0,
+    firstMetDay: '',
+    celebrated: [],
     moodReason: '',
     moodReasonUpdatedAt: 0,
     lastInteractionAt: nowTs,
@@ -113,6 +128,16 @@ function defaultRawState(personality = 'tsundere', nowTs = Date.now()) {
     totalTurns: 0,
     recentMoods: []
   };
+}
+
+// A sulk that has run out of time shows as over even before the next turn.
+function viewRelation(rel, nowTs = Date.now()) {
+  const r = { ...rm.NORMAL_RELATION, ...(rel && typeof rel === 'object' ? rel : {}) };
+  if (r.state !== 'hurt' && r.state !== 'sulking') return r;
+  const hours = Math.max(0, (nowTs - Number(r.since || 0)) / 3600000);
+  const left = 1 - hours / 12;
+  if (left <= 0) return { ...rm.NORMAL_RELATION };
+  return { ...r, intensity: Math.min(Number(r.intensity) || 0, left) };
 }
 
 function parseMoodTag(rawInner) {
@@ -204,11 +229,9 @@ function applyTimeDecay(state, personality = 'tsundere', nowTs = Date.now()) {
   const pleasure = clamp(base.pleasure + (Number(state.pleasure) - base.pleasure) * factorP, -1, 1);
   const energy = clamp(base.energy + (Number(state.energy) - base.energy) * factorE, 0, 1);
 
-  let affection = clamp(Number(state.affection ?? 50), 0, 100);
-  if (elapsedHours > 48 && affection > 20) {
-    const extraDays = (elapsedHours - 48) / 24;
-    affection = Math.max(20, affection - extraDays * 0.25);
-  }
+  const closeness = rm.fadeCloseness(Number(state.closeness ?? state.affection ?? 50), elapsedHours);
+  const affection = closeness;
+  const warmth = rm.nextWarmth(state.warmth, 0, elapsedHours);
 
   let absenceNote = '';
   if (elapsedHours >= 48) {
@@ -226,7 +249,9 @@ function applyTimeDecay(state, personality = 'tsundere', nowTs = Date.now()) {
     ...state,
     pleasure,
     energy,
+    closeness,
     affection,
+    warmth,
     moodReason,
     sulkStreak: elapsedHours >= 4 ? 0 : Number(state.sulkStreak) || 0,
     absenceHours: Math.round(elapsedHours * 10) / 10,
@@ -281,20 +306,35 @@ function getBaselineWeights(pleasure, energy) {
   return { relaxed: 0.08 };
 }
 
-function enrichMoodState(rawDecayed, personality = 'tsundere') {
+function enrichMoodState(rawDecayed, personality = 'tsundere', nowTs = Date.now()) {
   const pleasure = Math.round(clamp(rawDecayed.pleasure, -1, 1) * 1000) / 1000;
   const energy = Math.round(clamp(rawDecayed.energy, 0, 1) * 1000) / 1000;
-  const affection = Math.round(clamp(rawDecayed.affection, 0, 100) * 10) / 10;
+  const closeness =
+    Math.round(clamp(rawDecayed.closeness ?? rawDecayed.affection ?? 50, 0, 100) * 10) / 10;
+  const warmth = Math.round(rm.clamp(rawDecayed.warmth ?? 0, -1, 1) * 1000) / 1000;
+  const moodLabel = getMoodLabel(pleasure, energy);
+  const emotion = rm.currentEmotion(rawDecayed.emotion, nowTs);
+  const today = localDayKey(nowTs);
+  const firstMetDay = String(rawDecayed.firstMetDay || '');
+  const daysKnown = firstMetDay ? rm.daysBetween(firstMetDay, today) : null;
 
   return {
-    version: 1,
+    version: STATE_VERSION,
     personality,
     pleasure,
     energy,
-    affection,
-    moodLabel: getMoodLabel(pleasure, energy),
+    closeness,
+    affection: closeness,
+    warmth,
+    emotion,
+    relation: viewRelation(rawDecayed.relation, nowTs),
+    firstMetDay,
+    daysKnown,
+    milestoneToday: firstMetDay ? rm.milestoneToday(firstMetDay, today) : null,
+    feelingText: rm.describeFeeling({ moodLabel, emotion, warmth }),
+    moodLabel,
     moodReason: String(rawDecayed.moodReason || '').trim(),
-    relationshipTier: getRelationshipTier(affection),
+    relationshipTier: getRelationshipTier(closeness),
     baselineWeights: getBaselineWeights(pleasure, energy),
     absenceHours: rawDecayed.absenceHours || 0,
     absenceNote: rawDecayed.absenceNote || '',
@@ -309,7 +349,7 @@ function enrichMoodState(rawDecayed, personality = 'tsundere') {
 
 function analyzeUserSentiment(userText = '') {
   const norm = normalizeVi(userText).replace(/\s+/g, ' ').trim();
-  if (!norm) return { deltaP: 0, deltaE: 0, deltaAff: 0 };
+  if (!norm) return { deltaP: 0, deltaE: 0, deltaAff: 0, hostile: false, warm: false, tired: false };
 
   let warmHits = 0;
   for (const pat of WARM_PATTERNS) {
@@ -346,21 +386,33 @@ function analyzeUserSentiment(userText = '') {
     deltaE -= Math.min(0.2, tiredHits * 0.1);
   }
 
-  return { deltaP, deltaE, deltaAff };
+  return {
+    deltaP,
+    deltaE,
+    deltaAff,
+    hostile: hostileHits > 0,
+    warm: warmHits > 0,
+    tired: tiredHits > 0
+  };
 }
 
 function formatMoodPromptBlock(enrichedMood, { isFarewell = false } = {}) {
   if (!enrichedMood) return '';
   const tier = enrichedMood.relationshipTier || getRelationshipTier(enrichedMood.affection);
+  const relationLine = rm.relationPromptLine(enrichedMood.relation, enrichedMood.personality);
   const lines = [
     '[TRẠNG THÁI TÂM TRẠNG & MỐI QUAN HỆ HIỆN TẠI]:',
-    `- Tâm trạng nền lúc này: ${enrichedMood.moodLabel}.`,
+    enrichedMood.feelingText
+      ? `- Cảm xúc của em lúc này: ${enrichedMood.feelingText}`
+      : `- Tâm trạng nền lúc này: ${enrichedMood.moodLabel}.`,
     enrichedMood.moodReason ? `- Lý do cảm xúc hiện tại: ${enrichedMood.moodReason}.` : '',
     `- Mức độ thân thiết với anh: ${tier.label} (${tier.promptHint}).`,
     enrichedMood.absenceNote ? `- Nhịp xa cách: ${enrichedMood.absenceNote}` : '',
-    Number(enrichedMood.sulkStreak) >= 2
+    relationLine,
+    !relationLine && Number(enrichedMood.sulkStreak) >= 2
       ? '- Em đã dỗi đủ rồi: lượt này hãy dịu lại, nói chuyện bình thường với anh.'
       : '',
+    enrichedMood.milestoneToday ? rm.milestonePromptLine(enrichedMood.milestoneToday) : '',
     isFarewell ? '- Anh đang chào tạm biệt: đáp ngắn, ấm áp, chúc anh, không níu kéo.' : '',
     '- Giữ liền mạch tâm trạng và lý do trên trong cách xưng hô, nhịp nói và độ ngọt/dỗi; tuyệt đối KHÔNG đọc ra bất kỳ con số hay nhãn kỹ thuật nào.'
   ].filter(Boolean);
@@ -378,9 +430,18 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       if (fs.existsSync(filePath)) {
         const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
         if (parsed && typeof parsed === 'object') {
+          const base = defaultRawState(personality);
+          // v1 files have only "affection": closeness starts from it, so the
+          // relationship tier does not jump on upgrade.
+          const closeness = clamp(parsed.closeness ?? parsed.affection ?? 50, 0, 100);
           return {
-            ...defaultRawState(personality),
-            ...parsed
+            ...base,
+            ...parsed,
+            closeness,
+            affection: closeness,
+            relation: { ...base.relation, ...(parsed.relation && typeof parsed.relation === 'object' ? parsed.relation : {}) },
+            session: { ...base.session, ...(parsed.session && typeof parsed.session === 'object' ? parsed.session : {}) },
+            celebrated: Array.isArray(parsed.celebrated) ? parsed.celebrated : []
           };
         }
       }
@@ -413,7 +474,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
   function getMood(charId = 'char_default', personality = 'tsundere', nowTs = Date.now()) {
     const raw = readRaw(charId, personality);
     const decayed = applyTimeDecay(raw, personality, nowTs);
-    return enrichMoodState(decayed, personality);
+    return enrichMoodState(decayed, personality, nowTs);
   }
 
   function setMood(
@@ -430,20 +491,37 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       pleasure:
         pleasure !== undefined ? clamp(pleasure, -1, 1) : clamp(current.pleasure, -1, 1),
       energy: energy !== undefined ? clamp(energy, 0, 1) : clamp(current.energy, 0, 1),
-      affection:
-        affection !== undefined ? clamp(affection, 0, 100) : clamp(current.affection, 0, 100),
       moodReason: nextReason,
       moodReasonUpdatedAt: nextReason ? nowTs : 0,
       lastInteractionAt: nowTs
     };
+    // The Settings slider sets closeness directly (affection is its old name).
+    next.closeness = affection !== undefined ? clamp(affection, 0, 100) : clamp(current.closeness, 0, 100);
+    next.affection = next.closeness;
     writeRaw(charId, next);
-    return enrichMoodState({ ...next, absenceHours: 0, absenceNote: '' }, personality);
+    return enrichMoodState({ ...next, absenceHours: 0, absenceNote: '' }, personality, nowTs);
   }
 
   function resetMood(charId = 'char_default', personality = 'tsundere', nowTs = Date.now()) {
     const fresh = defaultRawState(personality, nowTs);
     writeRaw(charId, fresh);
-    return enrichMoodState({ ...fresh, absenceHours: 0, absenceNote: '' }, personality);
+    return enrichMoodState({ ...fresh, absenceHours: 0, absenceNote: '' }, personality, nowTs);
+  }
+
+  function relationEvent(type, reason) {
+    if (type === 'sulk_started') {
+      return {
+        type,
+        summary: `Anh nói làm em buồn${reason ? ` (${reason})` : ''}, em dỗi anh một chút.`,
+        moodTag: 'dỗi',
+        importance: 3
+      };
+    }
+    if (type === 'reconciled') {
+      return { type, summary: 'Anh xin lỗi em và hai đứa đã làm lành.', moodTag: 'làm lành', importance: 3 };
+    }
+    // Sulk ended by itself or because he was sad: worth logging, not remembering.
+    return { type, summary: '', moodTag: '', importance: 0 };
   }
 
   function updateAfterTurn({
@@ -453,59 +531,116 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     assistantEmotion = 'neutral',
     llmMoodSignal = null,
     isGreeting = false,
+    firstMetAt = null,
     nowTs = Date.now()
   } = {}) {
     const base = getBaseline(personality);
     const raw = readRaw(charId, personality);
     const decayed = applyTimeDecay(raw, personality, nowTs);
+    const lastAt = Number(raw.lastInteractionAt) || nowTs;
+    const elapsedHours = Math.max(0, (nowTs - lastAt) / 3600000);
+    const today = localDayKey(nowTs);
 
     const emoKey = String(assistantEmotion || 'neutral').toLowerCase();
     const emoDelta = ASSISTANT_EMOTION_DELTAS[emoKey] || ASSISTANT_EMOTION_DELTAS.neutral;
+    const llm = llmMoodSignal && typeof llmMoodSignal === 'object' ? llmMoodSignal : null;
+    const dp = llm ? clamp(llm.dp ?? 0, -3, 3) : null;
+    const da = llm ? clamp(llm.da ?? 0, -2, 2) : null;
+    const text = isGreeting ? '' : userText;
+    const sentiment = analyzeUserSentiment(text);
 
-    let totalDeltaP = 0;
-    let totalDeltaE = 0;
-    let deltaAff = 0;
+    const isFarewell = !isGreeting && detectFarewell(userText);
+    const hostile = !isGreeting && (sentiment.hostile || (llm !== null && dp <= -2 && da < 0));
+    const distressed = !isGreeting && (sentiment.tired || rm.detectDistress(text));
+    const apology = !isGreeting && rm.detectApology(text);
+    const lymFeeling = POSITIVE_EMOTIONS.has(emoKey) ? 1 : NEGATIVE_EMOTIONS.has(emoKey) ? -1 : 0;
+    const valence = isGreeting
+      ? 0
+      : rm.turnValence({ hostile, warm: sentiment.warm, llmDa: da, isFarewell, lymFeeling });
+
+    // Closeness moves once per conversation session (recommendation 8).
+    let closeness = decayed.closeness;
+    let gainedToday = raw.closenessDay === today ? Number(raw.gainedToday) || 0 : 0;
+    let session = { startedAt: 0, valence: 0, turns: 0, ...(raw.session || {}) };
+    if (session.turns > 0 && nowTs - lastAt >= rm.SESSION_GAP_MS) {
+      const closed = rm.closeSession({
+        closeness,
+        sessionValence: session.valence,
+        sessionTurns: session.turns,
+        gainedToday
+      });
+      closeness = closed.closeness;
+      if (closed.delta > 0) gainedToday += closed.delta;
+      session = { startedAt: 0, valence: 0, turns: 0 };
+    }
+    if (!isGreeting) {
+      session = {
+        startedAt: session.startedAt || nowTs,
+        valence: (Number(session.valence) || 0) + valence,
+        turns: (Number(session.turns) || 0) + 1
+      };
+    }
+    let warmth = rm.nextWarmth(raw.warmth, valence, elapsedHours);
+
+    // Fast emotion from her own tag (recommendation 9).
+    const emotion = rm.nextEmotion(raw.emotion, emoKey, dp, nowTs);
+    const liveEmotion = rm.currentEmotion(emotion, nowTs);
+
+    let totalDeltaP;
+    let totalDeltaE;
     let nextReason = decayed.moodReason || '';
     let nextReasonAt = raw.moodReasonUpdatedAt || 0;
-
-    if (llmMoodSignal && typeof llmMoodSignal === 'object') {
-      const dp = clamp(llmMoodSignal.dp ?? 0, -3, 3);
-      const de = clamp(llmMoodSignal.de ?? 0, -2, 2);
-      const da = clamp(llmMoodSignal.da ?? 0, -2, 2);
-      totalDeltaP = dp * 0.08 + (dp === 0 ? emoDelta.p * 0.25 : 0);
-      totalDeltaE = de * 0.08;
-      deltaAff = da * 0.8;
-      if (llmMoodSignal.reason && String(llmMoodSignal.reason).trim()) {
-        nextReason = String(llmMoodSignal.reason).trim().slice(0, 120);
+    if (llm) {
+      totalDeltaP = dp * 0.08;
+      totalDeltaE = clamp(llm.de ?? 0, -2, 2) * 0.08;
+      if (llm.reason && String(llm.reason).trim()) {
+        nextReason = String(llm.reason).trim().slice(0, 120);
         nextReasonAt = nowTs;
       }
     } else {
-      const sentiment = analyzeUserSentiment(userText);
-      totalDeltaP = sentiment.deltaP + emoDelta.p * 0.55;
+      totalDeltaP = sentiment.deltaP;
       totalDeltaE = sentiment.deltaE + emoDelta.e * 0.55;
-      deltaAff = sentiment.deltaAff;
+    }
+    const nextP = rm.pullPleasure(
+      base.pleasure + (decayed.pleasure - base.pleasure) * 0.88 + totalDeltaP,
+      liveEmotion
+    );
+    const nextE = clamp(base.energy + (decayed.energy - base.energy) * 0.85 + totalDeltaE, 0, 1);
+
+    // Sulking as a state machine (recommendation 11).
+    const { rel, events: relEvents } = rm.advanceRelation(raw.relation, { hostile, apology, distressed }, nowTs);
+    if (relEvents.includes('reconciled')) {
+      closeness = clamp(closeness + RECONCILE_BONUS, 0, 100);
+      warmth = rm.clamp(Math.max(warmth, 0) + 0.1, -1, 1);
+    }
+    const sulkStreak = ['angry', 'sad'].includes(emoKey) ? (Number(decayed.sulkStreak) || 0) + 1 : 0;
+    const events = relEvents.map((type) => relationEvent(type, nextReason));
+
+    if (llm && Math.abs(dp) >= 2 && llm.reason && String(llm.reason).trim()) {
+      const word = rm.EMOTION_WORDS[emoKey] || (dp > 0 ? 'vui' : 'buồn');
+      events.push({
+        type: 'strong_emotion',
+        summary: `Em thấy ${word} vì ${String(llm.reason).trim().slice(0, 120)}.`,
+        moodTag: emoKey,
+        importance: 3
+      });
     }
 
-    const isFarewell = !isGreeting && detectFarewell(userText);
-    if (isFarewell) deltaAff = Math.max(0, deltaAff);
-    const sulkStreak = ['angry', 'sad'].includes(emoKey) ? (Number(decayed.sulkStreak) || 0) + 1 : 0;
+    // Anniversaries counted from the day they met.
+    const metFromCharacter = Number(firstMetAt) > 0 ? localDayKey(Math.min(Number(firstMetAt), nowTs)) : '';
+    const firstMetDay = [raw.firstMetDay, metFromCharacter].filter(Boolean).sort()[0] || today;
+    const celebrated = Array.isArray(raw.celebrated) ? raw.celebrated.filter(Number.isFinite) : [];
+    const milestone = rm.milestoneToday(firstMetDay, today);
+    if (milestone && !celebrated.includes(milestone)) {
+      celebrated.push(milestone);
+      events.push({
+        type: 'milestone',
+        summary: `Tròn ${milestone} ngày em và anh quen nhau.`,
+        moodTag: 'kỷ niệm',
+        importance: 4
+      });
+    }
 
-    // Slight baseline warmth gain per genuine conversation turn (+0.15)
-    const naturalWarmth = isGreeting ? 0 : 0.15;
-
-    const nextP = clamp(
-      base.pleasure + (decayed.pleasure - base.pleasure) * 0.88 + totalDeltaP,
-      -1,
-      1
-    );
-    const nextE = clamp(
-      base.energy + (decayed.energy - base.energy) * 0.85 + totalDeltaE,
-      0,
-      1
-    );
-    const nextAff = clamp(decayed.affection + deltaAff + naturalWarmth, 0, 100);
-
-    const today = localDayKey(nowTs);
     let nextStreak = Number(raw.streakDays) || 0;
     if (!raw.lastActiveDay) {
       nextStreak = 1;
@@ -520,17 +655,26 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       ts: nowTs,
       pleasure: Math.round(nextP * 100) / 100,
       energy: Math.round(nextE * 100) / 100,
-      affection: Math.round(nextAff * 10) / 10,
+      affection: Math.round(closeness * 10) / 10,
       emotion: emoKey,
       label: moodLabel,
       reason: nextReason
     });
 
     const nextState = {
-      version: 1,
+      version: STATE_VERSION,
       pleasure: nextP,
       energy: nextE,
-      affection: nextAff,
+      closeness,
+      affection: closeness,
+      warmth,
+      emotion,
+      relation: rel,
+      session,
+      closenessDay: today,
+      gainedToday,
+      firstMetDay,
+      celebrated,
       moodReason: nextReason,
       moodReasonUpdatedAt: nextReasonAt,
       lastInteractionAt: nowTs,
@@ -543,8 +687,9 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
 
     writeRaw(charId, nextState);
     return {
-      ...enrichMoodState({ ...nextState, absenceHours: 0, absenceNote: '' }, personality),
-      isFarewell
+      ...enrichMoodState({ ...nextState, absenceHours: 0, absenceNote: '' }, personality, nowTs),
+      isFarewell,
+      events
     };
   }
 

@@ -1,0 +1,126 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { createMoodService, formatMoodPromptBlock } = require('../electron/services/moodService.cjs');
+const { makeTempDir } = require('./helpers.cjs');
+
+const MIN = 60 * 1000;
+const H = 60 * MIN;
+const DAY = 24 * H;
+const T0 = Date.parse('2026-12-08T03:00:00Z');
+
+function service() {
+  const dataDir = makeTempDir();
+  return { mood: createMoodService({ dataDir }), dataDir };
+}
+
+function writeBrain(dataDir, charId, obj) {
+  const dir = path.join(dataDir, 'characters', charId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'brain_state.json'), typeof obj === 'string' ? obj : JSON.stringify(obj));
+}
+
+const turn = (mood, nowTs, over = {}) =>
+  mood.updateAfterTurn({ charId: 'c', personality: 'tsundere', userText: 'hôm nay vui ghê', assistantEmotion: 'happy', nowTs, ...over });
+
+test('file cũ (v1) giữ nguyên mức thân: closeness lấy từ affection', () => {
+  const { mood, dataDir } = service();
+  writeBrain(dataDir, 'c', { version: 1, pleasure: 0.1, energy: 0.5, affection: 62, lastInteractionAt: T0 });
+  const m = mood.getMood('c', 'tsundere', T0 + MIN);
+  assert.equal(m.closeness, 62);
+  assert.equal(m.affection, 62);
+  assert.equal(m.relationshipTier.label, 'Rất thân thiết');
+});
+
+test('file hỏng → mặc định, không ném lỗi', () => {
+  const { mood, dataDir } = service();
+  writeBrain(dataDir, 'c', '{x');
+  const m = mood.getMood('c', 'tsundere', T0);
+  assert.equal(m.closeness, 50);
+  assert.equal(m.relation.state, 'normal');
+});
+
+test('nhiều lượt vui trong cùng một buổi không làm tăng độ thân', () => {
+  const { mood } = service();
+  let out;
+  for (let i = 0; i < 20; i += 1) out = turn(mood, T0 + i * MIN, { llmMoodSignal: { dp: 2, de: 1, da: 2, reason: '' } });
+  assert.equal(out.closeness, 50);
+});
+
+test('buổi vui kết thúc (cách ≥ 30 phút) → độ thân tăng đúng một lần, trần 3/ngày', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  turn(mood, T0 + MIN);
+  const after = turn(mood, T0 + 40 * MIN);
+  assert.ok(after.closeness > 50 && after.closeness <= 51.5, String(after.closeness));
+  let t = T0 + 40 * MIN;
+  let last = after;
+  for (let s = 0; s < 8; s += 1) {
+    turn(mood, t + MIN);
+    t += 40 * MIN;
+    last = turn(mood, t);
+  }
+  assert.ok(last.closeness <= 53 + 1e-9, `một ngày tăng tối đa 3: ${last.closeness}`);
+});
+
+test('nói nặng lời → dỗi; xin lỗi → làm lành, độ thân +0,5', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  const hurt = turn(mood, T0 + MIN, { userText: 'em phiền quá, im đi', assistantEmotion: 'sad' });
+  assert.equal(hurt.relation.state, 'hurt');
+  assert.ok(hurt.events.some((e) => e.type === 'sulk_started' && e.summary));
+  const before = hurt.closeness;
+  const made = turn(mood, T0 + 2 * MIN, { userText: 'anh xin lỗi, nãy anh mệt', assistantEmotion: 'shy' });
+  assert.equal(made.relation.state, 'reconciling');
+  const rec = made.events.find((e) => e.type === 'reconciled');
+  assert.ok(rec && rec.summary && rec.moodTag);
+  assert.ok(Math.abs(made.closeness - (before + 0.5)) < 1e-9);
+});
+
+test('cảm xúc mạnh có lý do → sự kiện strong_emotion chứa lý do', () => {
+  const { mood } = service();
+  const out = turn(mood, T0, {
+    userText: 'hôm nay anh quên mất hẹn với em',
+    assistantEmotion: 'sad',
+    llmMoodSignal: { dp: -2, de: 0, da: 0, reason: 'anh quên buổi hẹn' }
+  });
+  const ev = out.events.find((e) => e.type === 'strong_emotion');
+  assert.ok(ev && ev.summary.includes('anh quên buổi hẹn'), JSON.stringify(out.events));
+  assert.equal(out.emotion.label, 'sad');
+});
+
+test('ngày kỷ niệm 30 ngày: một sự kiện duy nhất trong ngày', () => {
+  const { mood } = service();
+  const firstMetAt = T0 - 30 * DAY;
+  const a = turn(mood, T0, { firstMetAt });
+  const b = turn(mood, T0 + MIN, { firstMetAt });
+  assert.equal(a.events.filter((e) => e.type === 'milestone').length, 1);
+  assert.equal(b.events.filter((e) => e.type === 'milestone').length, 0);
+  assert.equal(a.daysKnown, 30);
+  assert.equal(a.milestoneToday, 30);
+});
+
+test('khối prompt không có chữ số, có cảm xúc và câu dỗi theo tính cách', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  turn(mood, T0 + MIN, { userText: 'em phiền quá, im đi', assistantEmotion: 'angry' });
+  const block = formatMoodPromptBlock(mood.getMood('c', 'tsundere', T0 + 2 * MIN));
+  assert.ok(!/\d/.test(block), block);
+  assert.ok(block.includes('chối'), block);
+  assert.ok(block.includes('bực'), block);
+});
+
+test('đồng hồ lùi không làm hỏng trạng thái', () => {
+  const { mood } = service();
+  turn(mood, T0);
+  const out = turn(mood, T0 - H);
+  for (const k of ['closeness', 'warmth', 'pleasure', 'energy']) assert.ok(Number.isFinite(out[k]), k);
+});
+
+test('setMood (thanh trượt Settings) đặt độ thân', () => {
+  const { mood } = service();
+  const m = mood.setMood('c', { affection: 80 }, 'tsundere', T0);
+  assert.equal(m.closeness, 80);
+  assert.equal(mood.getMood('c', 'tsundere', T0 + MIN).relationshipTier.label, 'Cực kỳ gắn bó');
+});

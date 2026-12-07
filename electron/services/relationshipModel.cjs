@@ -26,10 +26,14 @@ const nonNegative = (h) => (Number.isFinite(Number(h)) && Number(h) > 0 ? Number
 
 // How one user turn felt, in [-2, 1]. Positive signals from the LLM are halved
 // and capped: LLMs over-rate positive events (Humanoid Agents: 34% vs 4.9%).
-function turnValence({ hostile = false, warm = false, llmDa = null, isFarewell = false } = {}) {
+// lymFeeling: whether Lym herself enjoyed the turn (1), disliked it (-1) or
+// neither (0), from her own emotion tag — the "did I enjoy this?" question of
+// Humanoid Agents, since the [mood:] tag is optional and often absent.
+function turnValence({ hostile = false, warm = false, llmDa = null, isFarewell = false, lymFeeling = 0 } = {}) {
   let v = 0;
   if (hostile) v -= 2;
   if (warm) v += 1;
+  v += 0.5 * (Math.sign(Number(lymFeeling)) || 0);
   const da = Number(llmDa);
   if (Number.isFinite(da)) v += da > 0 ? da * 0.5 : da;
   v = clamp(v, -2, 1);
@@ -248,6 +252,7 @@ function milestonePromptLine(n) {
 }
 
 module.exports = {
+  EMOTION_WORDS,
   SULK_COOLDOWN_MS,
   MILESTONE_DAYS,
   NORMAL_RELATION,
