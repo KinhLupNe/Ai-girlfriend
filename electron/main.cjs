@@ -1778,6 +1778,8 @@ if (!gotLock) {
 app.on('before-quit', () => {
   liveService.disconnect({ silent: true }).catch(() => {});
   operaBridgeService.stopBridge();
+  // Keep today's request counts and cooldowns for the next launch.
+  require('./services/modelRouter.cjs').defaultRouter.flush();
 });
 
 app.on('will-quit', () => {

@@ -64,6 +64,7 @@ Thanh Lưu chỉ hiện khi có thay đổi chưa lưu, kèm số thay đổi.
 
 - Tab cũ `character`, `memory`, `vision`, `tools`, `overview` giữ tên; tên cũ
   `providers`/`voice` được chuyển hướng sang mục mới.
-- Số lượt "từ lúc mở app": bộ đếm của router chưa lưu xuống đĩa nên không
-  khớp bảng Google; ghi rõ như vậy trên giao diện.
+- Bộ đếm của router được lưu ở data/router-state.json, nên số lượt hôm nay
+  giữ qua các lần mở app. Nó chỉ đếm lượt do app này gọi, nên có thể thấp hơn
+  bảng Google nếu cùng key được dùng ở nơi khác.
 - Ô model xem màn hình cũng đổi thành ô sổ xuống như các ô model khác.

@@ -1,4 +1,8 @@
-// Per-model request counters and cooldowns (RAM only).
+// Per-model request counters and cooldowns, saved to a small JSON file so a
+// restart keeps today's counts and active cooldowns.
+const fs = require('fs');
+const path = require('path');
+
 // Lets chat skip a model that is rate-limited/overloaded, and lets background
 // jobs (memory) avoid eating the request budget the chat needs.
 
@@ -100,8 +104,51 @@ function requestTuning(model, baseUrl = '') {
   return { ...(GEMINI_REQUEST_TUNING[normalizeModel(model)] || {}) };
 }
 
-function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {}) {
-  const state = new Map(); // model -> { recent: number[], dayKey, dayCount, cooldownUntil }
+const SAVE_DELAY_MS = 1500;
+
+function loadState(storePath) {
+  const state = new Map();
+  if (!storePath) return state;
+  try {
+    const raw = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+    for (const [model, s] of Object.entries(raw?.models || {})) {
+      state.set(model, {
+        recent: Array.isArray(s.recent) ? s.recent.filter(Number.isFinite) : [],
+        dayKey: String(s.dayKey || ''),
+        dayCount: Math.max(0, Number(s.dayCount) || 0),
+        cooldownUntil: Math.max(0, Number(s.cooldownUntil) || 0)
+      });
+    }
+  } catch {
+    // missing or broken file: start fresh
+  }
+  return state;
+}
+
+function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS, storePath = '' } = {}) {
+  // model -> { recent: number[], dayKey, dayCount, cooldownUntil }
+  const state = loadState(storePath);
+  let saveTimer = null;
+
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!storePath) return;
+    try {
+      fs.mkdirSync(path.dirname(storePath), { recursive: true });
+      const tmp = `${storePath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ models: Object.fromEntries(state) }));
+      fs.renameSync(tmp, storePath);
+    } catch {
+      // counters still work in RAM
+    }
+  }
+
+  function scheduleSave() {
+    if (!storePath || saveTimer) return;
+    saveTimer = setTimeout(flush, SAVE_DELAY_MS);
+    saveTimer.unref?.();
+  }
 
   function entry(model) {
     const key = normalizeModel(model);
@@ -132,6 +179,7 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
     prune(s, t);
     s.recent.push(t);
     s.dayCount += 1;
+    scheduleSave();
   }
 
   function usedInLastMinute(model) {
@@ -176,11 +224,13 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
       : COOLDOWN_RATE_MS;
     const until = daily ? nextPacificMidnight(t) : t + retryMs;
     s.cooldownUntil = Math.max(s.cooldownUntil, until);
+    scheduleSave();
   }
 
   function markTimeout(model, ms = TIMEOUT_COOLDOWN_MS) {
     const s = entry(model);
     s.cooldownUntil = Math.max(s.cooldownUntil, now() + Math.max(0, Number(ms) || 0));
+    scheduleSave();
   }
 
   // True when one more request right now would certainly be rejected: the
@@ -217,6 +267,7 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
   }
 
   return {
+    flush,
     snapshot,
     record,
     usedInLastMinute,
@@ -229,7 +280,13 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
   };
 }
 
-const defaultRouter = createModelRouter();
+// The app's shared router persists to data/router-state.json; tests get a
+// RAM-only one so they never touch real data.
+const defaultRouter = createModelRouter({
+  storePath: process.env.NODE_TEST_CONTEXT
+    ? ''
+    : path.join(require('./configStore.cjs').DATA_DIR, 'router-state.json')
+});
 
 module.exports = {
   DEFAULT_MODEL_LIMITS,

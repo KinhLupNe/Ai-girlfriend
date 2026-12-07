@@ -371,3 +371,39 @@ test('snapshot: số lượt, đang nghỉ, hết lượt của từng model', (
   assert.ok(b.cooldownUntil > clock());
   assert.ok(snap.some((s) => s.model === 'gemma-4-26b-a4b-it'), 'có cả model chưa gọi lần nào');
 });
+
+test('bộ đếm và cooldown được lưu xuống file, mở lại app vẫn nhớ', () => {
+  const path = require('path');
+  const { makeTempDir } = require('./helpers.cjs');
+  const storePath = path.join(makeTempDir(), 'router-state.json');
+  const clock = fakeClock('2026-12-08T10:00:00Z');
+  const r1 = createModelRouter({ now: clock, storePath });
+  r1.record('gemini-3.5-flash-lite');
+  r1.record('gemini-3.5-flash-lite');
+  r1.record('gemini-3.5-flash-lite');
+  r1.markFailure('gemini-3.1-flash-lite', httpError(503, 'overloaded'));
+  r1.flush();
+
+  clock.advance(10 * 1000);
+  const r2 = createModelRouter({ now: clock, storePath });
+  const a = r2.snapshot().find((s) => s.model === 'gemini-3.5-flash-lite');
+  assert.equal(a.usedToday, 3);
+  assert.equal(a.usedLastMinute, 3);
+  assert.equal(r2.isCoolingDown('gemini-3.1-flash-lite'), true);
+});
+
+test('file trạng thái hỏng hoặc của ngày cũ thì bỏ qua, không lỗi', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { makeTempDir } = require('./helpers.cjs');
+  const storePath = path.join(makeTempDir(), 'router-state.json');
+  fs.writeFileSync(storePath, '{hỏng');
+  const clock = fakeClock('2026-12-08T10:00:00Z');
+  const r1 = createModelRouter({ now: clock, storePath });
+  assert.equal(r1.snapshot().find((s) => s.model === 'gemini-3.5-flash-lite').usedToday, 0);
+  r1.record('gemini-3.5-flash-lite');
+  r1.flush();
+  clock.advance(24 * 60 * 60 * 1000);
+  const r2 = createModelRouter({ now: clock, storePath });
+  assert.equal(r2.snapshot().find((s) => s.model === 'gemini-3.5-flash-lite').usedToday, 0);
+});
