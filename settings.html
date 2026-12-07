@@ -806,6 +806,27 @@
                 <span>System prompt</span>
                 <textarea id="cfg-system-prompt" rows="5"></textarea>
               </label>
+              <div class="sub-section">
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Mở lòng: <strong id="val-char-openness">30</strong></span>
+                    <input id="cfg-char-openness" type="range" min="0" max="100" step="1" />
+                  </label>
+                  <label class="field">
+                    <span>Trêu chọc ↔ Chân thành: <strong id="val-char-teasing">70</strong></span>
+                    <input id="cfg-char-teasing" type="range" min="0" max="100" step="1" />
+                  </label>
+                </div>
+                <p class="mem-hint">Thấp = giấu cảm xúc / chân thành; cao = dễ nói thật lòng / hay trêu. Lõi tính cách giữ nguyên.</p>
+                <div class="field">
+                  <span>Lym đang thể hiện <span id="char-expression-tier" class="status-text"></span></span>
+                  <div id="char-expression-preview" class="expression-preview">—</div>
+                </div>
+                <details class="advanced">
+                  <summary>Lịch sử phiên bản tính cách</summary>
+                  <div id="char-persona-history" class="log-list persona-history"></div>
+                </details>
+              </div>
               <div class="field">
                 <span>File nhân vật .VRM riêng</span>
                 <div class="secret-row">

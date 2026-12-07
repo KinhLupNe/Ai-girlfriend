@@ -631,6 +631,9 @@ function populateCharacterEditor(charObj) {
   $('cfg-personality').value = charObj.personality || 'tsundere';
   $('cfg-system-prompt').value = charObj.systemPrompt || PRESET_PROMPTS.tsundere;
   $('cfg-vrm-path').value = charObj.vrmPath || '';
+  setExpressionSliders(charObj.expressionOpenness, charObj.expressionTeasing);
+  renderPersonaHistory(charObj);
+  schedulePersonaPreview();
 
   const voiceOn = Boolean(charObj.voiceOverride);
   $('cfg-char-voice-override').checked = voiceOn;
@@ -658,9 +661,97 @@ function gatherCharacterForm() {
     ttsProvider: $('cfg-char-tts-provider').value,
     minimaxSpeed: Number($('cfg-char-mm-speed').value) || 1.0,
     minimaxVoiceId: $('cfg-char-mm-voice').value.trim(),
-    edgeVoice: $('cfg-char-edge-voice').value
+    edgeVoice: $('cfg-char-edge-voice').value,
+    expressionOpenness: Number($('cfg-char-openness').value),
+    expressionTeasing: Number($('cfg-char-teasing').value)
   };
 }
+
+// ---- Personality expression (sliders, live preview, version history) ----
+const PERSONA_PRESET_LABELS = { tsundere: 'Tsundere', sweet: 'Ngọt ngào', funny: 'Lầy lội' };
+let personaPreviewTimer = null;
+
+function setExpressionSliders(openness, teasing) {
+  const o = Number.isFinite(Number(openness)) ? Number(openness) : 50;
+  const t = Number.isFinite(Number(teasing)) ? Number(teasing) : 50;
+  $('cfg-char-openness').value = o;
+  $('cfg-char-teasing').value = t;
+  $('val-char-openness').textContent = String(o);
+  $('val-char-teasing').textContent = String(t);
+}
+
+function schedulePersonaPreview() {
+  clearTimeout(personaPreviewTimer);
+  personaPreviewTimer = setTimeout(async () => {
+    if (!api.previewPersona) return;
+    try {
+      const res = await api.previewPersona({
+        personality: $('cfg-personality').value,
+        openness: Number($('cfg-char-openness').value),
+        teasing: Number($('cfg-char-teasing').value)
+      });
+      $('char-expression-preview').textContent = res?.expression || '—';
+      $('char-expression-tier').textContent = res?.tierLabel ? `(mức thân: ${res.tierLabel})` : '';
+    } catch {
+      $('char-expression-preview').textContent = '—';
+    }
+  }, 250);
+}
+
+function describePersonaVersion(v, current) {
+  const changes = [];
+  if (v.personality !== current.personality) {
+    changes.push(`tính cách ${PERSONA_PRESET_LABELS[v.personality] || v.personality}`);
+  }
+  if (v.expressionOpenness !== current.expressionOpenness) changes.push(`mở lòng ${v.expressionOpenness}`);
+  if (v.expressionTeasing !== current.expressionTeasing) changes.push(`trêu chọc ${v.expressionTeasing}`);
+  if (v.systemPrompt !== current.systemPrompt) changes.push('system prompt khác');
+  return changes.length ? changes.join(' · ') : 'giống bản hiện tại';
+}
+
+function renderPersonaHistory(charObj) {
+  const box = $('char-persona-history');
+  box.innerHTML = '';
+  const list = Array.isArray(charObj?.personaHistory) ? charObj.personaHistory : [];
+  if (list.length === 0) {
+    box.innerHTML = '<div class="log-item">Chưa có phiên bản cũ. Mỗi lần đổi tính cách, system prompt hoặc thanh trượt rồi Lưu, bản cũ sẽ được giữ ở đây.</div>';
+    return;
+  }
+  list.forEach((v) => {
+    const row = document.createElement('div');
+    row.className = 'log-item persona-version';
+    const text = document.createElement('span');
+    const when = v.savedAt ? new Date(v.savedAt).toLocaleString('vi-VN', { hour12: false }) : '';
+    text.textContent = `${when} — ${describePersonaVersion(v, charObj)}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.textContent = 'Khôi phục';
+    btn.addEventListener('click', async () => {
+      if (!api.restorePersona) return;
+      btn.disabled = true;
+      const res = await api.restorePersona({ id: charObj.id, versionId: v.id });
+      if (res?.ok) {
+        setStatus($('char-save-status'), true, 'Đã khôi phục phiên bản tính cách.');
+        await refreshCharacters(charObj.id);
+        populateCharacterEditor(res.character);
+      } else {
+        btn.disabled = false;
+        setStatus($('char-save-status'), false, res?.error || 'Không khôi phục được.');
+      }
+    });
+    row.append(text, btn);
+    box.appendChild(row);
+  });
+}
+
+['cfg-char-openness', 'cfg-char-teasing'].forEach((id) => {
+  $(id).addEventListener('input', () => {
+    $(`val-${id.replace('cfg-', '')}`).textContent = $(id).value;
+    schedulePersonaPreview();
+  });
+});
+$('cfg-personality').addEventListener('change', schedulePersonaPreview);
 
 function renderCharacterCards() {
   const grid = $('character-cards-grid');
