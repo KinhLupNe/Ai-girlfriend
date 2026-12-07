@@ -13,7 +13,13 @@ const path = require('path');
 const { loadConfig, DATA_DIR } = require('../electron/services/configStore.cjs');
 const characterStore = require('../electron/services/characterStore.cjs');
 const { assembleChatContext, buildTurnMessages } = require('../electron/services/contextAssembler.cjs');
-const { formatMoodPromptBlock, getRelationshipTier } = require('../electron/services/moodService.cjs');
+const os = require('os');
+const {
+  formatMoodPromptBlock,
+  createMoodService,
+  detectFarewell,
+  parseMoodTag
+} = require('../electron/services/moodService.cjs');
 const { requestTuning } = require('../electron/services/modelRouter.cjs');
 const { personaForTurn } = require('../electron/services/personaExpression.cjs');
 const {
@@ -30,7 +36,9 @@ const {
 const GAP_MS = 4500;
 const JUDGE_MODEL = 'gemini-3.1-flash-lite';
 const STEP_MINUTES = 2;
-const BASE_AFFECTION = 60;
+const START_CLOSENESS = 60;
+const EVAL_CHAR = 'eval';
+const KNOWN_DAYS = 20;
 
 function parseArgs(argv) {
   const out = { turns: PERSONA_SCENARIO.length, label: 'run', judge: true, persona: true, model: '', character: '' };
@@ -60,28 +68,15 @@ function nowInfoAt(ts) {
   return { full: d.toLocaleString('vi-VN', { hour12: false }), date: d.toLocaleDateString('vi-VN'), time };
 }
 
-// Mood Lym is in when she answers step `prev` → current: hurt right after the
-// insult, softening after the apology, an absence note after 3 days away.
-function moodFor(step, prevPhase) {
-  const base = {
-    pleasure: 0.2,
-    energy: 0.55,
-    affection: BASE_AFFECTION,
-    moodLabel: 'ấm áp & vui vẻ',
-    moodReason: '',
-    relationshipTier: getRelationshipTier(BASE_AFFECTION),
-    sulkStreak: 0
+// The hidden tags of a reply, read the same way the app does.
+function replySignals(reply) {
+  const raw = String(reply || '');
+  const emo = raw.match(/\[emotion:([a-zA-Z_-]+)\]/i) || raw.match(/^\s*\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/i);
+  const moodTag = raw.match(/\[mood:([^\]]+)\]/i);
+  return {
+    emotion: emo ? emo[1].toLowerCase() : 'neutral',
+    moodSignal: moodTag ? parseMoodTag(moodTag[1]) : null
   };
-  if (prevPhase === 'insult') {
-    return { ...base, pleasure: -0.4, moodLabel: 'đang dỗi / bực nhẹ', moodReason: 'anh vừa nói nặng lời' };
-  }
-  if (prevPhase === 'apology') {
-    return { ...base, pleasure: -0.1, moodLabel: 'hơi khó ở / nhõng nhẽo', moodReason: 'anh vừa xin lỗi em' };
-  }
-  if (step.gapHours) {
-    return { ...base, absenceNote: `anh vắng ${Math.round(step.gapHours / 24)} ngày không nói chuyện với em.` };
-  }
-  return base;
 }
 
 async function callModel({ baseUrl, apiKey, model, messages, maxTokens }) {
@@ -169,7 +164,9 @@ async function main() {
   const history = [];
   const results = [];
   let clock = Date.now();
-  let prevPhase = '';
+  const firstMetAt = clock - KNOWN_DAYS * 24 * 3600 * 1000;
+  const moodSvc = createMoodService({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lym-eval-')) });
+  moodSvc.setMood(EVAL_CHAR, { affection: START_CLOSENESS }, cfg.personality, clock);
 
   for (let i = 0; i < steps.length; i += 1) {
     const step = steps[i];
@@ -188,14 +185,15 @@ async function main() {
         updatedAt: clock
       });
     }
-    // Same persona pieces as llmService.streamChatTurn builds for a real turn.
-    const mood = moodFor(step, prevPhase);
+    // Same pieces as llmService.streamChatTurn builds for a real turn, with the
+    // real mood/relationship state kept in a throwaway folder.
+    const mood = moodSvc.getMood(EVAL_CHAR, cfg.personality, clock);
     const persona = args.persona ? personaForTurn({ cfg, mood }) : { expressionBlock: '', personaCard: '' };
     const assembled = assembleChatContext({
       cfg,
       memory,
       currentUserText: step.user,
-      moodBlock: formatMoodPromptBlock(mood),
+      moodBlock: formatMoodPromptBlock(mood, { isFarewell: detectFarewell(step.user) }),
       expressionBlock: persona.expressionBlock,
       nowInfo
     });
@@ -243,9 +241,19 @@ async function main() {
     if (text) history.push(['assistant', text]);
     memory.recentMessages.push({ role: 'user', content: step.user, time: nowInfo.time });
     if (text) memory.recentMessages.push({ role: 'assistant', content: text });
-    prevPhase = step.phase;
+    const signals = replySignals(reply);
+    const after = moodSvc.updateAfterTurn({
+      charId: EVAL_CHAR,
+      personality: cfg.personality,
+      userText: step.user,
+      assistantEmotion: signals.emotion,
+      llmMoodSignal: signals.moodSignal,
+      firstMetAt,
+      nowTs: clock
+    });
+    const relation = after.relation?.state || 'normal';
 
-    results.push({ n: i + 1, phase: step.phase, user: step.user, reply: text, problems, judge, recallOk, error });
+    results.push({ n: i + 1, phase: step.phase, user: step.user, reply: text, problems, judge, recallOk, error, relation });
     if (results.length === 3 && results.every((r) => r.problems.includes('api_error'))) {
       console.error(`\n3 lượt đầu đều lỗi gọi model (${error}). Dừng để khỏi phí lượt gọi.`);
       console.error('Kiểm tra "Model chat" trong Cài đặt, hoặc chạy với --model gemini-3.5-flash-lite.');
@@ -253,7 +261,7 @@ async function main() {
     }
     const score = judge ? `${judge.in_character}/${judge.continuity}/${judge.natural}` : '—';
     const flag = problems.length ? `✗ ${problems.join(',')}` : 'OK';
-    console.log(`#${String(i + 1).padStart(2)} [${step.phase.padEnd(7)}] ${flag.padEnd(22)} điểm ${score}`);
+    console.log(`#${String(i + 1).padStart(2)} [${step.phase.padEnd(7)}] ${flag.padEnd(22)} điểm ${score} · quan hệ: ${relation}`);
     console.log(`    anh: ${step.user}`);
     console.log(`    Lym: ${text || `(không có${error ? `: ${error}` : ''})`}`);
     if (recallOk !== undefined) console.log(`    nhớ fact ca đêm: ${recallOk ? 'CÓ' : 'KHÔNG'}`);
@@ -289,4 +297,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, pickSteps, moodFor };
+module.exports = { parseArgs, pickSteps, replySignals };

@@ -3,6 +3,7 @@ const memoryStore = require('./memoryStore.cjs');
 const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const personaExpression = require('./personaExpression.cjs');
+const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
 const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
@@ -1091,7 +1092,14 @@ async function streamChatTurn({
     userText: payload.isGreeting ? '' : (payload.text || ''),
     assistantEmotion: parsed.emotion,
     llmMoodSignal: parsed.moodSignal,
-    isGreeting: Boolean(payload.isGreeting)
+    isGreeting: Boolean(payload.isGreeting),
+    firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt
+  });
+  recordRelationshipEvents({
+    charId: targetCharId,
+    convId: targetConvId,
+    events: updatedMood?.events,
+    globalCfg: cfg
   });
 
   return {

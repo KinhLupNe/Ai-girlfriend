@@ -2,6 +2,8 @@ const memoryStore = require('./memoryStore.cjs');
 const moodService = require('./moodService.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const personaExpression = require('./personaExpression.cjs');
+const characterStore = require('./characterStore.cjs');
+const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const telemetry = require('./telemetry.cjs');
 
@@ -517,7 +519,14 @@ class LiveSessionManager {
           charId: this.activeCharId,
           personality: this.activeCfg.personality,
           userText,
-          assistantEmotion: 'neutral'
+          assistantEmotion: 'neutral',
+          firstMetAt: characterStore.getCharacter(this.activeCharId, this.activeCfg)?.createdAt
+        });
+        recordRelationshipEvents({
+          charId: this.activeCharId,
+          convId: this.activeConvId,
+          events: updatedMood?.events,
+          globalCfg: this.activeCfg
         });
         this.callbacks.onMemoryUpdated?.();
         this.callbacks.onMoodUpdated?.(updatedMood);

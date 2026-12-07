@@ -691,6 +691,35 @@ function createCharacterStore({
     });
   }
 
+  // A relationship event (made up, sulked, anniversary, a strong feeling) goes
+  // into the long-term episode log, unless this chat keeps no long-term memory.
+  function addEpisode(charId, convId, episode = {}, globalCfg = {}) {
+    const summary = String(episode?.summary || '').trim();
+    if (!summary) return { ok: true, added: false };
+    const targetCharId = resolveCharId(charId, globalCfg);
+    if (!characterExists(targetCharId)) return { ok: false, added: false, error: 'character_missing' };
+    const conv = getConversation(targetCharId, convId, globalCfg);
+    if (conv.shareLongTermMemory === false) return { ok: true, added: false };
+    const mem = readCharMemory(targetCharId);
+    const ep = normalizeEpisode(
+      {
+        id: makeId('ep'),
+        conversationId: conv.id,
+        date: new Date().toLocaleDateString('vi-VN'),
+        ts: Date.now(),
+        summary,
+        keywords: episode.keywords,
+        moodTag: episode.moodTag,
+        importance: episode.importance
+      },
+      mem.episodes.length
+    );
+    if (!ep) return { ok: true, added: false };
+    mem.episodes.push(ep);
+    writeCharMemory(targetCharId, mem);
+    return { ok: true, added: true, episode: ep };
+  }
+
   function createConversation({ characterId, title, shareLongTermMemory = true } = {}, globalCfg = {}) {
     const targetCharId = resolveCharId(characterId, globalCfg);
     const { profile } = ensureCharacterConversations(targetCharId, globalCfg);
@@ -1420,6 +1449,7 @@ function createCharacterStore({
     createCharacter,
     updateCharacter,
     restorePersonaVersion,
+    addEpisode,
     duplicateCharacter,
     deleteCharacter,
     switchCharacter,
