@@ -1412,3 +1412,9 @@ button.status-card:hover {
   padding: 4px 10px;
   font-size: 11.5px;
 }
+
+.mood-pill.sulk {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}

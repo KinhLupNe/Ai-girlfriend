@@ -2369,12 +2369,31 @@ $('btn-revert-settings').addEventListener('click', async () => {
 });
 
 // PAD Mood Dashboard
+const RELATION_LABELS = {
+  normal: '😊 Bình thường',
+  hurt: '🥺 Vừa bị anh làm buồn',
+  sulking: '😤 Đang dỗi',
+  reconciling: '🤝 Vừa làm lành'
+};
+
 function renderMoodPanel(mood) {
   if (!mood) return;
   $('mood-label-pill').textContent = `Tâm trạng: ${mood.moodLabel || '—'}`;
   const tierLabel = mood.relationshipTier?.label || '—';
   $('mood-tier-pill').textContent = `Quan hệ: ${tierLabel}`;
   $('mood-streak-pill').textContent = `🔥 ${mood.streakDays || 0} ngày · ${mood.totalTurns || 0} lượt`;
+  $('mood-relation-pill').textContent = RELATION_LABELS[mood.relation?.state] || RELATION_LABELS.normal;
+  $('mood-relation-pill').classList.toggle('sulk', ['hurt', 'sulking'].includes(mood.relation?.state));
+  $('mood-known-pill').textContent = Number.isFinite(mood.daysKnown)
+    ? `💞 Quen nhau ${mood.daysKnown} ngày${mood.milestoneToday ? ' · hôm nay là ngày kỷ niệm' : ''}`
+    : '💞 Quen nhau —';
+  const feelingBox = $('mood-feeling-box');
+  if (mood.feelingText) {
+    feelingBox.textContent = `💗 Cảm xúc: ${mood.feelingText}`;
+    feelingBox.classList.remove('hidden');
+  } else {
+    feelingBox.classList.add('hidden');
+  }
 
   const reasonBox = $('mood-reason-box');
   if (reasonBox) {
