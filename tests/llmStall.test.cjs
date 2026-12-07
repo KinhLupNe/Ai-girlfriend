@@ -65,3 +65,22 @@ test('không bật hạn chunk đầu (không có fallback) → chờ bình thư
     assert.equal(out.content, 'ok');
   });
 });
+
+test('request chat tới gemini-3.1-flash-lite (fallback) gửi kèm reasoning_effort none', async () => {
+  const orig = global.fetch;
+  let sent = null;
+  global.fetch = async (_url, opts) => {
+    sent = JSON.parse(opts.body);
+    return sseResponse([[1, line('ok')], [1, 'data: [DONE]\n\n']], opts.signal);
+  };
+  try {
+    await runSingleLlmStreamRequest({
+      target: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', apiKey: 'k', model: 'gemini-3.1-flash-lite' },
+      messages: [],
+      startedAt: Date.now()
+    });
+  } finally {
+    global.fetch = orig;
+  }
+  assert.equal(sent.reasoning_effort, 'none');
+});

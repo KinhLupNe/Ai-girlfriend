@@ -3,10 +3,23 @@
 // does not eat the chat's free-tier quota. Gemma gets its system prompt folded
 // into the first user message.
 
-const { defaultRouter, buildHttpError, normalizeModel } = require('./modelRouter.cjs');
+const { defaultRouter, buildHttpError, normalizeModel, requestTuning } = require('./modelRouter.cjs');
+
+// Gemma 4 always "thinks" first (it cannot be switched off on this API) and the
+// thought text counts against max_tokens, so give it room and strip it after.
+const GEMMA_MIN_MAX_TOKENS = 2500;
+
+function stripThoughts(text) {
+  return String(text || '')
+    .replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+    .replace(/^[\s\S]*<\/thought>/i, '')
+    .trim();
+}
 const usageTracker = require('./usageTracker.cjs');
 
-const DEFAULT_MEMORY_CHAIN = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-3.1-flash-lite'];
+// 3.1 Flash Lite first: with thinking off it answers in ~1–2s. Gemma (14.4K/day free)
+// is the backup; on 08/12/2026 both Gemma models were often 503 or slow.
+const DEFAULT_MEMORY_CHAIN = ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it'];
 const MEMORY_INPUT_TOKEN_BUDGET = 6000;
 const MEMORY_TIMEOUT_MS = 30000;
 
@@ -148,7 +161,13 @@ async function callMemoryLlm({
       continue;
     }
     const finalMessages = foldSystemForModel(model, trimmed);
-    const body = { model, messages: finalMessages, max_tokens: maxTokens };
+    const isGemma = /^gemma/i.test(normalizeModel(model));
+    const body = {
+      model,
+      messages: finalMessages,
+      max_tokens: isGemma ? Math.max(maxTokens, GEMMA_MIN_MAX_TOKENS) : maxTokens,
+      ...requestTuning(model, baseUrl)
+    };
     if (!isGeminiEndpoint(baseUrl) && !/gemini-(3|4)/i.test(model)) {
       body.temperature = 0.3;
     }
@@ -168,7 +187,8 @@ async function callMemoryLlm({
         throw err;
       }
       const json = await res.json();
-      const content = json?.choices?.[0]?.message?.content || '';
+      const rawContent = json?.choices?.[0]?.message?.content || '';
+      const content = isGemma ? stripThoughts(rawContent) : rawContent;
       const u = json?.usage || null;
       try {
         recordUsage({

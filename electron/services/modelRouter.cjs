@@ -88,6 +88,18 @@ const BACKGROUND_RPD_RESERVE_RATIO = 0.1;
 // the next background run does not wait on it again.
 const TIMEOUT_COOLDOWN_MS = 2 * MINUTE_MS;
 
+// Per-model request tweaks, measured on the Gemini OpenAI-compatible endpoint
+// (08/12/2026): gemini-3.1-flash-lite with default thinking hung for 60s+, with
+// reasoning_effort "none" it answered in ~1.3s with valid JSON.
+const GEMINI_REQUEST_TUNING = {
+  'gemini-3.1-flash-lite': { reasoning_effort: 'none' }
+};
+
+function requestTuning(model, baseUrl = '') {
+  if (!/generativelanguage\.googleapis\.com/i.test(String(baseUrl || ''))) return {};
+  return { ...(GEMINI_REQUEST_TUNING[normalizeModel(model)] || {}) };
+}
+
 function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {}) {
   const state = new Map(); // model -> { recent: number[], dayKey, dayCount, cooldownUntil }
 
@@ -201,6 +213,7 @@ module.exports = {
   BACKGROUND_RPM_RESERVE,
   COOLDOWN_RATE_MS,
   createModelRouter,
+  requestTuning,
   buildHttpError,
   nextPacificMidnight,
   normalizeModel,

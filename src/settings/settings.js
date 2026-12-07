@@ -14,7 +14,10 @@ const PRESET_PROMPTS = {
 const LLM_RECOMMENDED = {
   gemini: [
     { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', tag: '★ Khuyên dùng', desc: 'Nhanh, soi màn hình chuẩn, miễn phí cao' },
-    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: '★ Khuyên dùng', desc: 'Siêu nhanh & tiết kiệm cho Vision' },
+    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: '★ Khuyên dùng', desc: 'Model chat chính: nhanh, 500 lượt/ngày miễn phí' },
+    { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash-Lite', tag: '★ Dự phòng & trí nhớ', desc: 'Đã tắt suy nghĩ: trả lời ~1–2 giây, 500 lượt/ngày riêng' },
+    { id: 'gemma-4-26b-a4b-it', name: 'Gemma 4 26B', tag: 'Trí nhớ nền', desc: '14.400 lượt/ngày miễn phí, chậm và hay quá tải' },
+    { id: 'gemma-4-31b-it', name: 'Gemma 4 31B', tag: 'Trí nhớ nền', desc: '14.400 lượt/ngày miễn phí, hay quá tải (503)' },
     { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', tag: '★ Khuyên dùng', desc: 'Đa phương thức thông minh hơn' },
     { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', tag: '', desc: 'Nhẹ, phản hồi cực nhanh' },
     { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', tag: '', desc: 'Suy luận sâu, nhập vai tự nhiên' }
@@ -318,6 +321,52 @@ const llmModelCombo = createSearchableCombo({
   }
 });
 
+// Models that can answer chat requests (drop TTS, image, embedding, live audio...).
+const NON_CHAT_MODEL_RE =
+  /(tts|image|embedding|live|native-audio|transcribe|robotics|computer-use|translate|nano-banana|omni|decision|customtools|argon|carbon|hydrogen|neon)/i;
+
+function getChatModelItems() {
+  const fetched = fetchedLlmModels.filter((m) => m?.id && !NON_CHAT_MODEL_RE.test(m.id));
+  return mergeCatalogItems(LLM_RECOMMENDED.gemini, fetched);
+}
+
+const NO_MODEL_ITEM = { id: '', name: '(Không dùng)', desc: 'Bỏ trống ô này' };
+
+function createModelPicker(id, { allowEmpty = false } = {}) {
+  const inputEl = $(id);
+  const combo = createSearchableCombo({
+    inputEl,
+    arrowBtn: $(`btn-${id}-drop`),
+    listEl: $(`list-${id}`),
+    getItems: () => (allowEmpty ? [NO_MODEL_ITEM, ...getChatModelItems()] : getChatModelItems()),
+    onSelect: (item) => {
+      inputEl.value = item.id;
+    }
+  });
+  // Click anywhere in the box opens the list: no typing needed.
+  inputEl.addEventListener('click', () => {
+    document.querySelectorAll('.combo-list').forEach((el) => el.classList.add('hidden'));
+    combo.openAll();
+  });
+  return combo;
+}
+
+createModelPicker('cfg-llm-fb-model');
+createModelPicker('cfg-mem-model');
+const MEM_CHAIN_IDS = ['cfg-mem-chain-1', 'cfg-mem-chain-2', 'cfg-mem-chain-3'];
+MEM_CHAIN_IDS.forEach((id) => createModelPicker(id, { allowEmpty: true }));
+
+// Load the provider's model list once so every picker shows real models.
+async function preloadLlmModels() {
+  if (fetchedLlmModels.length > 0 || !config?.llmApiKey) return;
+  try {
+    const res = await api.fetchLlmModels({ baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey });
+    if (res?.ok && Array.isArray(res.models)) fetchedLlmModels = res.models;
+  } catch {
+    // the recommended list still works offline
+  }
+}
+
 const mmModelCombo = createSearchableCombo({
   inputEl: $('cfg-mm-model'),
   arrowBtn: $('btn-mm-model-drop'),
@@ -415,7 +464,9 @@ function populateForm(cfg) {
   $('cfg-mem-budget').value = config.memoryContextBudget ?? 8000;
   $('cfg-mem-sep-model').checked = Boolean(config.memorySeparateModel);
   $('cfg-mem-model').value = config.memoryModel || '';
-  $('cfg-mem-chain').value = (config.memoryModelChain || []).join(', ');
+  MEM_CHAIN_IDS.forEach((id, i) => {
+    $(id).value = (config.memoryModelChain || [])[i] || '';
+  });
 
   // Voice & Chat
   $('cfg-llm-model').value = config.llmModel || '';
@@ -816,7 +867,7 @@ function gatherForm() {
     memoryContextBudget: Math.max(2000, Math.min(32000, Number($('cfg-mem-budget').value) || 8000)),
     memorySeparateModel: $('cfg-mem-sep-model').checked,
     memoryModel: $('cfg-mem-model').value.trim(),
-    memoryModelChain: $('cfg-mem-chain').value.split(',').map((m) => m.trim()).filter(Boolean),
+    memoryModelChain: MEM_CHAIN_IDS.map((id) => $(id).value.trim()).filter(Boolean),
 
     toolsEnabled: $('cfg-tools-enabled').checked,
     toolsVrmEnabled: $('cfg-tools-vrm-enabled').checked,
@@ -1496,7 +1547,8 @@ const LOG_ERROR_LABELS = {
   models_busy: 'các model trí nhớ đang bận, sẽ thử lại',
   no_api_key: 'chưa có API key',
   invalid_json: 'model trả kết quả hỏng, sẽ thử lại',
-  skipped_batch: 'bỏ qua 1 đoạn chat sau 3 lần model trả kết quả hỏng'
+  skipped_batch: 'bỏ qua 1 đoạn chat sau 3 lần model trả kết quả hỏng',
+  character_missing: 'nhân vật đã bị xóa'
 };
 
 function logErrorLabel(code) {
@@ -1669,15 +1721,30 @@ $('btn-extract-now').addEventListener('click', async () => {
   const btn = $('btn-extract-now');
   btn.disabled = true;
   setStatus($('mem-scan-status'), null, 'Đang quét đoạn chat để cập nhật trí nhớ...');
+  const st = $('mem-scan-status');
   try {
     const res = await api.extractMemoryNow();
     const mem = await api.getMemory();
     renderMemory(mem);
-    if (res?.skipped && res.reason === 'nothing_new') {
-      setStatus($('mem-scan-status'), null, 'Không có tin nhắn mới nào để quét.');
-    } else if (res && !res.ok && !res.skipped) {
-      setStatus($('mem-scan-status'), false, `Chưa quét được: ${res.reason || res.error || 'lỗi'} (sẽ tự thử lại sau).`);
+    // Every outcome replaces the "Đang quét..." line.
+    if (res?.ok) {
+      setStatus(
+        st,
+        true,
+        `Đã quét xong: ${Number(res.userOpsApplied) || 0} thay đổi về anh, ${Number(res.selfOpsApplied) || 0} ký ức của Lym.`
+      );
+    } else if (res?.reason === 'nothing_new') {
+      setStatus(st, null, 'Không có tin nhắn mới nào để quét.');
+    } else if (res?.reason === 'busy') {
+      setStatus(st, null, 'Đang có một lượt quét khác chạy, xong là quét tiếp ngay.');
+    } else if (res?.reason === 'memory_off') {
+      setStatus(st, null, 'Đoạn chat này đang tắt trí nhớ dài hạn nên không quét.');
+    } else {
+      const why = logErrorLabel(res?.reason || res?.error) || 'lỗi không rõ';
+      setStatus(st, false, `Chưa quét được: ${why}.`);
     }
+  } catch (err) {
+    setStatus(st, false, `Chưa quét được: ${err?.message || err}`);
   } finally {
     btn.disabled = false;
   }
@@ -2282,6 +2349,7 @@ async function init() {
   ]);
   charactersState = chars || { characters: [], activeCharacterId: '' };
   populateForm(cfg);
+  preloadLlmModels();
   renderCharacterCards();
   renderMemory(mem);
   if (mood) renderMoodPanel(mood);

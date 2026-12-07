@@ -72,6 +72,9 @@ function createTelemetry(logsDir = path.join(DATA_DIR, 'logs'), options = {}) {
   }
 
   function appendLine(filePath, line) {
+    // Under `node --test` services log through this same module; keep their
+    // lines out of the user's real data/logs (tests use temp dirs for data).
+    if (process.env.NODE_TEST_CONTEXT && !options.writeDuringTests) return;
     try {
       ensureLogsDir();
       rotateIfNeeded(filePath);

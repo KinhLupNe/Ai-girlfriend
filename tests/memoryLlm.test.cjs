@@ -33,7 +33,7 @@ function fakeFetch(byModel) {
   const calls = [];
   const fn = async (url, opts) => {
     const body = JSON.parse(opts.body);
-    calls.push({ url, model: body.model, messages: body.messages });
+    calls.push({ url, model: body.model, messages: body.messages, body });
     const handler = byModel[body.model];
     if (!handler) return errResponse(404, 'no such model');
     return handler(opts);
@@ -43,6 +43,12 @@ function fakeFetch(byModel) {
 }
 
 const noopUsage = () => {};
+
+// Explicit Gemma-first chain for the fall-through tests below.
+const gemmaFirstCfg = {
+  ...baseCfg,
+  memoryModelChain: ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-3.1-flash-lite']
+};
 
 test('foldSystemForModel gộp system cho gemma, giữ nguyên cho gemini', () => {
   const msgs = [
@@ -55,9 +61,9 @@ test('foldSystemForModel gộp system cho gemma, giữ nguyên cho gemini', () =
 
 test('resolveMemoryChain mặc định cho Gemini endpoint', () => {
   assert.deepEqual(resolveMemoryChain(baseCfg), [
-    'gemma-4-31b-it',
+    'gemini-3.1-flash-lite',
     'gemma-4-26b-a4b-it',
-    'gemini-3.1-flash-lite'
+    'gemma-4-31b-it'
   ]);
 });
 
@@ -76,7 +82,7 @@ test('resolveMemoryChain đưa memoryModel lên đầu khi bật model riêng', 
     memorySeparateModel: true,
     memoryModel: 'gemma-4-26b-a4b-it'
   });
-  assert.deepEqual(chain, ['gemma-4-26b-a4b-it', 'gemma-4-31b-it', 'gemini-3.1-flash-lite']);
+  assert.deepEqual(chain, ['gemma-4-26b-a4b-it', 'gemini-3.1-flash-lite', 'gemma-4-31b-it']);
 });
 
 test('chuỗi bỏ qua 503 và không dùng model chat', async () => {
@@ -87,7 +93,7 @@ test('chuỗi bỏ qua 503 và không dùng model chat', async () => {
     'gemini-3.5-flash-lite': () => okResponse('SHOULD NOT BE USED')
   });
   const out = await callMemoryLlm({
-    cfg: baseCfg,
+    cfg: gemmaFirstCfg,
     messages: [
       { role: 'system', content: 'SYS' },
       { role: 'user', content: 'U' }
@@ -110,7 +116,7 @@ test('model đang cooldown hoặc gần hết RPM bị bỏ qua, không tốn re
   for (let i = 0; i < 28; i += 1) router.record('gemma-4-26b-a4b-it');
   const fetchImpl = fakeFetch({ 'gemini-3.1-flash-lite': () => okResponse('done') });
   const out = await callMemoryLlm({
-    cfg: baseCfg,
+    cfg: gemmaFirstCfg,
     messages: [{ role: 'user', content: 'U' }],
     router,
     fetchImpl,
@@ -127,7 +133,7 @@ test('mọi model lỗi → {ok:false, reason:"models_busy"}', async () => {
     'gemini-3.1-flash-lite': () => errResponse(429, 'PerMinute')
   });
   const out = await callMemoryLlm({
-    cfg: baseCfg,
+    cfg: gemmaFirstCfg,
     messages: [{ role: 'user', content: 'U' }],
     router: createModelRouter(),
     fetchImpl,
@@ -162,7 +168,7 @@ test('timeout → coi như lỗi, sang model kế', async () => {
     'gemma-4-26b-a4b-it': () => okResponse('late but fine')
   });
   const out = await callMemoryLlm({
-    cfg: baseCfg,
+    cfg: gemmaFirstCfg,
     messages: [{ role: 'user', content: 'U' }],
     router: createModelRouter(),
     fetchImpl,
@@ -218,12 +224,12 @@ test('trimMessagesToBudget giữ phần đầu (ngày, hồ sơ, [EM HIỆN TẠ
 
 test('resolveMemoryChain loại model chat dù có tiền tố models/', () => {
   const chain = resolveMemoryChain({ ...baseCfg, llmModel: 'models/gemini-3.1-flash-lite' });
-  assert.deepEqual(chain, ['gemma-4-31b-it', 'gemma-4-26b-a4b-it']);
+  assert.deepEqual(chain, ['gemma-4-26b-a4b-it', 'gemma-4-31b-it']);
 });
 
 test('resolveMemoryChain: chuỗi anh đặt chỉ có model chat → dùng chuỗi mặc định (trừ model chat), không rỗng', () => {
   const chain = resolveMemoryChain({ ...baseCfg, memoryModelChain: ['gemini-3.5-flash-lite'] });
-  assert.deepEqual(chain, ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-3.1-flash-lite']);
+  assert.deepEqual(chain, ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it']);
 });
 
 test('model treo (timeout) bị tạm ngưng 2 phút, lượt sau không chờ lại', async () => {
@@ -237,8 +243,46 @@ test('model treo (timeout) bị tạm ngưng 2 phút, lượt sau không chờ l
     });
   const router = createModelRouter();
   const fetchImpl = fakeFetch({ 'gemma-4-31b-it': hang, 'gemma-4-26b-a4b-it': () => okResponse('ok') });
-  await callMemoryLlm({ cfg: baseCfg, messages: [{ role: 'user', content: 'U' }], router, fetchImpl, recordUsage: noopUsage, timeoutMs: 50 });
+  await callMemoryLlm({ cfg: gemmaFirstCfg, messages: [{ role: 'user', content: 'U' }], router, fetchImpl, recordUsage: noopUsage, timeoutMs: 50 });
   assert.equal(router.isCoolingDown('gemma-4-31b-it'), true);
   const until = router.cooldownUntil('gemma-4-31b-it') - Date.now();
   assert.ok(until > 100000 && until <= 120000, `cooldown ~2 phút, thực tế ${until}ms`);
+});
+
+
+test('requestTuning: tắt suy nghĩ cho gemini-3.1-flash-lite trên endpoint Gemini', () => {
+  const { requestTuning } = require('../electron/services/modelRouter.cjs');
+  assert.deepEqual(requestTuning('gemini-3.1-flash-lite', GEMINI_BASE), { reasoning_effort: 'none' });
+  assert.deepEqual(requestTuning('models/gemini-3.1-flash-lite', GEMINI_BASE), { reasoning_effort: 'none' });
+  assert.deepEqual(requestTuning('gemini-3.5-flash-lite', GEMINI_BASE), {});
+  assert.deepEqual(requestTuning('gemini-3.1-flash-lite', 'https://openrouter.ai/api/v1'), {});
+});
+
+test('callMemoryLlm gửi reasoning_effort none cho 3.1 Flash Lite', async () => {
+  const fetchImpl = fakeFetch({ 'gemini-3.1-flash-lite': () => okResponse('{}') });
+  const out = await callMemoryLlm({
+    cfg: { ...baseCfg, memoryModelChain: ['gemini-3.1-flash-lite'] },
+    messages: [{ role: 'user', content: 'U' }],
+    router: createModelRouter(),
+    fetchImpl,
+    recordUsage: noopUsage
+  });
+  assert.equal(out.ok, true);
+  assert.equal(fetchImpl.calls[0].body.reasoning_effort, 'none');
+});
+
+test('Gemma: bỏ phần <thought> khỏi câu trả lời và cho đủ token để suy nghĩ', async () => {
+  const fetchImpl = fakeFetch({
+    'gemma-4-26b-a4b-it': () => okResponse('<thought>nghĩ dài dòng...</thought>\n{"user_ops":[],"self_ops":[]}')
+  });
+  const out = await callMemoryLlm({
+    cfg: { ...baseCfg, memoryModelChain: ['gemma-4-26b-a4b-it'] },
+    messages: [{ role: 'user', content: 'U' }],
+    maxTokens: 700,
+    router: createModelRouter(),
+    fetchImpl,
+    recordUsage: noopUsage
+  });
+  assert.equal(out.content.trim(), '{"user_ops":[],"self_ops":[]}');
+  assert.ok(fetchImpl.calls[0].body.max_tokens >= 2500);
 });

@@ -9,7 +9,7 @@ const { runWithRetryAndFallback, isUserAborted, createStallWatchdog } = require(
 // When a fallback model exists, the primary gets this long to start answering
 // before we give up on it and switch (measured p50 ≈ 3s on Gemini Flash Lite).
 const PRIMARY_FIRST_CHUNK_MS = 8000;
-const { defaultRouter, buildHttpError } = require('./modelRouter.cjs');
+const { defaultRouter, buildHttpError, requestTuning } = require('./modelRouter.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
@@ -367,7 +367,8 @@ async function runSingleLlmStreamRequest({
     model: target.model,
     stream: true,
     messages,
-    max_tokens: 450
+    max_tokens: 450,
+    ...requestTuning(target.model, target.baseUrl)
   };
   if (Array.isArray(tools) && tools.length > 0) {
     requestBody.tools = tools;
@@ -1139,7 +1140,8 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
       const requestBody = {
         model: target.model,
         messages,
-        max_tokens: 512
+        max_tokens: 512,
+        ...requestTuning(target.model, target.baseUrl)
       };
       if (
         !target.baseUrl.includes('generativelanguage.googleapis.com') &&
@@ -1282,7 +1284,8 @@ async function testLlmConnection(cfg = {}) {
       body: JSON.stringify({
         model,
         messages: [{ role: 'user', content: 'Trả lời đúng 1 chữ: OK' }],
-        max_tokens: 16
+        max_tokens: 16,
+        ...requestTuning(model, baseUrl)
       })
     });
     clearTimeout(timer);

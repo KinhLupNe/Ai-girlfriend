@@ -227,10 +227,16 @@
                     <span>Base URL LLM Dự phòng</span>
                     <input id="cfg-llm-fb-url" type="text" placeholder="Để trống = dùng chung Base URL LLM chính" />
                   </label>
-                  <label class="field">
-                    <span>Model LLM Dự phòng</span>
-                    <input id="cfg-llm-fb-model" type="text" placeholder="VD: gemini-2.5-flash" />
-                  </label>
+                  <div class="field">
+                  <span>Model LLM Dự phòng (bấm để chọn)</span>
+                  <div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-llm-fb-model" type="text" placeholder="Bấm để chọn model dự phòng..." autocomplete="off" />
+                      <button id="btn-cfg-llm-fb-model-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-cfg-llm-fb-model" class="combo-list hidden"></div>
+                  </div>
+                </div>
                 </div>
                 <label class="field">
                   <span>API Key LLM Dự phòng</span>
@@ -833,14 +839,42 @@
                   <input id="cfg-mem-sep-model" type="checkbox" />
                   <span>Dùng model riêng để nén ký ức (tiết kiệm)</span>
                 </label>
-                <label class="field">
-                  <span>Model nén ký ức riêng</span>
-                  <input id="cfg-mem-model" type="text" placeholder="VD: gemini-3.5-flash-lite" />
-                </label>
-                <label class="field">
-                  <span>Chuỗi model trí nhớ (cách nhau bằng dấu phẩy, để trống = Gemma 31B → Gemma 26B → 3.1 Flash Lite)</span>
-                  <input id="cfg-mem-chain" type="text" placeholder="gemma-4-31b-it, gemma-4-26b-a4b-it, gemini-3.1-flash-lite" />
-                </label>
+                <div class="field">
+                  <span>Model nén ký ức riêng (bấm để chọn)</span>
+                  <div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-mem-model" type="text" placeholder="Bấm để chọn model..." autocomplete="off" />
+                      <button id="btn-cfg-mem-model-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-cfg-mem-model" class="combo-list hidden"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <span>Chuỗi model trí nhớ chạy nền — thử lần lượt 1 → 2 → 3, model nào lỗi/bận thì sang model sau (để trống cả 3 = mặc định 3.1 Flash Lite → Gemma 26B → Gemma 31B)</span>
+                <div class="grid-3">
+                  <div class="field"><span>Ưu tiên 1</span><div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-mem-chain-1" type="text" placeholder="Bấm để chọn..." autocomplete="off" />
+                      <button id="btn-cfg-mem-chain-1-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-cfg-mem-chain-1" class="combo-list hidden"></div>
+                  </div></div>
+                  <div class="field"><span>Ưu tiên 2</span><div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-mem-chain-2" type="text" placeholder="Bấm để chọn..." autocomplete="off" />
+                      <button id="btn-cfg-mem-chain-2-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-cfg-mem-chain-2" class="combo-list hidden"></div>
+                  </div></div>
+                  <div class="field"><span>Ưu tiên 3</span><div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-mem-chain-3" type="text" placeholder="Bấm để chọn..." autocomplete="off" />
+                      <button id="btn-cfg-mem-chain-3-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-cfg-mem-chain-3" class="combo-list hidden"></div>
+                  </div></div>
+                </div>
               </div>
               <span id="mem-consolidate-status" class="status-text"></span>
             </div>
