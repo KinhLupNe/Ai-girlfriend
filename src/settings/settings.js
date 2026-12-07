@@ -72,11 +72,16 @@ let micTestRaf = null;
 
 const $ = (id) => document.getElementById(id);
 
-function setDirty(dirty) {
+const changedFields = new Set();
+
+function setDirty(dirty, fieldId = '') {
   isDirty = Boolean(dirty);
+  if (!isDirty) changedFields.clear();
+  else changedFields.add(fieldId || `_${changedFields.size}`);
   const badge = $('dirty-indicator');
-  badge.textContent = isDirty ? '● Có thay đổi chưa lưu' : 'Đã đồng bộ';
+  badge.textContent = isDirty ? `● ${changedFields.size} thay đổi chưa lưu` : 'Đã đồng bộ';
   badge.classList.toggle('dirty', isDirty);
+  $('save-bar')?.classList.toggle('visible', isDirty);
 }
 
 function setStatus(el, ok, text) {
@@ -227,7 +232,7 @@ function createSearchableCombo({
         e.preventDefault();
         inputEl.value = showNameInInput ? item.name || item.id : item.id;
         onSelect(item);
-        setDirty(true);
+        setDirty(true, inputEl.id);
         close();
       });
 
@@ -254,21 +259,31 @@ function createSearchableCombo({
   inputEl.addEventListener('input', () => {
     render(inputEl.value);
     listEl.classList.remove('hidden');
-    setDirty(true);
+    setDirty(true, inputEl.id);
   });
 
   return { render, openAll, close };
 }
 
 // Tabs
-function switchTab(tab) {
+const TAB_ALIASES = { providers: 'models', voice: 'speech' };
+
+function switchTab(requested) {
+  const tab = TAB_ALIASES[requested] || requested;
+  if (!$(`tab-${tab}`)) return;
   document.querySelectorAll('.nav-item').forEach((b) =>
     b.classList.toggle('active', b.dataset.tab === tab)
   );
   document.querySelectorAll('.tab-panel').forEach((p) =>
     p.classList.toggle('active', p.id === `tab-${tab}`)
   );
+  document.querySelector('.content-scroll')?.scrollTo(0, 0);
   if (tab === 'overview') {
+    refreshTelemetry();
+    refreshModelStatus();
+    renderOverviewCards(config);
+  }
+  if (tab === 'system') {
     refreshTelemetry();
     refreshUsageSummary();
   }
@@ -353,6 +368,7 @@ function createModelPicker(id, { allowEmpty = false } = {}) {
 
 createModelPicker('cfg-llm-fb-model');
 createModelPicker('cfg-mem-model');
+createModelPicker('cfg-vision-model');
 const MEM_CHAIN_IDS = ['cfg-mem-chain-1', 'cfg-mem-chain-2', 'cfg-mem-chain-3'];
 MEM_CHAIN_IDS.forEach((id) => createModelPicker(id, { allowEmpty: true }));
 
@@ -905,18 +921,23 @@ function gatherForm() {
 }
 
 // Mark dirty on input change
+const NOT_A_SETTING = new Set([
+  'input-new-fact',
+  'cfg-mood-pleasure',
+  'cfg-mood-energy',
+  'cfg-mood-affection',
+  'settings-search',
+  'self-new-kind',
+  'self-new-text',
+  'self-new-date',
+  'current-self-text',
+  'mem-only-used'
+]);
 document.querySelectorAll('input, select, textarea').forEach((el) => {
-  if (
-    el.id === 'input-new-fact' ||
-    el.id === 'cfg-mood-pleasure' ||
-    el.id === 'cfg-mood-energy' ||
-    el.id === 'cfg-mood-affection'
-  ) {
-    return;
-  }
-  el.addEventListener('change', () => setDirty(true));
+  if (NOT_A_SETTING.has(el.id)) return;
+  el.addEventListener('change', () => setDirty(true, el.id));
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-    el.addEventListener('input', () => setDirty(true));
+    el.addEventListener('input', () => setDirty(true, el.id));
   }
 });
 
@@ -1294,13 +1315,15 @@ function renderOverviewCards(cfg) {
   const grid = $('module-status-grid');
   const cards = [
     {
+      tab: 'models',
       title: 'Bộ não LLM',
       ready: Boolean((cfg.llmApiKey || '').trim()),
       label: (cfg.llmApiKey || '').trim() ? 'Sẵn sàng' : 'Thiếu API Key',
       sub: cfg.llmModel || 'Chưa chọn model'
     },
     {
-      title: 'Nghe (STT & VAD)',
+      tab: 'listen',
+      title: 'Nghe (micro)',
       ready: (() => {
         if (cfg.micMode === 'off') return false;
         if (cfg.sttProvider === 'webspeech') return true;
@@ -1321,7 +1344,8 @@ function renderOverviewCards(cfg) {
       sub: `${cfg.sttProvider || 'groq'} · ${cfg.sttModel || 'whisper'}`
     },
     {
-      title: 'Giọng nói (TTS)',
+      tab: 'speech',
+      title: 'Giọng đọc',
       ready: cfg.ttsProvider === 'edge' ? true : Boolean((cfg.minimaxApiKey || '').trim()),
       label:
         cfg.ttsProvider === 'edge'
@@ -1331,10 +1355,11 @@ function renderOverviewCards(cfg) {
             : 'Thiếu MiniMax Key',
       sub:
         cfg.ttsProvider === 'edge'
-          ? cfg.edgeVoice
-          : cfg.minimaxVoiceName || cfg.minimaxVoiceId
+          ? cfg.edgeVoice || 'Hoài My'
+          : cfg.minimaxVoiceName || cfg.minimaxVoiceId || 'Chưa chọn giọng'
     },
     {
+      tab: 'vision',
       title: 'Xem màn hình',
       ready: Boolean((cfg.llmApiKey || '').trim()),
       label:
@@ -1346,7 +1371,8 @@ function renderOverviewCards(cfg) {
       sub: cfg.visionSourceName || 'Màn hình chính'
     },
     {
-      title: 'Gemini Live Mode',
+      tab: 'live',
+      title: 'Live Mode',
       ready: Boolean(
         (cfg.liveApiKey || '').trim() ||
           (cfg.sttProvider === 'gemini' && (cfg.sttApiKey || '').trim()) ||
@@ -1365,8 +1391,10 @@ function renderOverviewCards(cfg) {
 
   grid.innerHTML = '';
   cards.forEach((c) => {
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'status-card';
+    el.addEventListener('click', () => switchTab(c.tab));
     el.innerHTML = `
       <div class="status-card-title">${c.title}</div>
       <div class="status-pill ${c.ready ? 'ready' : 'missing'}">${c.label}</div>
@@ -1450,10 +1478,10 @@ async function refreshTelemetry() {
   const fmt = (v) => (typeof v === 'number' ? `${v} ms` : '—');
 
   $('latency-averages').innerHTML = `
-    <div class="metric-box"><div class="metric-label">STT</div><div class="metric-value">${fmt(avg.sttMs)}</div></div>
-    <div class="metric-box"><div class="metric-label">LLM Token đầu</div><div class="metric-value">${fmt(avg.llmFirstTokenMs)}</div></div>
-    <div class="metric-box"><div class="metric-label">TTS Audio đầu</div><div class="metric-value">${fmt(avg.ttsFirstAudioMs)}</div></div>
-    <div class="metric-box"><div class="metric-label">Tổng 1 lượt</div><div class="metric-value">${fmt(avg.totalMs)}</div></div>
+    <div class="metric-box"><div class="metric-label">Nghe</div><div class="metric-value">${fmt(avg.sttMs)}</div></div>
+    <div class="metric-box"><div class="metric-label">Chữ đầu</div><div class="metric-value">${fmt(avg.llmFirstTokenMs)}</div></div>
+    <div class="metric-box"><div class="metric-label">Tiếng đầu</div><div class="metric-value">${fmt(avg.ttsFirstAudioMs)}</div></div>
+    <div class="metric-box"><div class="metric-label">Cả lượt</div><div class="metric-value">${fmt(avg.totalMs)}</div></div>
   `;
 
   const tbody = $('latency-table-body');
@@ -1477,9 +1505,10 @@ async function refreshTelemetry() {
     });
   }
 
+  const errs = snap?.errors || [];
+  renderOverviewErrors(errs);
   const errList = $('error-log-list');
   errList.innerHTML = '';
-  const errs = snap?.errors || [];
   if (errs.length === 0) {
     errList.innerHTML = '<div class="log-item" style="color:#86efac">Không có lỗi hoặc cảnh báo nào được ghi nhận.</div>';
   } else {
@@ -1494,9 +1523,80 @@ async function refreshTelemetry() {
   }
 }
 
+function renderOverviewErrors(errs) {
+  const box = $('overview-errors');
+  if (!box) return;
+  box.innerHTML = '';
+  if (errs.length === 0) {
+    box.innerHTML = '<div class="log-item ok">Không có lỗi nào gần đây.</div>';
+    return;
+  }
+  errs.slice(0, 3).forEach((e) => {
+    const div = document.createElement('div');
+    div.className = `log-item ${e.level === 'warn' ? 'warn' : 'error'}`;
+    const time = new Date(e.ts).toLocaleTimeString('vi-VN', { hour12: false });
+    div.textContent = `[${time}] [${e.module}] ${String(e.message || '').slice(0, 220)}`;
+    box.appendChild(div);
+  });
+}
+
+const MODEL_STATUS_NAMES = {
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash Lite',
+  'gemini-3.1-flash-lite': 'Gemini 3.1 Flash Lite',
+  'gemma-4-26b-a4b-it': 'Gemma 4 26B',
+  'gemma-4-31b-it': 'Gemma 4 31B'
+};
+
+async function refreshModelStatus() {
+  const box = $('model-status-list');
+  if (!box || !api.getModelStatus) return;
+  let list = [];
+  try {
+    list = (await api.getModelStatus()) || [];
+  } catch {
+    list = [];
+  }
+  const roles = {};
+  if (config.llmModel) roles[config.llmModel] = 'chat chính';
+  if (config.llmFallbackEnabled && config.llmFallbackModel) {
+    roles[config.llmFallbackModel] = roles[config.llmFallbackModel]
+      ? `${roles[config.llmFallbackModel]}, dự phòng`
+      : 'dự phòng';
+  }
+  box.innerHTML = '';
+  list
+    .filter((m) => MODEL_STATUS_NAMES[m.model] || m.usedToday > 0)
+    .forEach((m) => {
+      const row = document.createElement('div');
+      row.className = 'model-status-row';
+      let state = 'ok';
+      let label = 'Ổn';
+      if (m.saturated && m.rpd && m.usedToday >= m.rpd) {
+        state = 'bad';
+        label = 'Hết lượt hôm nay';
+      } else if (m.coolingDown) {
+        state = 'warn';
+        label = `Đang nghỉ tới ${new Date(m.cooldownUntil).toLocaleTimeString('vi-VN', { hour12: false })}`;
+      }
+      const name = MODEL_STATUS_NAMES[m.model] || m.model;
+      const role = roles[m.model] ? ` · ${roles[m.model]}` : '';
+      const used = m.rpd ? `${m.usedToday} / ${m.rpd} lượt` : `${m.usedToday} lượt`;
+      row.innerHTML = `
+        <div class="model-status-name"></div>
+        <div class="model-status-used"></div>
+        <span class="status-pill ${state === 'ok' ? 'ready' : state === 'warn' ? 'warning' : 'missing'}"></span>`;
+      row.querySelector('.model-status-name').textContent = name + role;
+      row.querySelector('.model-status-used').textContent = used;
+      row.querySelector('.status-pill').textContent = label;
+      box.appendChild(row);
+    });
+}
+
+$('btn-overview-see-log').addEventListener('click', () => switchTab('system'));
+
 $('btn-refresh-telemetry').addEventListener('click', () => {
   refreshTelemetry();
-  refreshUsageSummary();
+  refreshModelStatus();
 });
 $('btn-clear-telemetry').addEventListener('click', async () => {
   await api.clearTelemetry();
@@ -2330,6 +2430,7 @@ api.onSettingsNavigate?.(async (opts = {}) => {
 });
 api.onOpsNotice?.(() => {
   refreshTelemetry();
+  refreshModelStatus();
   refreshUsageSummary();
 });
 api.onOperaBridgeStatus?.((st) => {
@@ -2354,9 +2455,110 @@ async function init() {
   renderMemory(mem);
   if (mood) renderMoodPanel(mood);
   refreshTelemetry();
+  refreshModelStatus();
   refreshUsageSummary();
   refreshScreenSources();
   api.getOperaBridgeStatus?.().then((st) => renderOperaBridgeStatus(st));
 }
 
 init();
+
+// ---- Search box: find any setting by its label ----
+const SEARCH_SYNONYMS = {
+  fallback: 'dự phòng',
+  'du phong': 'dự phòng',
+  tts: 'giọng',
+  stt: 'nhận diện',
+  mic: 'micro',
+  vision: 'màn hình',
+  memory: 'nhớ',
+  retry: 'thử lại',
+  key: 'key',
+  voice: 'giọng',
+  prompt: 'prompt',
+  hotkey: 'phím tắt'
+};
+let searchIndex = null;
+
+function buildSearchIndex() {
+  const out = [];
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    const tab = panel.id.replace(/^tab-/, '');
+    const tabLabel = document.querySelector(`.nav-item[data-tab="${tab}"]`)?.textContent.trim() || tab;
+    panel
+      .querySelectorAll('.field > span:first-child, .checkbox-field > span, h2, details.advanced > summary')
+      .forEach((el) => {
+        const text = el.textContent.replace(/\s+/g, ' ').trim();
+        if (text) out.push({ text, norm: normalizeSearchText(text), el, tab, tabLabel });
+      });
+  });
+  return out;
+}
+
+function revealSetting(entry) {
+  switchTab(entry.tab);
+  let node = entry.el;
+  while (node) {
+    if (node.tagName === 'DETAILS') node.open = true;
+    node = node.parentElement;
+  }
+  const target = entry.el.closest('.field, .checkbox-field, .card') || entry.el;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.remove('search-flash');
+  void target.offsetWidth;
+  target.classList.add('search-flash');
+  setTimeout(() => target.classList.remove('search-flash'), 1800);
+}
+
+function renderSearchResults(query) {
+  const box = $('search-results');
+  const q = normalizeSearchText(query);
+  if (q.length < 2) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return [];
+  }
+  if (!searchIndex) searchIndex = buildSearchIndex();
+  const terms = [q, normalizeSearchText(SEARCH_SYNONYMS[q] || '')].filter(Boolean);
+  const hits = searchIndex.filter((e) => terms.some((t) => e.norm.includes(t))).slice(0, 8);
+  box.innerHTML = '';
+  if (hits.length === 0) {
+    box.innerHTML = '<div class="search-empty">Không tìm thấy cài đặt nào.</div>';
+  }
+  hits.forEach((hit) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'search-hit';
+    const label = document.createElement('span');
+    label.className = 'search-hit-label';
+    label.textContent = hit.text.length > 70 ? `${hit.text.slice(0, 70)}…` : hit.text;
+    const where = document.createElement('span');
+    where.className = 'search-hit-where';
+    where.textContent = hit.tabLabel;
+    btn.append(label, where);
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      revealSetting(hit);
+      box.classList.add('hidden');
+    });
+    box.appendChild(btn);
+  });
+  box.classList.remove('hidden');
+  return hits;
+}
+
+$('settings-search').addEventListener('input', (e) => renderSearchResults(e.target.value));
+$('settings-search').addEventListener('focus', (e) => renderSearchResults(e.target.value));
+$('settings-search').addEventListener('blur', () => $('search-results').classList.add('hidden'));
+$('settings-search').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.target.value = '';
+    renderSearchResults('');
+  } else if (e.key === 'Enter') {
+    const hits = renderSearchResults(e.target.value);
+    if (hits[0]) {
+      revealSetting(hits[0]);
+      $('search-results').classList.add('hidden');
+    }
+  }
+});

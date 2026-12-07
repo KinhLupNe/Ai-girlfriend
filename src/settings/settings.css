@@ -1151,3 +1151,236 @@ body,
 .episode-card.used {
   border-color: var(--accent);
 }
+
+/* ---- Redesign 2026-12: grouped nav, search, advanced sections ---- */
+.nav-list {
+  gap: 2px;
+}
+
+.nav-group {
+  margin: 12px 11px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.search-box {
+  position: relative;
+}
+
+.search-box input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.search-box input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 10px;
+  background: #1c202d;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-hit:hover {
+  background: rgba(168, 85, 247, 0.16);
+}
+
+.search-hit-label {
+  font-size: 12.5px;
+}
+
+.search-hit-where {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.search-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-flash {
+  animation: search-flash 1.8s ease;
+  border-radius: 8px;
+}
+
+@keyframes search-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--accent);
+    background: rgba(168, 85, 247, 0.12);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.panel-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+details.advanced {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+details.advanced > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 12px;
+  color: var(--muted);
+  list-style: none;
+  user-select: none;
+}
+
+details.advanced > summary::before {
+  content: '▸ ';
+}
+
+details.advanced[open] > summary::before {
+  content: '▾ ';
+}
+
+details.advanced > summary:hover {
+  color: #e9d5ff;
+}
+
+details.advanced[open] > summary {
+  margin-bottom: 10px;
+}
+
+details.advanced > :not(summary) + :not(summary) {
+  margin-top: 10px;
+}
+
+.btn-link {
+  border: none;
+  background: none;
+  color: #c4b5fd;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+/* Overview */
+.status-grid {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+button.status-card {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+button.status-card:hover {
+  border-color: rgba(192, 132, 252, 0.45);
+  background: #20243a;
+}
+
+.overview-grid {
+  align-items: stretch;
+}
+
+.overview-grid > .card {
+  margin: 0;
+}
+
+.metrics-grid.compact {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.model-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.model-status-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name pill' 'used pill';
+  align-items: center;
+  column-gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.model-status-row:last-child {
+  border-bottom: none;
+}
+
+.model-status-name {
+  grid-area: name;
+  font-size: 12.5px;
+}
+
+.model-status-used {
+  grid-area: used;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.model-status-row .status-pill {
+  grid-area: pill;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.status-pill.warning::before {
+  background: var(--warn);
+}
+
+.log-item.ok {
+  color: #86efac;
+}
+
+/* Save bar only while there are unsaved changes */
+.save-bar {
+  display: none;
+}
+
+.save-bar.visible {
+  display: flex;
+}

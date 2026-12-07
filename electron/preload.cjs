@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
 
   // Telemetry & Usage
   getTelemetry: () => ipcRenderer.invoke('telemetry:get'),
+  getModelStatus: () => ipcRenderer.invoke('llm:model-status'),
   clearTelemetry: () => ipcRenderer.invoke('telemetry:clear'),
   recordLatency: (entry) => ipcRenderer.send('telemetry:record-latency', entry),
   recordError: (entry) => ipcRenderer.send('telemetry:record-error', entry),

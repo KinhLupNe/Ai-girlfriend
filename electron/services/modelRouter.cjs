@@ -194,7 +194,30 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS } = {
     return Boolean(limit.rpm) && s.recent.length >= limit.rpm;
   }
 
+  // State of every known model (from the limits table plus any model used),
+  // for the settings overview. Counts are since app start: not persisted.
+  function snapshot() {
+    const t = now();
+    const models = new Set([...Object.keys(limits), ...state.keys()]);
+    return [...models].map((model) => {
+      const s = entry(model);
+      prune(s, t);
+      const limit = limitFor(model) || {};
+      return {
+        model,
+        rpm: limit.rpm || 0,
+        rpd: limit.rpd || 0,
+        usedLastMinute: s.recent.length,
+        usedToday: s.dayCount,
+        coolingDown: s.cooldownUntil > t,
+        cooldownUntil: s.cooldownUntil > t ? s.cooldownUntil : 0,
+        saturated: isSaturated(model)
+      };
+    });
+  }
+
   return {
+    snapshot,
     record,
     usedInLastMinute,
     canUseForBackground,

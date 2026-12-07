@@ -1603,6 +1603,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('telemetry:get', () => telemetry.getSnapshot());
+  ipcMain.handle('llm:model-status', () => require('./services/modelRouter.cjs').defaultRouter.snapshot());
   ipcMain.handle('telemetry:clear', () => {
     telemetry.clear({ clearFiles: true });
     return telemetry.getSnapshot();

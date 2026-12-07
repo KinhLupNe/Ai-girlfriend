@@ -353,3 +353,21 @@ test('fallback bị treo (watchdog cắt) → thử lại fallback 1 lần', asy
   assert.equal(fbTries, 2);
   assert.equal(out.value, 'ok');
 });
+
+test('snapshot: số lượt, đang nghỉ, hết lượt của từng model', () => {
+  const clock = fakeClock('2026-12-08T10:00:00Z');
+  const router = createModelRouter({ now: clock });
+  router.record('gemini-3.5-flash-lite');
+  router.record('gemini-3.5-flash-lite');
+  router.markFailure('gemini-3.1-flash-lite', httpError(503, 'overloaded'));
+  const snap = router.snapshot();
+  const a = snap.find((s) => s.model === 'gemini-3.5-flash-lite');
+  const b = snap.find((s) => s.model === 'gemini-3.1-flash-lite');
+  assert.equal(a.usedToday, 2);
+  assert.equal(a.usedLastMinute, 2);
+  assert.equal(a.rpd, 500);
+  assert.equal(a.coolingDown, false);
+  assert.equal(b.coolingDown, true);
+  assert.ok(b.cooldownUntil > clock());
+  assert.ok(snap.some((s) => s.model === 'gemma-4-26b-a4b-it'), 'có cả model chưa gọi lần nào');
+});
