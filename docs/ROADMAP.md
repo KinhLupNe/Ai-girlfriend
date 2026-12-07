@@ -10,12 +10,15 @@
 
 ## 🔄 Đang làm
 
-Không có chặng nào đang dở. 2.2H (bộ não đợt 3) đã xong và merge vào `main` ngày 08/12/2026 — [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md).
+| | |
+|---|---|
+| **Chặng** | 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn |
+| **Nhánh** | `feat/lym-dot-4` |
+| **Trạng thái** | 📝 Đã viết thiết kế và kế hoạch, **chờ anh duyệt**. Chưa code |
+| **Thiết kế** | [specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
+| **Kế hoạch** | [plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md) (6 task) |
 
-**Gợi ý việc tiếp theo** (anh chọn):
-- 2.2I — Bộ não đợt 4: chủ động, tự ngẫm, an toàn.
-- 2.1c — Giảm độ trễ giọng nói.
-- Phát hành: chạy thử Opera thật, gắn tag phiên bản.
+Chặng trước: 2.2H (bộ não đợt 3) đã xong và merge ngày 08/12/2026 — [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md).
 
 **Đang chờ anh quyết hoặc làm:**
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
@@ -37,7 +40,7 @@ Không có chặng nào đang dở. 2.2H (bộ não đợt 3) đã xong và merg
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-bo-nao.md) · [báo cáo](bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
 | 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
 | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
-| 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn | | ⬜ Chưa làm | |
+| 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn | | 📝 Kế hoạch chờ duyệt | [thiết kế](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [kế hoạch](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md) |
 | 2.2J — Bộ não đợt 5: Nhớ theo nghĩa | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
 | 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
@@ -284,8 +287,8 @@ Không có chặng nào đang dở. 2.2H (bộ não đợt 3) đã xong và merg
 - [x] Chạy eval, viết báo cáo, merge
 - [ ] Cập nhật cảm xúc / dỗi giữa phiên Live (hiện Live chỉ nạp lúc kết nối)
 
-#### 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn ⬜
-> Khuyến nghị 13, 10, 14
+#### 2.2I — Bộ não đợt 4: Chủ động, tự ngẫm, an toàn 📝 (kế hoạch chờ duyệt)
+> Khuyến nghị 13, 10, 14 · [Thiết kế](superpowers/specs/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [Kế hoạch](superpowers/plans/2026-12-08-lym-dot-4-chu-dong-an-toan.md)
 - [ ] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ ("hôm qua anh đi phỏng vấn sao rồi?")
 - [ ] Im lặng khi anh đang chơi game / gõ / họp; có công tắc và thanh tần suất
 - [ ] Tự ngẫm: rút ra nhận định về mối quan hệ từ nhật ký
@@ -381,12 +384,14 @@ Không có chặng nào đang dở. 2.2H (bộ não đợt 3) đã xong và merg
 - ✅ xong và đã push
 - 🔄 đang làm
 - 🔍 nghiên cứu xong, chưa lên kế hoạch
+- 📝 có thiết kế và kế hoạch, chờ anh duyệt
 - ⬜ chưa bắt đầu
 - ⏸ tạm hoãn
 
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: viết thiết kế và kế hoạch 2.2I (đợt 4), chờ anh duyệt.
 - 2026-12-08: xong 2.2H (bộ não đợt 3), merge và push.
 - 2026-12-08: tạo kế hoạch tổng. Gộp checklist anh ghi ngoài dự án vào đây, dùng số chặng của anh. Đối chiếu với code:
   - dự phòng LLM đã bật;
