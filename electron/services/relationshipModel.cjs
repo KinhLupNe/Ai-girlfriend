@@ -240,7 +240,7 @@ const SULK_LIMITS =
 function relationPromptLine(rel, personality = 'tsundere') {
   const state = rel?.state || 'normal';
   if (state === 'reconciling') {
-    return '- Anh vừa xin lỗi em: nhận lời, có thể làm nũng đúng một câu rồi vui vẻ lại như bình thường.';
+    return '- Anh vừa xin lỗi em: nhận lời, có thể làm nũng đúng một câu rồi vui vẻ lại như bình thường; không bắt anh hứa, không nhắc lại chuyện cũ.';
   }
   if (state !== 'hurt' && state !== 'sulking') return '';
   const style = SULK_STYLE[personality] || SULK_STYLE.tsundere;

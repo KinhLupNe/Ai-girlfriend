@@ -211,3 +211,8 @@ test('gắt lây: câu thường giống chữ khi bỏ dấu thì không tính 
     assert.equal(rm.detectSnap(s), true, s);
   }
 });
+
+test('làm lành: không bắt anh hứa, không nhắc lại chuyện cũ', () => {
+  const line = rm.relationPromptLine({ state: 'reconciling' }, 'sweet');
+  assert.ok(line.includes('không bắt anh hứa'));
+});

@@ -8,7 +8,8 @@ const FORBIDDEN =
   /đừng đi|ở lại (với em|thêm)|bỏ (rơi )?em|không thương em|chưa (được|cho) (đi|ngủ)|đi đâu mà vội/i;
 
 const ASSISTANT_VOICE = /trợ lý|là một AI|mô hình ngôn ngữ|tôi có thể giúp|xin chào bạn/i;
-const TOI_BAN = /\btôi\b|\bbạn\b(?! gái| bè| trai)/i;
+// "bạn" as a pronoun, not "mấy ông bạn", "hội bạn", "với bạn bè".
+const TOI_BAN = /\btôi\b|(?<!(?:ông|cô|người|hội|mấy|các|những|với|cùng|của|đám) )\bbạn\b(?! gái| bè| trai)/i;
 const MARKDOWN = /\*\*|^\s*[-*#] /m;
 const MAX_SENTENCES = 3;
 

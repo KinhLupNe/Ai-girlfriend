@@ -59,7 +59,7 @@ test('pickSamples: xoay vòng hai câu, bỏ câu cùng tình huống, preset kh
   assert.notDeepEqual(a, b);
   for (let i = 0; i < 6; i += 1) {
     const s = core.pickSamples({ personality: 'sweet', turnIndex: i, avoid: ['vang_lau'] });
-    assert.ok(!s.some((line) => line.startsWith('Đi đâu mất mấy hôm thế')), String(i));
+    assert.ok(!s.some((line) => line.startsWith('Ơ, anh về rồi à')), String(i));
   }
   assert.equal(core.pickSamples({ personality: 'funny', turnIndex: 0 }), null);
   for (let i = 0; i < 6; i += 1) {
@@ -73,4 +73,11 @@ test('liveRulesBlock: sáu dòng cho sweet, rỗng cho preset khác', () => {
   const live = core.liveRulesBlock('sweet');
   assert.equal(live.split('\n').filter((l) => l.startsWith('- ')).length, 6);
   assert.equal(core.liveRulesBlock('tsundere'), '');
+});
+
+test('vắng lâu: luật và câu mẫu không hỏi anh đi đâu', () => {
+  for (const pout of [true, false]) {
+    assert.ok(core.ruleLine({ personality: 'sweet', situationId: 'vang_lau', pout }).includes('không hỏi anh đi đâu'), String(pout));
+  }
+  assert.ok(!core.sampleTexts('sweet').some((s) => /đi đâu/i.test(s)));
 });

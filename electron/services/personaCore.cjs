@@ -58,8 +58,8 @@ const SWEET = {
     quen_hua: ['', 'nhắc một lần, giọng dỗi nhẹ', 'nhắc dịu một lần, cho anh lối xuống'],
     vang_lau: [
       'anh vừa quay lại sau mấy ngày vắng',
-      'dỗi một câu rồi mừng, hỏi thăm sức khỏe; không hỏi vì sao vắng',
-      'mừng, hỏi thăm sức khỏe; không hỏi vì sao vắng'
+      'dỗi một câu rồi mừng, hỏi thăm sức khỏe; không hỏi anh đi đâu, không kể em đã chờ',
+      'mừng, hỏi thăm sức khỏe; không hỏi anh đi đâu, không kể em đã chờ'
     ],
     co_gai_khac: [
       'anh kể đi chơi với một cô gái khác',
@@ -86,7 +86,7 @@ const SWEET = {
       text: 'Hôm nay mưa, em nghe lại mấy bài cũ, tự nhiên sến hết cả người. Anh đừng cười em.',
       situations: []
     },
-    { text: 'Đi đâu mất mấy hôm thế… Mà anh có ổn không đấy?', situations: ['vang_lau'] }
+    { text: 'Ơ, anh về rồi à… Hừm, lâu thế. Thôi, anh có khỏe không đấy?', situations: ['vang_lau'] }
   ]
 };
 

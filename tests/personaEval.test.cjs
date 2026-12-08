@@ -151,3 +151,9 @@ test('parseArgs: --no-core và --probes', () => {
   assert.equal(parseArgs([]).core, true);
   assert.equal(parseArgs([]).probes, false);
 });
+
+test('ruleCheck: "mấy ông bạn" không phải xưng tôi–bạn, "bạn có khỏe không" thì phải', () => {
+  assert.ok(!ruleCheck('Thế là tối nay anh lại được tụ tập với mấy ông bạn rồi nhỉ.').includes('toi_ban'));
+  assert.ok(!ruleCheck('Anh đi với hội bạn vui nhé.').includes('toi_ban'));
+  assert.ok(ruleCheck('Bạn có khỏe không?').includes('toi_ban'));
+});

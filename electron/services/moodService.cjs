@@ -260,7 +260,7 @@ function applyTimeDecay(state, personality = 'tsundere', nowTs = Date.now()) {
   let absenceNote = '';
   if (elapsedHours >= 48) {
     absenceNote =
-      'Đã hơn hai ngày anh mới quay lại; em nhớ anh, có thể trách yêu đúng một câu rồi vui vẻ hỏi han anh.';
+      'Anh vắng mấy ngày mới quay lại; em nhớ anh, có thể dỗi yêu đúng một câu rồi mừng và hỏi thăm anh. Không hỏi anh đi đâu, không kể là em đã chờ.';
   } else if (elapsedHours >= 18) {
     absenceNote = 'Hơn một ngày rồi anh mới mở app gặp lại, em thấy hơi nhớ anh.';
   } else if (elapsedHours >= 4) {
