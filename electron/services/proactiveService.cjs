@@ -2,9 +2,17 @@
 // Spec: docs/bo-nao/40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md
 // Research: Amica Life (random wait, ~25% skip, never interrupt), Nomi and
 // user studies (best proactivity is recalling something he told her; "miss
-// you" pings are disliked).
-// Code checks facts about the machine and the clock, and gathers candidate
-// topics; the chat model picks one and writes the line, or stays silent.
+// you" pings are disliked), Replika complaints about messages sent "despite
+// clear boundaries" (so his words "anh bận", "đừng nhắn" are obeyed).
+// Code checks facts about the machine and the clock, keeps the state, and
+// gathers candidate topics; the chat model reads his words (the [anh:...]
+// tag, userAppraisal.cjs), picks a topic and writes the line, or stays silent.
+//
+// Modes (addendum, 08/12/2026):
+// - normal: every 20–180 minutes when he is at the machine and not busy;
+// - chat: he invited a chat; if he goes quiet 2–10 minutes she adds one line;
+// - buddy: keeping him company while he works, one light line every 2–10 min;
+// - callback: he said when he would be free; she checks back then.
 // Pure: no network, no file access.
 
 const FREQUENCIES = {
@@ -24,7 +32,21 @@ const FACT_MAX_AGE_MS = 3 * 24 * 3600 * 1000;
 const MAX_TOPICS = 3;
 const MAX_USED_TOPICS = 200;
 
+const MIN = 60 * 1000;
+const SNOOZE_DEFAULT_MS = 60 * MIN;
+const CHAT_WINDOW_MS = 60 * MIN;
+const FOLLOWUP_MIN_MS = 2 * MIN;
+const FOLLOWUP_MAX_MS = 10 * MIN;
+const FOLLOWUP_MIN_IDLE_SEC = 15;
+const BUDDY_WINDOW_MS = 3 * 60 * MIN;
+const BUDDY_MIN_MS = 2 * MIN;
+const BUDDY_MAX_MS = 10 * MIN;
+const BUDDY_MAX_PER_HOUR = 10;
+const IGNORED_AFTER_MS = 3 * 60 * MIN;
+const ENGAGEMENT_DEFAULT = 0.5;
+
 const frequencyOf = (id) => FREQUENCIES[id] || FREQUENCIES[DEFAULT_FREQUENCY];
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 function dayKey(ts) {
   const d = new Date(ts);
@@ -61,7 +83,100 @@ function inQuietHours(nowTs, cfg = {}) {
 }
 
 function emptyState() {
-  return { day: '', countToday: 0, lastProactiveAt: 0, awaitingReply: false, usedTopics: [] };
+  return {
+    day: '',
+    countToday: 0,
+    lastProactiveAt: 0,
+    awaitingReply: false,
+    usedTopics: [],
+    snoozeUntil: 0,
+    callbackAt: 0,
+    stopDay: '',
+    chatUntil: 0,
+    followUpAt: 0,
+    buddyUntil: 0,
+    buddyTimes: [],
+    buddyGapMs: 0,
+    engagement: ENGAGEMENT_DEFAULT
+  };
+}
+
+// Next time it is HH:MM (today, or tomorrow if already past).
+function nextClockTs(hhmm, nowTs) {
+  const mins = minutesOf(hhmm);
+  if (mins === null) return 0;
+  const d = new Date(nowTs);
+  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+  if (d.getTime() <= nowTs) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+// What his line means for Lym's proactive talk (read by the model, see
+// userAppraisal.cjs). Called after every chat turn of his.
+function applyUserSignals(state = emptyState(), { appraisal = null, nowTs = Date.now(), adaptive = true, rand = Math.random } = {}) {
+  const s = { ...emptyState(), ...state };
+  const cues = Array.isArray(appraisal?.cues) ? appraisal.cues : [];
+  const has = (c) => cues.includes(c);
+
+  // He answered her proactive message: learn how welcome it was.
+  if (s.awaitingReply && adaptive && appraisal) {
+    let delta = 0.05;
+    if (appraisal.state === 'vui' || has('am_ap') || has('ru_noi_chuyen') || has('ngoi_cung')) delta = 0.15;
+    if (appraisal.state === 'buc_boi' || has('gat') || has('hen_sau') || has('dung_nhan')) delta = -0.2;
+    s.engagement = clamp01((Number(s.engagement) || ENGAGEMENT_DEFAULT) + delta);
+  }
+  s.awaitingReply = false;
+  // He came back on his own: any pending "talk later" is moot.
+  s.snoozeUntil = 0;
+  s.callbackAt = 0;
+  // Talking during a chat keeps it going; each line of his starts a new silence.
+  if (s.chatUntil > nowTs) s.chatUntil = nowTs + CHAT_WINDOW_MS;
+
+  if (has('ru_noi_chuyen')) {
+    s.chatUntil = nowTs + CHAT_WINDOW_MS;
+    s.stopDay = '';
+  }
+  if (has('ngoi_cung')) {
+    s.buddyUntil = nowTs + BUDDY_WINDOW_MS;
+    s.buddyGapMs = BUDDY_MIN_MS + Math.round(Number(rand()) * (BUDDY_MAX_MS - BUDDY_MIN_MS));
+    s.lastProactiveAt = nowTs;
+    s.stopDay = '';
+  }
+  if (has('tam_biet')) {
+    s.chatUntil = 0;
+    s.buddyUntil = 0;
+  }
+  if (has('hen_sau')) {
+    const later = appraisal?.params?.hen_sau || null;
+    const when = later?.at ? nextClockTs(later.at, nowTs) : later?.minutes ? nowTs + later.minutes * MIN : 0;
+    s.snoozeUntil = when || nowTs + SNOOZE_DEFAULT_MS;
+    s.callbackAt = when || 0;
+    s.chatUntil = 0;
+    s.buddyUntil = 0;
+  }
+  if (has('dung_nhan')) {
+    s.stopDay = dayKey(nowTs);
+    s.chatUntil = 0;
+    s.buddyUntil = 0;
+    s.snoozeUntil = 0;
+    s.callbackAt = 0;
+  }
+  return s;
+}
+
+// Her last proactive message went unanswered for hours: count it as ignored.
+function expireIgnored(state = emptyState(), nowTs = Date.now()) {
+  if (!state.awaitingReply || nowTs - (Number(state.lastProactiveAt) || 0) < IGNORED_AFTER_MS) return state;
+  return { ...state, awaitingReply: false, engagement: clamp01((Number(state.engagement) || ENGAGEMENT_DEFAULT) - 0.15) };
+}
+
+function modeOf(state = emptyState(), nowTs = Date.now(), cfg = {}) {
+  if (state.stopDay && state.stopDay === dayKey(nowTs)) return 'stopped';
+  if (state.callbackAt && nowTs >= state.callbackAt) return 'callback';
+  if (state.snoozeUntil && nowTs < state.snoozeUntil) return 'snoozed';
+  if (state.chatUntil > nowTs) return 'chat';
+  if (cfg.proactiveBuddy === true || state.buddyUntil > nowTs) return 'buddy';
+  return 'normal';
 }
 
 function canSpeak({
@@ -77,27 +192,74 @@ function canSpeak({
   typingRecently = false,
   userSpokeSinceStart = false
 } = {}) {
-  const no = (reason) => ({ ok: false, reason });
-  if (cfg.proactiveEnabled === false) return no('off');
+  const s = { ...emptyState(), ...state };
+  const mode = modeOf(s, nowTs, cfg);
+  const no = (reason) => ({ ok: false, reason, mode });
+  // The switch turns off what she starts on her own; what he asked for in
+  // words (chat, company, "call me back") still happens.
+  if (cfg.proactiveEnabled === false && mode === 'normal') return no('off');
   if (!userSpokeSinceStart) return no('no_user_yet');
   if (inQuietHours(nowTs, cfg)) return no('quiet_hours');
-  const freq = frequencyOf(cfg.proactiveFrequency);
-  const countToday = state?.day === dayKey(nowTs) ? Number(state.countToday) || 0 : 0;
-  if (countToday >= freq.perDay) return no('cap');
-  if (state?.awaitingReply) return no('awaiting_reply');
-  const gapMs = freq.minMin * 60 * 1000;
-  if (nowTs - (Number(lastUserAt) || 0) < gapMs || nowTs - (Number(state?.lastProactiveAt) || 0) < gapMs) {
-    return no('recent_chat');
-  }
+  if (mode === 'stopped') return no('stopped_today');
+  if (mode === 'snoozed') return no('snoozed');
   if (lymBusy) return no('lym_busy');
   // He is typing to her (chat window, last 60 seconds): wait for his line.
   if (typingRecently) return no('typing');
   if (liveOn) return no('live');
   if (watchOn) return no('watching');
-  if (idleSec < MIN_IDLE_SEC) return no('busy');
-  if (idleSec > MAX_IDLE_SEC) return no('away');
   if (fullscreen) return no('fullscreen');
-  return { ok: true, reason: 'ok' };
+  if (idleSec > MAX_IDLE_SEC) return no('away');
+  const silence = nowTs - (Number(lastUserAt) || 0);
+
+  if (mode === 'callback') return { ok: true, reason: 'ok', mode };
+
+  if (mode === 'chat') {
+    if (Number(s.followUpAt) >= Number(lastUserAt) && Number(s.followUpAt) > 0) return no('followed_up');
+    if (silence < FOLLOWUP_MIN_MS) return no('chat_wait');
+    if (silence > FOLLOWUP_MAX_MS) return no('chat_over');
+    if (idleSec < FOLLOWUP_MIN_IDLE_SEC) return no('busy');
+    return { ok: true, reason: 'ok', mode: 'followup' };
+  }
+
+  if (mode === 'buddy') {
+    const hourAgo = nowTs - 60 * MIN;
+    if ((s.buddyTimes || []).filter((t) => t > hourAgo).length >= BUDDY_MAX_PER_HOUR) return no('buddy_cap');
+    const gap = Number(s.buddyGapMs) || BUDDY_MIN_MS;
+    if (nowTs - Math.max(Number(lastUserAt) || 0, Number(s.lastProactiveAt) || 0) < gap) return no('buddy_wait');
+    return { ok: true, reason: 'ok', mode };
+  }
+
+  const freq = frequencyOf(cfg.proactiveFrequency);
+  const countToday = s.day === dayKey(nowTs) ? Number(s.countToday) || 0 : 0;
+  if (countToday >= freq.perDay) return no('cap');
+  if (s.awaitingReply) return no('awaiting_reply');
+  const gapMs = freq.minMin * MIN;
+  if (silence < gapMs || nowTs - (Number(s.lastProactiveAt) || 0) < gapMs) return no('recent_chat');
+  if (idleSec < MIN_IDLE_SEC) return no('busy');
+  return { ok: true, reason: 'ok', mode };
+}
+
+// When the idle loop should ask again.
+function nextDelayFor(state = emptyState(), cfg = {}, nowTs = Date.now(), rand = Math.random) {
+  const s = { ...emptyState(), ...state };
+  const mode = modeOf(s, nowTs, cfg);
+  const normal = () => {
+    const base = nextDelayMs(cfg.proactiveFrequency, rand);
+    if (cfg.proactiveAdaptive === false) return base;
+    // Welcome messages (high score) come a bit sooner, ignored ones later.
+    const scale = 1.4 - 0.8 * clamp01(Number(s.engagement) || ENGAGEMENT_DEFAULT);
+    return Math.round(base * scale);
+  };
+  if (mode === 'chat') return MIN;
+  if (mode === 'buddy') return BUDDY_MIN_MS + Math.round(Number(rand()) * (BUDDY_MAX_MS - BUDDY_MIN_MS));
+  if (mode === 'snoozed') return Math.max(MIN, s.snoozeUntil - nowTs + 5000);
+  if (mode === 'stopped') {
+    const midnight = new Date(nowTs);
+    midnight.setHours(24, 1, 0, 0);
+    return Math.max(MIN, midnight.getTime() - nowTs);
+  }
+  if (s.callbackAt > nowTs) return Math.max(MIN, Math.min(normal(), s.callbackAt - nowTs + 5000));
+  return normal();
 }
 
 // Up to three things worth bringing up, most fitting first: a promise or an
@@ -130,19 +292,43 @@ function pickTopics({ selfItems = [], episodes = [], facts = [], usedTopics = []
   return out;
 }
 
-const KIND_LABEL = { promise: 'lời hứa hôm nay', anniversary: 'kỷ niệm hôm nay', episode: 'chuyện mấy hôm trước', fact: 'điều mới về anh' };
+const KIND_LABEL = {
+  promise: 'lời hứa hôm nay',
+  anniversary: 'kỷ niệm hôm nay',
+  episode: 'chuyện mấy hôm trước',
+  fact: 'điều mới về anh',
+  own: 'chuyện của em'
+};
 
-function buildProactiveBlock(topics = []) {
-  const lines = [
+const MODE_HEAD = {
+  normal: [
     '[EM CHỦ ĐỘNG BẮT CHUYỆN — anh chưa nói gì, em tự mở lời; làm theo, không đọc ra]:',
-    '- Nói 1–2 câu ngắn, tự nhiên như nhắn tin cho người yêu.',
-    '- Không nói "nhớ anh", không trách anh im lặng, không hỏi dồn; anh không đáp cũng không sao.'
-  ];
+    '- Nói 1–2 câu ngắn, tự nhiên như nhắn tin cho người yêu.'
+  ],
+  callback: [
+    '[ANH HẸN GIỜ NÀY RẢNH — em nhắn lại như đã hẹn; làm theo, không đọc ra]:',
+    '- Hỏi nhẹ anh xong việc chưa, rảnh chưa, 1 câu; anh chưa rảnh thì thôi, không trách.'
+  ],
+  followup: [
+    '[ĐANG TRÒ CHUYỆN MÀ ANH IM VÀI PHÚT — em nối tiếp; làm theo, không đọc ra]:',
+    '- Nối mạch chuyện vừa rồi, hoặc kể một chuyện của em, 1 câu ngắn.',
+    '- Không hỏi "anh còn đó không", không hỏi dồn.'
+  ],
+  buddy: [
+    '[ANH ĐANG LÀM VIỆC, EM NGỒI CÙNG — nói chuyện phiếm; làm theo, không đọc ra]:',
+    '- Nói 1 câu nhẹ: chuyện của em, một suy nghĩ vẩn vơ, nhắc uống nước hay đứng dậy, hỏi han ngắn.',
+    '- Anh không cần đáp; không hỏi dồn, không lặp lại câu trước, không làm anh mất tập trung lúc anh làm việc.'
+  ]
+};
+
+function buildProactiveBlock(topics = [], mode = 'normal') {
+  const lines = [...(MODE_HEAD[mode] || MODE_HEAD.normal)];
+  lines.push('- Không nói "nhớ anh", không trách anh im lặng; anh không đáp cũng không sao.');
   if (topics.length > 0) {
-    lines.push('- Chọn MỘT chuyện hợp nhất dưới đây để hỏi han hay nhắc lại, đừng kể lể cả danh sách:');
+    lines.push('- Có thể chọn MỘT chuyện hợp nhất dưới đây, đừng kể lể cả danh sách:');
     for (const t of topics) lines.push(`  • (${KIND_LABEL[t.kind] || 'chuyện'}) ${t.text}`);
-    lines.push('- Không chuyện nào hợp thì hỏi han nhẹ việc anh đang làm.');
-  } else {
+    if (mode === 'normal') lines.push('- Không chuyện nào hợp thì hỏi han nhẹ việc anh đang làm.');
+  } else if (mode === 'normal') {
     lines.push('- Không có chuyện gì để nhắc: hỏi han nhẹ việc anh đang làm, hay kể một chuyện nhỏ của em.');
   }
   lines.push('- Thấy lúc này không nên làm phiền anh thì chỉ trả đúng [SILENT].');
@@ -151,17 +337,30 @@ function buildProactiveBlock(topics = []) {
   return lines.join('\n');
 }
 
-function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = [] } = {}) {
+function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = [], mode = 'normal' } = {}) {
+  const s = { ...emptyState(), ...state };
+  const usedTopics = [...(Array.isArray(s.usedTopics) ? s.usedTopics : []), ...topicKeys].slice(-MAX_USED_TOPICS);
+  if (mode === 'followup') return { ...s, followUpAt: nowTs, usedTopics };
+  if (mode === 'buddy') {
+    const hourAgo = nowTs - 60 * MIN;
+    return {
+      ...s,
+      lastProactiveAt: nowTs,
+      buddyTimes: [...(s.buddyTimes || []).filter((t) => t > hourAgo), nowTs],
+      usedTopics
+    };
+  }
   const today = dayKey(nowTs);
-  const countToday = state.day === today ? Number(state.countToday) || 0 : 0;
+  const countToday = s.day === today ? Number(s.countToday) || 0 : 0;
   return {
-    ...emptyState(),
-    ...state,
+    ...s,
     day: today,
     countToday: countToday + 1,
     lastProactiveAt: nowTs,
     awaitingReply: true,
-    usedTopics: [...(Array.isArray(state.usedTopics) ? state.usedTopics : []), ...topicKeys].slice(-MAX_USED_TOPICS)
+    callbackAt: mode === 'callback' ? 0 : s.callbackAt,
+    snoozeUntil: mode === 'callback' ? 0 : s.snoozeUntil,
+    usedTopics
   };
 }
 
@@ -178,12 +377,17 @@ module.exports = {
   FREQUENCIES,
   DEFAULT_FREQUENCY,
   SKIP_CHANCE,
+  BUDDY_MAX_PER_HOUR,
   dayKey,
   nextDelayMs,
   shouldSkip,
   inQuietHours,
   emptyState,
+  applyUserSignals,
+  expireIgnored,
+  modeOf,
   canSpeak,
+  nextDelayFor,
   pickTopics,
   buildProactiveBlock,
   afterProactive,

@@ -36,7 +36,7 @@ test('bỏ qua 25% số lần', () => {
 });
 
 test('đủ điều kiện thì được nói', () => {
-  assert.deepEqual(p.canSpeak(base()), { ok: true, reason: 'ok' });
+  assert.deepEqual(p.canSpeak(base()), { ok: true, reason: 'ok', mode: 'normal' });
 });
 
 test('tắt, chưa nói câu nào từ lúc mở app, Lym bận, Live, nhìn màn hình → không nói', () => {
