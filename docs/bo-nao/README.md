@@ -28,12 +28,13 @@
 | # | Việc | Khối | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 1 | Tổ chức lại tài liệu bộ não thành cây này, gộp ba kế hoạch | — | ✅ | Chỉ tài liệu, không đụng code |
-| 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) | K1, K6 | ⏳ code xong cho sweet, chờ anh thử và merge; tsundere, funny làm sau | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
+| 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) — giai đoạn 1 | K1, K6 | ⏳ code xong cho sweet, chờ anh thử và merge | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](tom-tat/GD1-lym-la-ai.md) |
 | 3 | **Đợt 4 thu gọn:** Lym chủ động nhắn + tự ngẫm, viết lại trên lõi mới; tự ngẫm có bước anh duyệt | K9 | 📝 sẽ viết lại | Bản đợt 4 cũ bị thay (xem bên dưới) |
 | — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | 📝 | Độc lập, đi kèm bất kỳ bước nào. Nội dung lấy từ phần C của bản đợt 4 cũ |
 | 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) | K2–K8 | 📝 làm sau cùng | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 5 | Sau đó: cam kết (V7), bản kể cho người ngoài (V8), tiến hoá có duyệt (V9), nhớ theo nghĩa (khuyến nghị 7) | K4, K9, K1 | ⬜ | |
-| 6 | Để sau cùng: hiểu người kia đang thế nào (V10), Live Mode cho mọi khối (V11) | K6, K7, K8 | ⬜ | Bằng chứng còn yếu |
+| 6 | Để xa: hiểu người kia đang thế nào (V10), Live Mode cho mọi khối (V11) | K6, K7, K8 | ⬜ | Bằng chứng còn yếu |
+| 7 | **Sau cùng:** tsundere và lầy lội có lõi dày, màn sửa lõi trong Cài đặt | K1 | ⬜ | Anh chốt 08/12/2026: bộ não phải hoàn chỉnh trước. Bản nháp ở mục 7.2, 7.4 của thiết kế lõi |
 
 **Anh đã chốt cho phần "nhiều người nghe":**
 - Lym là "bạn gái ảo".
@@ -144,6 +145,7 @@ Các việc sau đều ❌ bỏ, vì tốn lượt gọi hoặc lợi ích quá 
 ```
 docs/bo-nao/
   KE-HOACH-TONG.md                  ← kế hoạch tổng: các giai đoạn, đang ở đâu, bước kế
+  tom-tat/                          ← bản tóm tắt dễ đọc cho anh, mỗi giai đoạn một file
   README.md                         ← file này: bản đồ tra cứu
   00-kien-truc/                     kiến trúc tổng quát (9 khối, V1–V11)
   01-nghien-cuu/

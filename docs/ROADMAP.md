@@ -15,16 +15,18 @@
 | | |
 |---|---|
 | **Vừa xong** | **2.2K code xong** (08/12/2026): lõi nhân cách sweet, bộ nhận diện tình huống, dỗi đùa và giận thật. 253 test qua. [Báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Tiếp theo** | Anh thử 2.2K bằng app thật (`HUONG_DAN_TEST.md` mục 6). Không chạy lại cả bài đo (tốn hạn mức anh dùng để chat). Sau đó: gói an toàn nhỏ hoặc giai đoạn 2 (tsundere, funny) theo [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md) |
+| **Tiếp theo** | Anh thử 2.2K bằng app thật (`HUONG_DAN_TEST.md` mục 6) và đọc [tóm tắt giai đoạn 1](bo-nao/tom-tat/GD1-lym-la-ai.md). Không chạy lại cả bài đo (tốn hạn mức anh dùng để chat). Sau đó: gói an toàn nhỏ, hoặc giai đoạn 2 (Lym chủ động và biết nhìn lại) theo [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md) |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `feat/lym-dot-4` (tài liệu) → `feat/loi-nhan-cach` (code 2.2K, tạo từ nhánh tài liệu). Chưa merge; merge cả hai khi anh đồng ý |
 
-**Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest):
+**Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
-2. Lõi nhân cách dày
-3. Đợt 4 thu gọn (chủ động nhắn + tự ngẫm có duyệt)
-4. "Một Lym, nhiều người nghe"
+2. Lõi nhân cách dày cho sweet (giai đoạn 1) ⏳
+3. Lym chủ động và biết nhìn lại (giai đoạn 2, mã 2.2I)
+4. "Một Lym, nhiều người nghe" (giai đoạn 3, mã 2.2L)
+5. Lớn lên theo thời gian, để xa (giai đoạn 4, 5)
+6. **Sau cùng:** tsundere và lầy lội có lõi dày, màn sửa lõi (giai đoạn 6). Anh chốt: "bộ não phải hoàn chỉnh trước đã".
 
 Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
@@ -423,6 +425,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 
 ## Nhật ký thay đổi kế hoạch
 - 2026-12-08: tổ chức lại tài liệu bộ não thành `docs/bo-nao/` và gộp ba kế hoạch (15 khuyến nghị, "nhiều người nghe" A–E, kiến trúc V1–V11) thành một lộ trình theo 9 khối. Thứ tự mới: lõi nhân cách (2.2K) → đợt 4 thu gọn (2.2I) → nhiều người nghe (2.2L); gói an toàn nhỏ độc lập. Bỏ nhận giọng. Bản đợt 4 cũ bị thay.
+- 2026-12-08: anh chốt để các tính cách khác (tsundere, lầy lội) và màn sửa lõi sau cùng dự án; bộ não hoàn chỉnh trước. Thêm bản tóm tắt dễ đọc cho anh sau mỗi giai đoạn bộ não (`docs/bo-nao/tom-tat/`).
 - 2026-12-08: 2.2K code xong trên `feat/loi-nhan-cach`: lõi sweet, bộ nhận diện tình huống, dỗi đùa và giận thật, bộ thăm dò P1–P17. Rà soát tìm ra lỗi so khớp trên chữ bỏ dấu (câu thường bị coi là gắt lây), đã sửa. Câu ghi chú vắng mặt từ đợt 1 bị đổi vì dạy Lym hỏi "anh đi đâu".
 - 2026-12-08: bàn với anh về Lym, chốt nội dung lõi preset sweet: dịu dàng, có chính kiến, giọng Bắc, có thế giới riêng, ghen một hai câu, giận thật khi bị xúc phạm và dễ làm hoà. Tách dỗi đùa (tối đa một lần mỗi buổi) khỏi giận thật. Tsundere và funny làm sau.
 - 2026-12-08: xếp hàng "tổ chức lại tài liệu bộ não thành cây phân cấp" ngay sau đợt 4 (yêu cầu của anh, chuyển qua phiên side quest).

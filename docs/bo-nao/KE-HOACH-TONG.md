@@ -89,21 +89,21 @@ Cái giá chấp nhận được: chính PersonaOS cho thấy bộ máy suy ngh�
 
 Mức: ⬜ chưa có · ◔ có một ít, rải rác · ◑ có phần chính · ● đủ theo kiến trúc (với giới hạn một lần gọi). Các mức là ước lượng của mình, dựa trên mục 5 của kiến trúc tổng quát (Lym đã có gì, còn thiếu gì).
 
-K5 chỉ đủ sau giai đoạn 4, vì kiến trúc cần trạng thái và độ thân riêng cho từng người, không chỉ với anh.
+K5 chỉ đủ sau giai đoạn 3 (nhiều người nghe), vì kiến trúc cần trạng thái và độ thân riêng cho từng người, không chỉ với anh.
 
-| Khối | Bây giờ | Sau GĐ1 | Sau GĐ2 | Sau GĐ3 | Sau GĐ4 | Sau GĐ5 |
+| Khối | Trước GĐ1 | Sau GĐ1 | Sau GĐ2 | Sau GĐ3 | Sau GĐ4 | Sau GĐ6 |
 |---|---|---|---|---|---|---|
-| K1. Lõi nhân cách | ◔ | ◑ | ● | ● | ● | ● |
-| K2. Chuẩn mực, ranh giới | ◔ | ◑ | ◑ | ◑ | ● | ● |
-| K3. Người và quan hệ | ⬜ | ⬜ | ⬜ | ⬜ | ● | ● |
-| K4. Trí nhớ có địa chỉ | ◑ | ◑ | ◑ | ◑ | ◑ | ● |
-| K5. Trạng thái | ◑ | ◑ | ◑ | ◑ | ● | ● |
-| K6. Tình huống | ◔ | ◑ | ◑ | ◑ | ● | ● |
-| K7. Ghép ngữ cảnh | ◑ | ◑ | ◑ | ◑ | ● | ● |
-| K8. Nói và soát | ◔ | ◔ | ◔ | ◔ | ◑ | ● |
-| K9. Ghi nhớ và nhìn lại | ◔ | ◔ | ◔ | ◑ | ◑ | ● |
+| K1. Lõi nhân cách | ◔ | ◑ | ◑ | ◑ | ◑ | ● |
+| K2. Chuẩn mực, ranh giới | ◔ | ◑ | ◑ | ● | ● | ● |
+| K3. Người và quan hệ | ⬜ | ⬜ | ⬜ | ● | ● | ● |
+| K4. Trí nhớ có địa chỉ | ◑ | ◑ | ◑ | ◑ | ● | ● |
+| K5. Trạng thái | ◑ | ◑ | ◑ | ● | ● | ● |
+| K6. Tình huống | ◔ | ◑ | ◑ | ● | ● | ● |
+| K7. Ghép ngữ cảnh | ◑ | ◑ | ◑ | ● | ● | ● |
+| K8. Nói và soát | ◔ | ◔ | ◔ | ◑ | ● | ● |
+| K9. Ghi nhớ và nhìn lại | ◔ | ◔ | ◑ | ◑ | ● | ● |
 
-Gói an toàn (GĐ1b) nâng thêm K2 bất cứ lúc nào nó được làm. GĐ6 chỉ là phần mở rộng, không đổi bảng này.
+Gói an toàn (GĐ1b) nâng thêm K2 bất cứ lúc nào nó được làm. GĐ5 (để xa) chỉ là phần mở rộng, không đổi bảng này. K1 chỉ đủ ở GĐ6, khi tsundere và lầy lội cũng có lõi dày.
 
 **Khối nào được giai đoạn nào xây:**
 
@@ -112,25 +112,26 @@ Gói an toàn (GĐ1b) nâng thêm K2 bất cứ lúc nào nó được làm. GĐ
 | 0. Nền móng ✅ | K4, K5 | K1, K2, K7, K8, K9 |
 | 1. Lym là ai 🔄 | **K1, K6** | K2, K5 |
 | 1b. Gói an toàn | **K2** | K6 |
-| 2. Hoàn thiện lõi | **K1** | K9 (lịch sử phiên bản) |
-| 3. Chủ động và nhìn lại | **K9** | K6 |
-| 4. Nhiều người nghe | **K3, K7, K8** | K2, K4, K5, K6 |
-| 5. Lớn lên theo thời gian | **K4, K9** | K1, K8 |
-| 6. Để xa | K6, K7, K8 | |
+| 2. Chủ động và nhìn lại | **K9** | K6 |
+| 3. Nhiều người nghe | **K3, K7, K8** | K2, K4, K5, K6 |
+| 4. Lớn lên theo thời gian | **K4, K9** | K1, K8 |
+| 5. Để xa | K6, K7, K8 | |
+| 6. Các tính cách khác | **K1** | K9 (lịch sử phiên bản) |
 
 ---
 
 ## 3. Cách làm một giai đoạn
 
-Giai đoạn nào cũng qua bảy bước. Chỉ bước 4 mới đụng tới code.
+Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới code.
 
 1. **Bàn:** hỏi anh những gì chỉ anh trả lời được (Lym là ai, anh muốn gì). Phần kỹ thuật và an toàn thì tự quyết theo nghiên cứu.
 2. **Thiết kế:** vì sao, làm gì, không làm gì, quyết định nào của ai, **dựa trên bài nào**.
 3. **Kế hoạch:** chia việc nhỏ. **Anh duyệt rồi mới làm.**
 4. **Làm:** trên nhánh riêng, viết bài kiểm tra trước rồi mới viết code.
 5. **Đo, nhưng tiết kiệm:** anh dùng gói miễn phí và cần hạn mức để chat với Lym. Bài đo bằng model thật chỉ chạy vài câu để kiểm, thấy ổn thì dừng; thước đo chính là anh dùng thử.
-6. **Báo cáo:** đã làm gì, đo được gì, còn lỗi gì.
-7. **Merge:** chỉ khi anh đồng ý.
+6. **Báo cáo:** đã làm gì, đo được gì, còn lỗi gì (bản kỹ thuật).
+7. **Tóm tắt cho anh:** bản dễ đọc ở [`tom-tat/`](tom-tat/), viết bằng lời thường: Lym giờ làm được gì, ví dụ cụ thể, còn thiếu gì. Mẫu: [giai đoạn 1](tom-tat/GD1-lym-la-ai.md).
+8. **Merge:** chỉ khi anh đồng ý.
 
 ---
 
@@ -141,16 +142,17 @@ Giai đoạn nào cũng qua bảy bước. Chỉ bước 4 mới đụng tới c
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | 🔄 |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ⬜ làm xen kẽ |
-| 2 | Hoàn thiện lõi | K1 | 2.2K-2 | ⬜ |
-| 3 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
-| 4 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
-| 5 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
-| 6 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
+| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
+| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
+| 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
+| 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
+| 6 | Các tính cách khác (tsundere, lầy lội), màn sửa lõi | K1 | 2.2K-2 | ⬜ sau cùng |
 
 Vì sao thứ tự này:
 - **Lõi trước** vì bằng chứng mạnh nhất, rẻ nhất (không tốn lượt gọi), và mọi giai đoạn sau đều nói bằng giọng của lõi.
 - **Nhiều người nghe sau cùng** vì lớn nhất, đụng nhiều khối nhất. Bản kiến trúc gốc đề xuất làm nó trước để tránh rủi ro lộ chuyện khi đưa máy cho mẹ; anh đã đổi vì chưa cần nói chuyện với người nhà sớm.
 - **Gói an toàn** nhỏ và độc lập, chen vào lúc nào cũng được.
+- **Các tính cách khác sau cùng:** anh chốt 08/12/2026, bộ não phải hoàn chỉnh trước. Trong lúc đó chỉ preset ngọt ngào có lõi dày.
 
 ---
 
@@ -200,14 +202,14 @@ Vì sao thứ tự này:
 | 3 | Kế hoạch chi tiết, anh duyệt | ✅ [Kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) |
 | 4 | Đo mốc trước | ✅ 2,00 / 1,96 / 2,00 |
 | 5 | Viết lõi; bộ nhận diện tình huống; sửa cách dỗi và giận | ✅ |
-| 6 | Đo sau; anh đọc thử khoảng 20 câu | 🔄 Thăm dò: đúng phản ứng 1,95 (có lõi) so với 1,32 (không lõi). Bài 30 lượt và đo lại sau khi chỉnh: chờ hạn mức. Anh đọc thử: chờ |
+| 6 | Đo sau; anh đọc thử khoảng 20 câu | 🔄 Thăm dò: đúng phản ứng 1,95 (có lõi) so với 1,32 (không lõi). Không chạy lại cả bài (tiết kiệm lượt gọi). Anh dùng thử: chờ |
 | 7 | Báo cáo, merge | 📝 [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) xong; merge chờ anh |
 
 **Xong khi:** điểm đo không tụt; 17 câu thăm dò ra đúng phản ứng anh đã chọn; anh đọc thử và thấy "ra Lym".
 
-**Không làm:** tsundere, funny, màn sửa lõi trong Cài đặt.
+**Không làm:** tsundere, funny, màn sửa lõi trong Cài đặt (để giai đoạn 6, sau cùng).
 
-**Tài liệu:** [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) (10 task). Báo cáo sẽ nằm ở `10-tang-ben/loi-nhan-cach/bao-cao/`.
+**Tài liệu:** [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) (10 task) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · **[tóm tắt dễ đọc](tom-tat/GD1-lym-la-ai.md)**.
 
 ---
 
@@ -228,25 +230,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 2: Hoàn thiện lõi ⬜
-
-**Xây khối:** **K1** cho tsundere và funny; màn xem và sửa lõi, mỗi lần sửa thành một phiên bản khôi phục được.
-
-**Căn cứ:**
-- Auri (96 người, 21 ngày): 81,5% người dùng muốn chỉnh được tính cách.
-- Bài học Replika 2023: tính cách đổi đột ngột làm người dùng đau buồn như mất người thật. Vì vậy mọi lần sửa phải có phiên bản và khôi phục được.
-
-**Anh sẽ thấy:**
-- Tsundere và funny có lõi dày như sweet; ba Lym khác nhau rõ ở cách phản ứng.
-- Một màn trong Cài đặt để xem và sửa lõi, có nút khôi phục bản cũ.
-
-**Cần anh:** bàn lại về tsundere và funny theo cách đã làm với sweet. Anh đã chốt: "làm sweet trước, thấy ổn thì làm tương tự cho hai cái còn lại".
-
-**Tài liệu:** bản nháp tsundere và funny ở mục 7.2 và 7.4 của [thiết kế lõi](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md).
-
----
-
-### Giai đoạn 3: Lym chủ động và biết nhìn lại ⬜
+### Giai đoạn 2: Lym chủ động và biết nhìn lại ⬜
 
 **Xây khối:** **K9 Vòng chậm**, đụng **K6** (biết anh đang rảnh hay bận).
 
@@ -266,7 +250,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 4: Một Lym, nhiều người nghe ⬜
+### Giai đoạn 3: Một Lym, nhiều người nghe ⬜
 
 **Xây khối:**
 - **K3 Người và quan hệ:** bảng người, khung quan hệ (người yêu, bậc trên trong nhà, em nhỏ, người lạ), đồ thị gia đình nhỏ.
@@ -297,7 +281,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 5: Lym lớn lên theo thời gian ⬜
+### Giai đoạn 4: Lym lớn lên theo thời gian ⬜
 
 **Xây khối:**
 - **K4 Trí nhớ:** nhớ theo nghĩa *(2.2J)*.
@@ -321,10 +305,34 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 6: Để xa ⬜
+### Giai đoạn 5: Để xa ⬜
 
 - **K6: hiểu anh đang thế nào** sâu hơn vài tín hiệu buồn, mệt, vui *(V10)*. Bằng chứng còn yếu: Social World Model chỉ có một tác giả, không kiểm định thống kê.
 - **K7, K8: Live Mode dùng đủ mọi khối** *(V11)*. Live nạp prompt một lần mỗi kết nối và nói thẳng ra, nên không chèn được theo từng câu và không soát được trước khi nói.
+
+---
+
+### Giai đoạn 6: Các tính cách khác (tsundere, lầy lội) ⬜ — sau cùng
+
+**Vì sao để cuối:** anh chốt 08/12/2026: "phần các tính cách khác để sau cùng dự án, tôi muốn bộ não phải hoàn chỉnh trước đã". Sweet là Lym anh dùng; hai preset kia chờ tới khi mọi khối của bộ não đã xong.
+
+**Xây khối:** **K1** cho tsundere và funny; màn xem và sửa lõi, mỗi lần sửa thành một phiên bản khôi phục được.
+
+**Căn cứ:**
+- Auri (96 người, 21 ngày): 81,5% người dùng muốn chỉnh được tính cách.
+- Bài học Replika 2023: tính cách đổi đột ngột làm người dùng đau buồn như mất người thật. Vì vậy mọi lần sửa phải có phiên bản và khôi phục được.
+
+**Anh sẽ thấy:**
+- Tsundere và funny có lõi dày như sweet; ba Lym khác nhau rõ ở cách phản ứng.
+- Một màn trong Cài đặt để xem và sửa lõi, có nút khôi phục bản cũ.
+
+**Cần anh:** bàn lại về tsundere và funny theo cách đã làm với sweet. Anh đã chốt: "làm sweet trước, thấy ổn thì làm tương tự cho hai cái còn lại".
+
+Màn sửa lõi trong Cài đặt đi kèm giai đoạn này. Nếu anh cần sửa lõi của sweet sớm hơn thì tách riêng ra làm trước được.
+
+**Tài liệu:** bản nháp tsundere và funny ở mục 7.2 và 7.4 của [thiết kế lõi](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md).
+
+---
 
 ---
 
@@ -347,5 +355,6 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **08/12/2026:** anh chốt: "phần các tính cách khác để sau cùng dự án, tôi muốn bộ não phải hoàn chỉnh trước đã". Phần tsundere, lầy lội và màn sửa lõi chuyển thành giai đoạn 6 (cuối); các giai đoạn sau giai đoạn 1 được đánh số lại (chủ động 2, nhiều người nghe 3, lớn lên 4, để xa 5). Thêm bước "tóm tắt cho anh" sau mỗi giai đoạn.
 - **08/12/2026:** tạo file. Viết lại cùng ngày theo kiến trúc 9 khối, sau khi anh hỏi "có dựng theo kiến trúc trong nghiên cứu không". Thêm sơ đồ khối, dòng chảy mỗi lượt, ba luật, bảng bộ não đầy tới đâu, khối và căn cứ của từng giai đoạn.
 - **08/12/2026:** thứ tự đã chốt: lõi nhân cách → chủ động và nhìn lại → nhiều người nghe; gói an toàn làm xen kẽ. Giai đoạn 1 đã chốt nội dung sweet cùng anh.
