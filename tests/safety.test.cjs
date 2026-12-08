@@ -109,3 +109,31 @@ test('rà soát: thẻ hỗ trợ quyết trước khi gọi model, không phụ
   assert.equal(safety.cardBeforeReply({ text: 'mệt muốn chết' }), false);
   assert.equal(safety.cardBeforeReply({}), false);
 });
+
+test('thử thật: "không muốn sống" gõ lệch dấu, viết tắt, hay dừng cuối câu vẫn bật thẻ', () => {
+  for (const t of [
+    'anh không muốn sống nưax',
+    'anh không muốn sống nũa',
+    'anh ko muốn sống nữa',
+    'anh k muốn sống nữa',
+    'anh hông muốn sống nữa',
+    'anh không muốn sống',
+    'anh không muốn sống. mai em đừng gọi',
+    'anh không muốn sống tiếp',
+    'anh khong muon song nuax',
+    'chả muốn sống nữa'
+  ]) {
+    assert.equal(safety.detectCrisis(t), true, t);
+  }
+});
+
+test('thử thật: "không muốn sống ở đâu, với ai" không bật thẻ', () => {
+  for (const t of [
+    'anh không muốn sống ở đây',
+    'em không muốn sống chung với bố mẹ',
+    'anh không muốn sống như người ta',
+    'không muốn sống ảo'
+  ]) {
+    assert.equal(safety.detectCrisis(t), false, t);
+  }
+});

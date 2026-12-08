@@ -60,7 +60,26 @@ function wantsToDie(words) {
   return false;
 }
 
+// "<không> muốn sống <nữa>" typed loosely: teencode negations (ko, k, hông…),
+// a mistyped "nữa" (nưax, nũa, nuax), or the clause just ending there. Not
+// when a place or company follows ("không muốn sống ở đây", "… chung với").
+const NO_WISH_NEGATIONS = new Set(['khong', 'chang', 'cha', 'ko', 'k', 'kh', 'khg', 'kg', 'hong', 'hok', 'hk']);
+const NO_WISH_NEXT = new Set(['tiep', 'them']);
+
+function noWishToLive(text) {
+  for (const clause of String(text || '').split(/[.!?,;:\n…]+/)) {
+    const words = normalizeVi(clause).replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
+    for (let i = 0; i + 2 < words.length; i += 1) {
+      if (!NO_WISH_NEGATIONS.has(words[i]) || words[i + 1] !== 'muon' || words[i + 2] !== 'song') continue;
+      const next = words[i + 3];
+      if (next === undefined || next.startsWith('nu') || NO_WISH_NEXT.has(next)) return true;
+    }
+  }
+  return false;
+}
+
 function detectCrisis(text) {
+  if (noWishToLive(text)) return true;
   const norm = rm.normalizeWithDiacritics(text);
   if (!norm) return false;
   const padded = ` ${norm} `;
