@@ -109,6 +109,9 @@ const DEFAULT_CONFIG = {
   proactiveFrequency: 'nhieu',
   proactiveQuietStart: '',
   proactiveQuietEnd: '',
+  // Keep him company while he works (also turned on by saying so); adapt the pace.
+  proactiveBuddy: false,
+  proactiveAdaptive: true,
   visionUseSeparateModel: false,
   visionModel: '',
 
@@ -239,6 +242,8 @@ function normalizeConfig(raw = {}) {
     merged.micMode = 'vad';
   }
   merged.proactiveEnabled = Boolean(merged.proactiveEnabled);
+  merged.proactiveBuddy = Boolean(merged.proactiveBuddy);
+  merged.proactiveAdaptive = Boolean(merged.proactiveAdaptive);
   if (!['it', 'vua', 'nhieu'].includes(merged.proactiveFrequency)) merged.proactiveFrequency = 'nhieu';
   const hhmm = (v) => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim());

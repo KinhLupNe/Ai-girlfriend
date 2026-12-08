@@ -553,6 +553,8 @@ function populateForm(cfg) {
   $('cfg-chat-visible').checked = config.chatVisible !== false;
   $('cfg-look-cursor').checked = config.lookAtCursor !== false;
   $('cfg-proactive-enabled').checked = config.proactiveEnabled !== false;
+  $('cfg-proactive-adaptive').checked = config.proactiveAdaptive !== false;
+  $('cfg-proactive-buddy').checked = config.proactiveBuddy === true;
   $('cfg-proactive-frequency').value = config.proactiveFrequency || 'nhieu';
   $('cfg-proactive-quiet-start').value = config.proactiveQuietStart || '';
   $('cfg-proactive-quiet-end').value = config.proactiveQuietEnd || '';
@@ -967,6 +969,8 @@ function gatherForm() {
     chatVisible: $('cfg-chat-visible').checked,
     lookAtCursor: $('cfg-look-cursor').checked,
     proactiveEnabled: $('cfg-proactive-enabled').checked,
+    proactiveAdaptive: $('cfg-proactive-adaptive').checked,
+    proactiveBuddy: $('cfg-proactive-buddy').checked,
     proactiveFrequency: $('cfg-proactive-frequency').value,
     proactiveQuietStart: $('cfg-proactive-quiet-start').value,
     proactiveQuietEnd: $('cfg-proactive-quiet-end').value,

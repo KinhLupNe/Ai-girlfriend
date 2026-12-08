@@ -139,3 +139,11 @@ test('cấu hình chủ động: mặc định bật, Nhiều, không giờ yên
   const ok = normalizeConfig({ proactiveFrequency: 'it', proactiveQuietStart: '23:00', proactiveQuietEnd: '7:30' });
   assert.deepEqual([ok.proactiveFrequency, ok.proactiveQuietStart, ok.proactiveQuietEnd], ['it', '23:00', '07:30']);
 });
+
+test('cấu hình bổ sung: bầu bạn mặc định tắt, tự chỉnh nhịp mặc định bật', () => {
+  const { normalizeConfig } = require('../electron/services/configStore.cjs');
+  const d = normalizeConfig({});
+  assert.deepEqual([d.proactiveBuddy, d.proactiveAdaptive], [false, true]);
+  const x = normalizeConfig({ proactiveBuddy: 1, proactiveAdaptive: 0 });
+  assert.deepEqual([x.proactiveBuddy, x.proactiveAdaptive], [true, false]);
+});
