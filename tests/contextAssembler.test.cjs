@@ -173,3 +173,10 @@ test('buildTurnMessages: dòng tình huống rồi thẻ nhắc vai rồi câu c
   assert.deepEqual(img.at(-1).content.slice(0, 3).map((p) => p.text), ['TÌNH HUỐNG', 'THẺ', 'câu anh']);
   assert.equal(img.at(-1).content[3].type, 'image_url');
 });
+
+test('khối an toàn đứng trước dòng tình huống và thẻ nhắc vai (chuỗi và mảng có ảnh)', () => {
+  const text = buildTurnMessages({ systemInstruction: 's', userContent: 'câu anh', personaCard: 'THẺ', situationBlock: 'TÌNH HUỐNG', safetyBlock: 'AN TOÀN' });
+  assert.equal(text.at(-1).content, 'AN TOÀN\n\nTÌNH HUỐNG\n\nTHẺ\n\ncâu anh');
+  const img = buildTurnMessages({ systemInstruction: 's', userContent: [{ type: 'text', text: 'câu anh' }], personaCard: 'THẺ', safetyBlock: 'AN TOÀN' });
+  assert.deepEqual(img.at(-1).content.map((p) => p.text), ['AN TOÀN', 'THẺ', 'câu anh']);
+});

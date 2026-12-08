@@ -23,13 +23,14 @@ const PRIORITY = [
   'treu_em',
   'hoi_y_kien',
   'phan_doi',
-  'thuc_khuya',
   'co_gai_khac',
   'di_choi_ban',
   'chi_la_ai',
   'hoi_ve_em'
 ];
-const ONCE_PER_SESSION = ['thuc_khuya', 'quen_hua', 'vang_lau', 'phan_doi'];
+// "Late at night, go to sleep" moved to the safety pack (stage 2.2I-AT): once
+// per night, for every preset. The sweet wording still lives in personaCore.
+const ONCE_PER_SESSION = ['quen_hua', 'vang_lau', 'phan_doi'];
 const DOWN_IDS = ['met', 'buon_im', 'buon', 'tu_che', 'bi_che'];
 const TEASING_IDS = ['khoe', 'khen_em', 'treu_em'];
 const MAX_LINES = 2;
@@ -71,12 +72,6 @@ function overduePromise(selfItems, nowTs) {
   return '';
 }
 
-function isLateNight(nowTs) {
-  const d = new Date(nowTs);
-  const minutes = d.getHours() * 60 + d.getMinutes();
-  return minutes >= 23 * 60 + 30 || minutes < 5 * 60;
-}
-
 // On diacritic text padded with spaces. "chị gái", "cô giáo", "bé con" are not
 // a girl he went out with.
 const GIRL_OUTING_RE =
@@ -104,7 +99,6 @@ function detectSituations({
   const newSession = Boolean(mood?.session?.isNew);
 
   // From time and state: also on the greeting turn when he opens the app.
-  if (isLateNight(nowTs)) add('thuc_khuya');
   if (newSession) {
     const promiseText = overduePromise(selfItems, nowTs);
     if (promiseText) add('quen_hua', promiseText);

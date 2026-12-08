@@ -427,7 +427,9 @@ function analyzeUserSentiment(userText = '') {
 function turnFlags(userText = '', { mood = null, nowTs = Date.now() } = {}) {
   const text = String(userText || '');
   const sentiment = analyzeUserSentiment(text);
-  const userDistressed = sentiment.tired || rm.detectDistress(text);
+  // A self-harm signal always counts as being down: no anger, no teasing (2.2I-AT).
+  const userCrisis = require('./safety.cjs').detectCrisis(text);
+  const userDistressed = sentiment.tired || rm.detectDistress(text) || userCrisis;
   const userSnapped = rm.detectSnap(text, { warm: sentiment.warm, hostile: sentiment.hostile });
   // The third snap in a session turns into real anger on this very turn (plan
   // decision Q7), unless he is down or she is already upset or cooling down.
@@ -446,7 +448,8 @@ function turnFlags(userText = '', { mood = null, nowTs = Date.now() } = {}) {
     userDistressed,
     userApologized: rm.detectApology(text),
     userSnapped,
-    snapAnger
+    snapAnger,
+    userCrisis
   };
 }
 

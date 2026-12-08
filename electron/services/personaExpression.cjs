@@ -8,6 +8,7 @@
 const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const personaCore = require('./personaCore.cjs');
 const { detectSituations, selectSituations, buildSituationBlock } = require('./situation.cjs');
+const safety = require('./safety.cjs');
 
 const PRESETS = ['tsundere', 'sweet', 'funny'];
 const TIERS = ['new', 'friendly', 'close', 'devoted'];
@@ -161,7 +162,8 @@ function personaForTurn({
   selfItems = [],
   flags = {},
   core = true,
-  live = false
+  live = false,
+  wellbeing = null
 } = {}) {
   const personality = cfg.personality;
   const preset = presetOf(personality);
@@ -177,8 +179,26 @@ function personaForTurn({
     situationBlock: '',
     situationIds: [],
     poutUsed: false,
-    liveRules: ''
+    liveRules: '',
+    safetyBlock: '',
+    safetyNudge: null,
+    crisis: false
   };
+  // Safety pack (2.2I-AT): every preset, core or not; not in Live (static prompt).
+  if (!live) {
+    const state = mood?.relation?.state;
+    out.crisis = Boolean(flags.userCrisis) || safety.detectCrisis(userText);
+    out.safetyNudge = out.crisis
+      ? null
+      : safety.pickNudge({
+          wellbeing,
+          mood,
+          nowTs,
+          distressed: Boolean(flags.userDistressed),
+          upset: state === 'hurt' || state === 'sulking' || Boolean(flags.snapAnger)
+        });
+    out.safetyBlock = safety.buildSafetyBlock({ personality: preset, crisis: out.crisis, nudge: out.safetyNudge });
+  }
   if (core === false) return out;
 
   const name = String(cfg.characterName || 'Lym').trim() || 'Lym';
@@ -189,6 +209,11 @@ function personaForTurn({
     const sel = selectSituations({ matched, mood, flags });
     picked = sel.picked;
     out.poutUsed = sel.poutUsed;
+  }
+  if (out.crisis) {
+    // Nothing else matters this turn.
+    picked = [];
+    out.poutUsed = false;
   }
   out.situationIds = picked.map((p) => p.id);
   out.situationBlock = buildSituationBlock({ personality: preset, picked });

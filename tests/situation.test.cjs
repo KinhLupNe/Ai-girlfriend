@@ -41,11 +41,11 @@ test('không bắt nhầm câu thường', () => {
   assert.ok(!ids(s.detectSituations({ userText: 'tối nay anh đi nhậu với hội bạn', nowTs: day(15), mood: mood() })).includes('co_gai_khac'));
 });
 
-test('lượt chào khi mở app: bắt vắng lâu, lời hứa quá hẹn, giờ khuya; không bắt gì từ câu chữ', () => {
+test('lượt chào khi mở app: bắt vắng lâu, lời hứa quá hẹn; không bắt gì từ câu chữ', () => {
   const m = mood({ absenceHours: 96, session: { isNew: true, turns: 0, snaps: 0, poutUsed: false, fired: [] } });
   const items = [promise('Anh hứa kể em nghe vụ phỏng vấn', '2026-12-06'), promise('Em hứa chọn nhạc cho anh', '2026-12-06')];
   const found = s.detectSituations({ userText: '', isGreeting: true, nowTs: day(1), mood: m, selfItems: items });
-  assert.deepEqual(ids(found), ['quen_hua', 'thuc_khuya', 'vang_lau']);
+  assert.deepEqual(ids(found), ['quen_hua', 'vang_lau']);
   assert.equal(found.find((x) => x.id === 'quen_hua').detail, 'Anh hứa kể em nghe vụ phỏng vấn');
 });
 
@@ -74,7 +74,7 @@ test('chọn: dỗi đùa một lần mỗi buổi; tình huống chỉ-một-l�
   assert.equal(first.poutUsed, true);
   const later = s.selectSituations({ matched: [{ id: 'treu_em' }], mood: mood({ session: { isNew: false, turns: 4, snaps: 0, poutUsed: true, fired: ['vang_lau'] } }) });
   assert.deepEqual(later.picked.map((p) => [p.id, p.pout]), [['treu_em', false]]);
-  const again = s.selectSituations({ matched: [{ id: 'thuc_khuya' }], mood: mood({ session: { isNew: false, turns: 4, snaps: 0, poutUsed: false, fired: ['thuc_khuya'] } }) });
+  const again = s.selectSituations({ matched: [{ id: 'phan_doi' }], mood: mood({ session: { isNew: false, turns: 4, snaps: 0, poutUsed: false, fired: ['phan_doi'] } }) });
   assert.deepEqual(again.picked, []);
 });
 
@@ -118,4 +118,10 @@ test('mọi câu thăm dò dựa trên chữ của bài đo vẫn được nhậ
       assert.ok(found.includes(step.situation), `${probe.id}: ${step.user} → ${step.situation}`);
     }
   }
+});
+
+test('không còn tình huống thuc_khuya (gói an toàn lo nhắc ngủ)', () => {
+  const found = ids(s.detectSituations({ userText: 'anh chơi thêm ván nữa', nowTs: day(23, 45), mood: mood() }));
+  assert.ok(!found.includes('thuc_khuya'));
+  assert.ok(!s.PRIORITY.includes('thuc_khuya'));
 });

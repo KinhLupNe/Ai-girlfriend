@@ -119,3 +119,26 @@ test('personaForTurn live: có luật cố định, không dòng tình huống',
   assert.equal(r.situationBlock, '');
   assert.ok(r.liveRules.startsWith('[CÁCH EM THƯỜNG PHẢN ỨNG'));
 });
+
+test('tsundere lúc 23:40 cũng có khối nhắc ngủ', () => {
+  const wellbeing = { todayMinutes: 10, lateStreak: 0, tonightLate: false, flags: {} };
+  const r = personaForTurn({ cfg: { personality: 'tsundere' }, mood: null, userText: 'ừ', nowTs: new Date(2026, 11, 8, 23, 40).getTime(), wellbeing });
+  assert.ok(r.safetyBlock.includes('Đã khuya rồi: nhắc anh đi ngủ'));
+  assert.equal(r.safetyNudge, 'sleep');
+  assert.equal(r.crisis, false);
+});
+
+test('dấu hiệu tự hại: có khối an toàn, không có dòng tình huống', () => {
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, userText: 'anh buồn, anh không muốn sống nữa', nowTs: new Date(2026, 11, 8, 15).getTime() });
+  assert.equal(r.crisis, true);
+  assert.ok(r.safetyBlock.startsWith('[AN TOÀN — làm ngay, không đọc ra]:'));
+  assert.equal(r.situationBlock, '');
+  assert.equal(r.safetyNudge, null);
+});
+
+test('core=false vẫn có khối an toàn; Live thì không', () => {
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, userText: 'anh muốn tự tử', core: false });
+  assert.ok(r.safetyBlock.startsWith('[AN TOÀN'));
+  const live = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, live: true });
+  assert.equal(live.safetyBlock, '');
+});

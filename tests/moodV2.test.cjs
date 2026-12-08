@@ -262,3 +262,12 @@ test('file trạng thái cũ không có trường buổi mới vẫn đọc đư
   assert.equal(m.session.poutUsed, false);
   assert.deepEqual(m.session.fired, []);
 });
+
+test('turnFlags: dấu hiệu tự hại thì userCrisis, coi như anh buồn, không giận', () => {
+  const mood = { relation: { state: 'normal', cooldownUntil: 0 }, session: { isNew: false, snaps: 2 } };
+  const f = turnFlags('đừng hỏi nữa, anh không muốn sống nữa', { mood, nowTs: 1 });
+  assert.equal(f.userCrisis, true);
+  assert.equal(f.userDistressed, true);
+  assert.equal(f.snapAnger, false);
+  assert.equal(turnFlags('anh mệt muốn chết').userCrisis, false);
+});

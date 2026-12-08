@@ -349,9 +349,11 @@ function buildTurnMessages({
   historyMessages = [],
   userContent = '',
   personaCard = '',
-  situationBlock = ''
+  situationBlock = '',
+  safetyBlock = ''
 } = {}) {
-  const prefix = [situationBlock, personaCard].map((s) => String(s || '').trim()).filter(Boolean);
+  // safetyBlock (2.2I-AT) comes first: it overrides everything else this turn.
+  const prefix = [safetyBlock, situationBlock, personaCard].map((s) => String(s || '').trim()).filter(Boolean);
   let content = userContent;
   if (prefix.length) {
     content = Array.isArray(userContent)
