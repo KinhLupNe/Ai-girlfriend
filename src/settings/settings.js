@@ -1925,6 +1925,87 @@ function renderSelfMemory(mem) {
   }
 }
 
+// Lym's insights about the two of them (stage 2.2I): pending ones wait for
+// his approval; only approved ones reach the prompt.
+function renderInsights(mem) {
+  const items = Array.isArray(mem?.insights?.items) ? mem.insights.items.slice() : [];
+  const episodes = new Map((Array.isArray(mem?.episodes) ? mem.episodes : []).map((e) => [e.id, e]));
+  items.sort((a, b) => (a.status === b.status ? (b.updatedAt || 0) - (a.updatedAt || 0) : a.status === 'pending' ? -1 : 1));
+  $('insights-pending-count').textContent = String(items.filter((i) => i.status === 'pending').length);
+  const list = $('insights-list');
+  list.innerHTML = '';
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'log-item';
+    empty.style.color = '#94a3b8';
+    empty.textContent = 'Lym chưa ngẫm ra điều gì. Khi nhật ký có đủ chuyện, Lym sẽ thử (nhiều nhất mỗi ngày một lần).';
+    list.appendChild(empty);
+    return;
+  }
+  const act = async (payload) => {
+    const res = await api.insightAction(payload);
+    if (res?.error === 'full') alert('Đã có 12 điều được duyệt. Anh xóa bớt một điều cũ rồi duyệt tiếp nhé.');
+    renderMemory(res);
+  };
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'memory-row' + (item.status === 'approved' ? ' pinned' : '');
+    const badge = document.createElement('span');
+    badge.className = 'src-badge' + (item.status === 'approved' ? ' user' : '');
+    badge.textContent = item.status === 'approved' ? 'đã đồng ý' : 'chờ duyệt';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'memory-text-input';
+    input.value = item.text || '';
+    row.appendChild(badge);
+    row.appendChild(input);
+
+    const why = document.createElement('button');
+    why.type = 'button';
+    why.className = 'memory-btn';
+    why.textContent = 'Căn cứ';
+    const evidence = document.createElement('div');
+    evidence.className = 'log-item';
+    evidence.style.display = 'none';
+    evidence.textContent = (item.because || [])
+      .map((id) => episodes.get(id)?.summary || '(chuyện này đã bị xóa khỏi nhật ký)')
+      .map((s) => `• ${s}`)
+      .join('\n');
+    evidence.style.whiteSpace = 'pre-line';
+    why.addEventListener('click', () => {
+      evidence.style.display = evidence.style.display === 'none' ? '' : 'none';
+    });
+    row.appendChild(why);
+
+    if (item.status === 'pending') {
+      const ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = 'memory-btn pin';
+      ok.textContent = 'Đồng ý';
+      ok.addEventListener('click', async () => {
+        if (input.value.trim() !== item.text) await api.insightAction({ action: 'edit', id: item.id, text: input.value });
+        act({ action: 'approve', id: item.id });
+      });
+      row.appendChild(ok);
+    } else {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'memory-btn';
+      save.textContent = 'Lưu';
+      save.addEventListener('click', () => act({ action: 'edit', id: item.id, text: input.value }));
+      row.appendChild(save);
+    }
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'memory-btn del';
+    del.textContent = item.status === 'pending' ? 'Bỏ' : 'Xóa';
+    del.addEventListener('click', () => act({ action: 'reject', id: item.id }));
+    row.appendChild(del);
+    list.appendChild(row);
+    list.appendChild(evidence);
+  }
+}
+
 function renderCurrentSelf(mem) {
   const box = $('current-self-text');
   if (document.activeElement === box) return; // don't clobber what the user is typing
@@ -2246,6 +2327,7 @@ function renderMemory(mem) {
 function renderMemoryPanelExtras(mem) {
   renderMemOverview(mem);
   renderSelfMemory(mem);
+  renderInsights(mem);
   renderCurrentSelf(mem);
   renderMemoryLog(mem);
 }

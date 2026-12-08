@@ -369,7 +369,14 @@ function maybeRunReflection(charId) {
       telemetry.recordEvent('memory', `Tự ngẫm: ${res.ok ? `${res.added} nhận định chờ duyệt` : `hoãn (${res.reason})`}`, res.ok ? 'info' : 'warn');
       if (res.ok && res.added > 0) {
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
-        broadcastToWindows('chat:live-event', { type: 'insights', count: res.added });
+        // One small line on the HUD; nothing is said into the chat.
+        if (hudWindow && !hudWindow.isDestroyed()) {
+          hudWindow.webContents.send('hud:event', {
+            type: 'toast',
+            text: '💭 Lym vừa ngẫm ra vài điều về hai đứa, anh xem trong Cài đặt → Trí nhớ nhé.',
+            ms: 8000
+          });
+        }
       }
     } catch (err) {
       telemetry.recordEvent('memory', `Tự ngẫm lỗi: ${err.message}`, 'warn');
@@ -1332,6 +1339,18 @@ function registerIpcHandlers() {
   ipcMain.handle('memory:self-delete', (_event, id) => {
     selfMemoryStore.deleteItem(activeMemoryCharId(), id);
     return broadcastMemory();
+  });
+
+  // Lym's insights about the two of them wait for his approval (stage 2.2I).
+  ipcMain.handle('memory:insight', (_event, { action, id, text } = {}) => {
+    const res = require('./services/reflectionService.cjs').applyInsightAction({
+      charId: activeMemoryCharId(),
+      action: String(action || ''),
+      id: String(id || ''),
+      text: String(text || '')
+    });
+    const mem = broadcastMemory();
+    return res.ok ? mem : { ...mem, error: res.reason };
   });
 
   ipcMain.handle('memory:set-current-self', (_event, text) => {

@@ -181,6 +181,18 @@ function defaultStore() {
   return sharedStore;
 }
 
+// A button in Settings: approve, edit or drop one insight, then save.
+function applyInsightAction({ store = defaultStore(), charId, action, id, text = '', nowTs = Date.now() } = {}) {
+  const current = store.read(charId);
+  let res;
+  if (action === 'approve') res = approve(current, id, nowTs);
+  else if (action === 'edit') res = edit(current, id, text, nowTs);
+  else if (action === 'reject') res = reject(current, id);
+  else return { ok: false, reason: 'unknown_action' };
+  if (res.ok) store.write(charId, res.store);
+  return { ok: res.ok, reason: res.reason };
+}
+
 // One background reflection. Broken answers change nothing, so the next
 // consolidation tries again.
 async function runReflection({
@@ -226,5 +238,6 @@ module.exports = {
   reject,
   createInsightStore,
   defaultStore,
-  runReflection
+  runReflection,
+  applyInsightAction
 };

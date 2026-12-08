@@ -37,7 +37,9 @@ function loadMemory(charId = null, convId = null) {
     ...view,
     lastUsage: lastUsageByChar.get(view.characterId) || null,
     selfMemory: selfMemoryStore.read(view.characterId),
-    memoryLog: characterStore.readMemoryLog(view.characterId, 10)
+    memoryLog: characterStore.readMemoryLog(view.characterId, 10),
+    // Lym's insights about the two of them, pending and approved (stage 2.2I).
+    insights: require('./reflectionService.cjs').defaultStore().read(view.characterId)
   };
 }
 

@@ -117,3 +117,18 @@ test('nhận định trích sự kiện đã bị đẩy ra khỏi nhật ký th
   const { idMap } = r.buildReflectionMessages({ charName: 'Lym', episodes: [ep('ep_a', 4, 30)], existing: [], currentSelf: '' });
   assert.deepEqual(r.parseInsights('{"insights":[{"text":"Z","because":["e2"]}]}', idMap), []);
 });
+
+test('nút trong Cài đặt: duyệt, sửa, bỏ ghi thẳng vào kho; hành động lạ hay id lạ không đổi gì', () => {
+  const store = r.createInsightStore({ dataDir: makeTempDir() });
+  store.write('c', r.addPending(r.emptyInsights(), [{ text: 'X', because: ['ep_a'] }, { text: 'Y', because: ['ep_b'] }], NOW));
+  const [x, y] = store.read('c').items;
+  assert.equal(r.applyInsightAction({ store, charId: 'c', action: 'approve', id: x.id, nowTs: NOW }).ok, true);
+  assert.equal(store.read('c').items[0].status, 'approved');
+  r.applyInsightAction({ store, charId: 'c', action: 'edit', id: x.id, text: 'X mới', nowTs: NOW });
+  assert.equal(store.read('c').items[0].text, 'X mới');
+  r.applyInsightAction({ store, charId: 'c', action: 'reject', id: y.id });
+  assert.equal(store.read('c').items.length, 1);
+  assert.equal(r.applyInsightAction({ store, charId: 'c', action: 'nuke', id: x.id }).ok, false);
+  assert.equal(r.applyInsightAction({ store, charId: 'c', action: 'approve', id: 'nope' }).ok, false);
+  assert.equal(store.read('c').items.length, 1);
+});

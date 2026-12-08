@@ -153,7 +153,7 @@ api.onHudEvent((ev = {}) => {
     clearTimeout(userQuoteTimer);
     userQuoteActive = false;
     showStatus('wave', String(ev.text || ''));
-    hideNow(1500);
+    hideNow(Number(ev.ms) > 0 ? Math.min(Number(ev.ms), 15000) : 1500);
   } else if (ev.type === 'support') {
     clearTimeout(listeningDelayTimer);
     clearTimeout(userQuoteTimer);

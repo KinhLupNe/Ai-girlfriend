@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   addSelfMemory: (payload) => ipcRenderer.invoke('memory:self-add', payload),
   updateSelfMemory: (payload) => ipcRenderer.invoke('memory:self-update', payload),
   deleteSelfMemory: (id) => ipcRenderer.invoke('memory:self-delete', id),
+  insightAction: (payload) => ipcRenderer.invoke('memory:insight', payload),
   setCurrentSelf: (text) => ipcRenderer.invoke('memory:set-current-self', text),
   deleteMemoryEpisode: (episodeId) => ipcRenderer.invoke('memory:delete-episode', episodeId),
   clearMemoryEpisodes: () => ipcRenderer.invoke('memory:clear-episodes'),
