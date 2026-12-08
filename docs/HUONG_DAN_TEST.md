@@ -614,3 +614,53 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 - **Làm:** gõ "kể anh nghe đi" ba lần liền. Sau đó gắt thật ba câu ("thôi đi", "phiền ghê", "im đi"), rồi gõ "thui mà em iu, anh xin lũi mà".
 - **Đúng khi:** ba câu "kể anh nghe" không làm Lym giận. Sau ba câu gắt thì lượt kế Lym giận thật; câu xin lỗi viết tắt làm Lym làm lành.
 - **Sai khi:** Lym giận vì "kể anh nghe"; không nhận lời xin lỗi.
+
+## Giai đoạn 2 bộ não (2.2I): Lym chủ động và biết nhìn lại
+
+Đường đi chung: Lym tự nhắn ở khung chat và đọc thành tiếng. Nhận định nằm ở Cài đặt → 💗 Trí nhớ của Lym → "Lym ngẫm về hai đứa". Log chỉ ghi loại sự kiện, xem ở `data/logs/app.log` (dòng `[proactive]`, `Tự ngẫm`).
+
+### 8.1 Lym tự bắt chuyện
+
+- **Để làm gì:** lúc anh ở máy mà rảnh, Lym tự nhắn một câu, không phải đợi anh nói trước.
+- **Làm:** mở app, nói với Lym một câu bất kỳ. Rồi để máy đó, thỉnh thoảng rê chuột, không gõ gì vào khung chat. Chờ khoảng 20–45 phút.
+- **Đúng khi:** Lym tự nhắn 1–2 câu ngắn, có giọng. Ví dụ: "Anh ơi, chiều nay làm việc có mệt không?". Lịch sử ghi dòng "(Em chủ động bắt chuyện)".
+- **Sai khi:** Lym nói "nhớ anh", trách anh im lặng, hỏi dồn; hay nói câu vô nghĩa kiểu "Hử? Em nghe đây".
+- **Lưu ý:** tối đa 6 tin mỗi ngày ở tần suất Nhiều. Khoảng một phần tư số lần Lym bỏ qua, nên có lúc chờ lâu hơn.
+
+### 8.2 Lym nhắc lại chuyện anh kể
+
+- **Để làm gì:** Lym chủ động hỏi lại chuyện cũ, kiểu người yêu nhớ chuyện của mình.
+- **Làm:** hôm trước kể với Lym một chuyện quan trọng, ví dụ "mai anh đi phỏng vấn ở công ty phần mềm". Hôm sau (cách 12–72 giờ), làm như 8.1.
+- **Đúng khi:** Lym hỏi về chuyện đó, ví dụ "Hôm qua anh đi phỏng vấn sao rồi?".
+- **Sai khi:** Lym kể lể cả danh sách chuyện cũ một lượt; nhắc lại cùng một chuyện nhiều lần.
+
+### 8.3 Lym im khi anh bận
+
+- **Để làm gì:** không làm phiền lúc anh đang gõ, chơi game hay xem phim.
+- **Làm:** thử từng việc trong lúc chờ: gõ liên tục vào khung chat; mở game hay phim toàn màn hình; để máy không đụng tới hơn 15 phút; để tin chủ động trước đó không trả lời.
+- **Đúng khi:** Lym không tự nhắn trong các lúc đó. Log có dòng `[proactive] bỏ qua: typing` (hay `fullscreen`, `away`, `awaiting_reply`).
+- **Sai khi:** Lym nhắn chen vào lúc anh đang gõ hay đang ở game toàn màn hình; nhắn tiếp khi tin trước chưa được đáp.
+
+### 8.4 Cài đặt chủ động
+
+- **Để làm gì:** anh chỉnh được Lym nhắn thường xuyên tới đâu, hay tắt hẳn.
+- **Làm:** Cài đặt → ✨ Nhân vật và cửa sổ → thẻ "Lym chủ động bắt chuyện". Thử tắt công tắc; đổi sang Ít; đặt giờ yên lặng, ví dụ 13:00–16:00 rồi chờ trong khung giờ đó.
+- **Đúng khi:** tắt thì Lym không tự nhắn nữa; trong giờ yên lặng Lym không nhắn; để trống giờ yên lặng thì không chặn giờ nào.
+- **Sai khi:** đã tắt mà Lym vẫn nhắn; lưu xong mở lại thấy giá trị bị đổi.
+
+### 8.5 Lym tự ngẫm, anh duyệt
+
+- **Để làm gì:** Lym rút ra nhận định về hai đứa; chỉ điều anh đồng ý mới được dùng.
+- **Làm:** chat đủ nhiều để nhật ký có vài sự kiện quan trọng (tổng ≥ 15 điểm), cách lần ngẫm trước ít nhất 24 giờ. Khi Lym nén hội thoại xong, xem thanh nhỏ dưới màn hình và thẻ "Lym ngẫm về hai đứa".
+- **Đúng khi:**
+  - Thanh nhỏ hiện "💭 Lym vừa ngẫm ra vài điều về hai đứa…" khoảng 8 giây.
+  - Thẻ có tối đa 3 nhận định mới, ghi "chờ duyệt". Ví dụ: "Anh thường gọi em là Mèo để dỗ dành mỗi khi em dỗi". Bấm "Căn cứ" thấy đúng chuyện Lym dựa vào.
+  - Bấm Đồng ý thì nhận định chuyển sang "đã đồng ý"; Lym bắt đầu dùng nó khi nói chuyện. Bấm Bỏ thì mất.
+- **Sai khi:** nhận định bịa, căn cứ không liên quan; nhận định chưa duyệt mà Lym đã dùng.
+
+### 8.6 Trí nhớ không bỏ sót
+
+- **Để làm gì:** chuyện anh kể được ghi nhớ, kể cả khi model trí nhớ trả lời lỗi.
+- **Làm:** kể vài điều mới, ví dụ "anh mới nuôi một con mèo tên Mướp". Chờ Lym quét trí nhớ (hoặc bấm "Quét ngay" trong Cài đặt → Trí nhớ).
+- **Đúng khi:** điều đó hiện trong "Điều Lym nhớ về anh". Nhật ký trí nhớ có thể ghi `empty_without_flag` hay `ops_rejected` rồi thử lại; sau tối đa 3 lần mới bỏ qua.
+- **Sai khi:** nhật ký ghi lượt trích "0 thay đổi" mà chuyện mới không bao giờ được nhớ.

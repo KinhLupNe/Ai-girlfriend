@@ -29,7 +29,7 @@
 |---|---|---|---|---|
 | 1 | Tổ chức lại tài liệu bộ não thành cây này, gộp ba kế hoạch | — | ✅ | Chỉ tài liệu, không đụng code |
 | 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) — giai đoạn 1 | K1, K6 | ✅ xong cho sweet, đã merge 08/12/2026 | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](tom-tat/GD1-lym-la-ai.md) |
-| 3 | **Đợt 4 thu gọn:** Lym chủ động nhắn + tự ngẫm, viết lại trên lõi mới; tự ngẫm có bước anh duyệt | K9 | 📝 sẽ viết lại | Bản đợt 4 cũ bị thay (xem bên dưới) |
+| 3 | **Giai đoạn 2:** Lym chủ động nhắn + tự ngẫm có bước anh duyệt, sửa trí nhớ bỏ sót | K9 | ⏳ code xong, chờ merge | [thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md) |
 | — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | ✅ giai đoạn 1b, đã merge 08/12/2026 | [thiết kế](10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](tom-tat/GD1b-goi-an-toan.md) |
 | 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) | K2–K8 | 📝 làm sau cùng | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 5 | Sau đó: cam kết (V7), bản kể cho người ngoài (V8), tiến hoá có duyệt (V9), nhớ theo nghĩa (khuyến nghị 7) | K4, K9, K1 | ⬜ | |
@@ -73,7 +73,7 @@
 
 | Khối | Đã có | Kế hoạch | Tài liệu |
 |---|---|---|---|
-| **K9. Ghi nhớ và nhìn lại** | ✅ Lượt nền trích fact, nén ký ức, viết lại "Lym hiện tại" (đợt 1) | 📝 Đợt 4 thu gọn: chủ động nhắn + tự ngẫm có duyệt. ⬜ V9 tiến hoá có duyệt (đề xuất sửa lõi, anh duyệt) | [thiết kế đợt 4 cũ](40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) · [kế hoạch đợt 4 cũ](40-vong-cham/ke-hoach/2026-12-08-lym-dot-4-chu-dong-an-toan.md) (bị thay, chỉ để tham khảo) |
+| **K9. Ghi nhớ và nhìn lại** | ✅ Lượt nền trích fact, nén ký ức, viết lại "Lym hiện tại" (đợt 1) | ⏳ Giai đoạn 2 (chờ merge): chủ động nhắn, tự ngẫm có duyệt. ⬜ V9 tiến hoá có duyệt (đề xuất sửa lõi, anh duyệt) | [thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) |
 
 ---
 
@@ -160,7 +160,7 @@ docs/bo-nao/
     tri-nho/                        K4: thiet-ke/ ke-hoach/ bao-cao/
     cam-xuc-trang-thai/             K5: thiet-ke/ ke-hoach/ bao-cao/
   30-tang-nhanh/                    K6–K8 (chưa có tài liệu riêng)
-  40-vong-cham/                     K9: thiet-ke/ ke-hoach/
+  40-vong-cham/                     K9: thiet-ke/ ke-hoach/ bao-cao/
 ```
 
 **Quy ước:**
