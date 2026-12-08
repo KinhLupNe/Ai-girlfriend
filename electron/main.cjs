@@ -146,13 +146,34 @@ let lastTypingAt = 0;
 const TYPING_WINDOW_MS = 60 * 1000;
 // A proactive turn in flight: his own line cancels it (review 2.2I).
 let proactiveController = null;
-function noteUserTurn() {
+function noteUserTurn({ clearAwaiting = true } = {}) {
   lastUserTurnAt = Date.now();
   if (proactiveController) proactiveController.abort();
+  if (!clearAwaiting) return; // a chat turn clears it after the reply, with the AI's reading
   try {
     const store = require('./services/proactiveStore.cjs').defaultStore();
     const state = store.read();
     if (state.awaitingReply) store.write(require('./services/proactiveService.cjs').afterUserTurn(state));
+  } catch {
+    // the proactive loop must never break a chat turn
+  }
+}
+
+// After his chat turn: what he said about Lym's proactive talk (hẹn sau, đừng
+// nhắn, rủ nói chuyện, ngồi cùng; read by the model) updates the state, and the
+// idle loop is told when to ask next (stage 2.2I addendum).
+function applyProactiveSignals(appraisal, cfg) {
+  try {
+    const proactive = require('./services/proactiveService.cjs');
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const nowTs = Date.now();
+    const state = proactive.applyUserSignals(store.read(), { appraisal, nowTs, adaptive: cfg.proactiveAdaptive !== false });
+    store.write(state);
+    const mode = proactive.modeOf(state, nowTs, cfg);
+    if (appraisal?.cues?.length) telemetry.recordEvent('proactive', `kiểu: ${mode}`, 'info');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs) });
+    }
   } catch {
     // the proactive loop must never break a chat turn
   }
@@ -1425,7 +1446,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
-    if (!payload.isGreeting) noteUserTurn();
+    if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
     if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
 
     try {
@@ -1460,6 +1481,7 @@ function registerIpcHandlers() {
       });
       // The model read a crisis in his line that the keyword net missed.
       if (result.supportCardNow) showSupportCard();
+      if (!payload.isGreeting) applyProactiveSignals(result.appraisal, cfg);
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
@@ -1808,8 +1830,9 @@ function registerIpcHandlers() {
     const proactive = require('./services/proactiveService.cjs');
     const store = require('./services/proactiveStore.cjs').defaultStore();
     const nowTs = Date.now();
-    const nextDelayMs = proactive.nextDelayMs(cfg.proactiveFrequency);
-    let state = store.read();
+    let state = proactive.expireIgnored(store.read(), nowTs);
+    store.write(state);
+    let nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
     const base = {
       nowTs,
       cfg,
@@ -1829,6 +1852,12 @@ function registerIpcHandlers() {
       check = proactive.canSpeak({ ...base, fullscreen });
     }
     if (!check.ok) {
+      if (check.reason === 'chat_over') {
+        // He went quiet for good: the chat is over, back to the normal pace.
+        state = { ...state, chatUntil: 0 };
+        store.write(state);
+        nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+      }
       telemetry.recordEvent('proactive', `bỏ qua: ${check.reason}`, 'info');
       return { spoke: false, reason: check.reason, nextDelayMs };
     }
@@ -1847,7 +1876,7 @@ function registerIpcHandlers() {
     try {
       const result = await llmService.streamChatTurn({
         turnId: nowTs,
-        payload: { isGreeting: true, proactive: { topics } },
+        payload: { isGreeting: true, proactive: { topics, mode: check.mode } },
         cfg,
         signal: controller.signal
       });
@@ -1859,9 +1888,10 @@ function registerIpcHandlers() {
         telemetry.recordEvent('proactive', 'model chọn im', 'info');
         return { spoke: false, reason: 'model_silent', nextDelayMs };
       }
-      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key) });
+      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key), mode: check.mode });
       store.write(state);
-      telemetry.recordEvent('proactive', `nói (${topics.length} chuyện ứng viên)`, 'info');
+      nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+      telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       return { spoke: true, turn: result, nextDelayMs };

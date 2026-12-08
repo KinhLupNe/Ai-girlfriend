@@ -166,7 +166,7 @@ function proactiveTurnInput(payload = {}, time = '') {
   const topics = Array.isArray(payload.proactive.topics) ? payload.proactive.topics : [];
   return {
     savedUserText: '(Em chủ động bắt chuyện)',
-    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics)}`
+    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics, payload.proactive.mode || 'normal')}`
   };
 }
 
@@ -805,7 +805,18 @@ async function streamChatTurn({
     historyMessages,
     userContent,
     personaCard: persona.personaCard,
-    situationBlock: persona.situationBlock,
+    // While he is chatting with her (or she keeps him company at work), a line
+    // on how to reply (stage 2.2I addendum). Not on greeting/proactive turns.
+    situationBlock: [
+      persona.situationBlock,
+      payload.isGreeting
+        ? ''
+        : proactiveService.conversationHint(
+            proactiveService.modeOf(require('./proactiveStore.cjs').defaultStore().read(), Date.now(), cfg)
+          )
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
     safetyBlock: persona.safetyBlock
   });
 

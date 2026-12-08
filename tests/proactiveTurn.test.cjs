@@ -88,3 +88,9 @@ test('rà soát: cửa sổ phóng to (taskbar tự ẩn) không bị tính là 
   await busyCheck.foregroundFullscreen({ execFileImpl: (_c, args, _o, cb) => { script = args.join(' '); cb(null, '0', ''); } });
   assert.match(script, /IsZoomed/);
 });
+
+test('lượt chủ động theo kiểu: khối lời dặn đúng kiểu (nối mạch, bầu bạn, hẹn lại)', () => {
+  const r = proactiveTurnInput({ isGreeting: true, proactive: { topics: [], mode: 'buddy' } }, '15:00');
+  assert.match(r.userContent, /EM NGỒI CÙNG/);
+  assert.match(proactiveTurnInput({ isGreeting: true, proactive: { topics: [], mode: 'callback' } }, '15:00').userContent, /HẸN/);
+});

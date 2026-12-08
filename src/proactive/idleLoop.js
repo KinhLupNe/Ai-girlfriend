@@ -41,6 +41,13 @@ export class IdleLoop {
     this.timer = null;
   }
 
+  // Main says when to ask next (he invited a chat, set a time, asked for company).
+  reschedule(ms) {
+    if (this.stopped || !(Number(ms) > 0)) return;
+    this.lastDelayMs = Number(ms);
+    this._schedule(Number(ms));
+  }
+
   _schedule(ms) {
     if (this.timer) this.clearTimer(this.timer);
     this.timer = this.setTimer(() => {

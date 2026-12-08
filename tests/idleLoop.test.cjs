@@ -63,3 +63,13 @@ test('dừng rồi thì không hẹn nữa', async () => {
   await loop.tick();
   assert.equal(timers.length, 1);
 });
+
+test('main bảo hẹn lại (anh rủ nói chuyện, hẹn giờ…) thì vòng chờ đổi giờ hỏi ngay', async () => {
+  const { loop, timers } = await makeLoop();
+  loop.start();
+  loop.reschedule(60000);
+  assert.equal(timers.at(-1).ms, 60000);
+  loop.stop();
+  loop.reschedule(5000);
+  assert.equal(timers.at(-1).ms, 60000, 'đã dừng thì không hẹn');
+});

@@ -1208,12 +1208,15 @@ async function init() {
   await applyRuntimeConfig(initialCfg, true);
   await turnManager.sendText('', { isGreeting: true });
   // Lym may start a conversation on her own later (stage 2.2I); main decides.
-  new IdleLoop({
+  const idleLoop = new IdleLoop({
     api,
     turnManager,
     isLiveOn: () => isLiveModeActive,
     isWatchOn: () => screenWatcher.active
-  }).start();
+  });
+  idleLoop.start();
+  // Main says when to ask next (he invited a chat, set a time, asked for company).
+  api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0));
 }
 
 init();

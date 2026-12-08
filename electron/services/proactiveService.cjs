@@ -364,6 +364,17 @@ function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = 
   };
 }
 
+// A line for Lym's normal replies while a chat or company mode is on.
+function conversationHint(mode) {
+  if (mode === 'chat') {
+    return '[ANH ĐANG MUỐN TRÒ CHUYỆN — làm theo, không đọc ra]: giữ mạch như hai người đang tán gẫu: có lúc hỏi chuyện anh, có lúc kể chuyện của em, nêu ý em; kết bằng một ý mở để anh dễ nói tiếp (không phải lúc nào cũng là câu hỏi).';
+  }
+  if (mode === 'buddy') {
+    return '[ANH ĐANG LÀM VIỆC, EM NGỒI CÙNG — làm theo, không đọc ra]: anh đang làm việc nên trả lời ngắn, nhẹ, không kéo anh vào chuyện dài.';
+  }
+  return '';
+}
+
 // He said something while the proactive turn was running: drop its result.
 function resultStillValid({ startedAt = 0, lastUserTurnAt = 0 } = {}) {
   return !(Number(lastUserTurnAt) > Number(startedAt));
@@ -392,5 +403,6 @@ module.exports = {
   buildProactiveBlock,
   afterProactive,
   afterUserTurn,
-  resultStillValid
+  resultStillValid,
+  conversationHint
 };

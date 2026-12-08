@@ -129,3 +129,10 @@ test('khối prompt theo kiểu: hẹn lại, nối mạch, bầu bạn đều c
   assert.match(p.buildProactiveBlock([], 'buddy'), /làm việc/);
   for (const m of ['callback', 'followup', 'buddy', 'normal']) assert.match(p.buildProactiveBlock([], m), /\[SILENT\]/);
 });
+
+test('lời dặn trong câu trả lời: đang trò chuyện thì giữ mạch, cân bằng chuyện anh và chuyện em; bầu bạn thì trả lời ngắn; thường thì không có', () => {
+  assert.match(p.conversationHint('chat'), /giữ mạch/);
+  assert.match(p.conversationHint('chat'), /chuyện của em/);
+  assert.match(p.conversationHint('buddy'), /làm việc/);
+  assert.equal(p.conversationHint('normal'), '');
+});
