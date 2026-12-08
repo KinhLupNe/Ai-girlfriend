@@ -26,7 +26,7 @@ const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
 const appraisalService = require('./appraisalService.cjs');
 const { splitReplyMessages } = require('./replyMessages.cjs');
-const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine } = require('./turnTrace.cjs');
+const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine, toolActionOf } = require('./turnTrace.cjs');
 
 // The end of a chat turn does not wait for the parallel appraisal: Lym's last
 // sentence is spoken only when the turn ends, so any wait delays her voice
@@ -656,6 +656,14 @@ async function runSingleLlmStreamRequest({
   }
 }
 
+// A round with only the gesture tool and text already written: the reply is
+// done, no need to ask the model again (saves a whole model call, 09/12/2026).
+function canSkipFollowUpRound(toolCalls = [], content = '') {
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  if (!calls.length || !calls.every((c) => c?.function?.name === 'vrm_action')) return false;
+  return String(content || '').replace(/\[[^\]]*\]/g, '').trim().length > 0;
+}
+
 async function streamChatTurn({
   turnId,
   payload = {},
@@ -1101,6 +1109,8 @@ async function streamChatTurn({
             fillerVi: ''
           };
           toolsUsed.push(toolName);
+          const toolStartedAt = Date.now();
+          noteModel({ type: 'tool_start', name: toolName, action: toolActionOf(tc.function?.arguments) });
 
           if (typeof onToolEvent === 'function') {
             onToolEvent({
@@ -1131,6 +1141,7 @@ async function streamChatTurn({
             toolOk = true;
           }
 
+          noteModel({ type: 'tool_end', name: toolName, ok: toolOk, ms: Date.now() - toolStartedAt });
           if (ACTION_TOOLS.has(toolName)) {
             actionToolsUsed.push(toolName);
             lastActionToolOk = toolOk;
@@ -1181,6 +1192,8 @@ async function streamChatTurn({
             content: resultJson
           });
         }
+        // Only a gesture, and she already said her line: the reply is complete.
+        if (canSkipFollowUpRound(res.toolCalls, res.content)) break;
       }
 
       return true;
@@ -1207,7 +1220,8 @@ async function streamChatTurn({
       ? (Number(trace?.startedAt) ? startedAt + firstTokenMs - Number(trace.startedAt) : firstTokenMs)
       : null;
     const firstWord = firstTextSince != null ? ` · chữ đầu hiện sau ${(firstTextSince / 1000).toFixed(1)}s` : '';
-    tr('chat_model', { state: 'done', model: desc.model, summary: `${desc.summary}${firstWord}`, detail: { raw: rawAccumulated } });
+    const toolsNote = toolsUsed.length ? ` · dùng ${toolsUsed.length} công cụ` : '';
+    tr('chat_model', { state: 'done', model: desc.model, summary: `${desc.summary}${firstWord}${toolsNote}`, detail: { raw: rawAccumulated } });
   } catch {
     // trace only
   }
@@ -1236,6 +1250,7 @@ async function streamChatTurn({
       {
         role: 'assistant',
         content: savedAssistantContent,
+        tools: toolsUsed.filter((t) => t !== 'vrm_action'),
         time: nowInfo.time,
         date: nowInfo.date
       }
@@ -1609,6 +1624,7 @@ module.exports = {
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
+  canSkipFollowUpRound,
   APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
   fetchLlmModels,

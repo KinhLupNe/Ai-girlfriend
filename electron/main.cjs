@@ -164,7 +164,16 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // idle loop is told when to ask next (stage 2.2I addendum).
 // Turn traces for the "luồng xử lý" window (stage 2.3c): each step of a turn,
 // which model answered, what failed. Kept on this machine only.
-const { createTurnTraceStore, redactTrace, shortModel, shortError, proactiveSummary, attemptLine } = require('./services/turnTrace.cjs');
+const {
+  createTurnTraceStore,
+  redactTrace,
+  shortModel,
+  shortError,
+  proactiveSummary,
+  attemptLine,
+  memorySummary,
+  memoryChangeLines
+} = require('./services/turnTrace.cjs');
 let traceWindow = null;
 const turnTraces = createTurnTraceStore({
   filePath: path.join(telemetry.getLogDir(), 'turn-traces.json'),
@@ -172,6 +181,23 @@ const turnTraces = createTurnTraceStore({
     if (traceWindow && !traceWindow.isDestroyed()) traceWindow.webContents.send('trace:updated', { id });
   }
 });
+
+// Background memory jobs as "Lym ghi nhớ" turns (anh muốn 09/12/2026). Jobs
+// within 90 seconds of each other share one turn.
+let memoryTrace = { id: null, at: 0 };
+function traceMemory(stageId, patch) {
+  try {
+    const nowTs = Date.now();
+    if (!memoryTrace.id || nowTs - memoryTrace.at > 90 * 1000 || !turnTraces.get(memoryTrace.id)) {
+      memoryTrace = { id: turnTraces.start({ kind: 'memory', turnId: `mem-${nowTs}`, title: 'Lym ghi nhớ' }), at: nowTs };
+    }
+    memoryTrace.at = nowTs;
+    turnTraces.stage(memoryTrace.id, stageId, patch);
+    turnTraces.finish(memoryTrace.id);
+  } catch {
+    // trace only
+  }
+}
 
 // The appraisal chain's attempts, as one line: "3.1 Flash Lite 503 quá tải → Gemma 26B · buon|ru_noi_chuyen".
 function traceAppraisal(turnId, info = {}) {
@@ -378,9 +404,16 @@ async function runBackgroundExtraction(charId, convId, reason) {
       setImmediate(() => runBackgroundExtraction(charId, convId, rerunReason));
     }
     if (res?.ok && !res.skipped) {
+      traceMemory('mem_extract', {
+        state: 'done',
+        model: res.model || '',
+        summary: memorySummary(res.changes),
+        detail: { 'các mục': memoryChangeLines(res.changes) }
+      });
       extractionFailures.delete(key);
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
     } else if (res && !res.ok && !res.skipped && charId && convId) {
+      traceMemory('mem_extract', { state: 'error', error: String(res.reason || res.message || 'lỗi').slice(0, 80), summary: 'sẽ thử lại sau' });
       // Models busy / bad output: keep the cursor and try again later, backing off 5 → 15 → 60 min.
       const fails = (extractionFailures.get(key) || 0) + 1;
       extractionFailures.set(key, fails);
@@ -441,9 +474,15 @@ function maybeRunBackgroundConsolidation(charId, convId) {
         force: false
       });
       if (res?.ok) {
+        traceMemory('mem_consolidate', {
+          state: 'done',
+          summary: `nén ${res.compressedMessages || 0} tin cũ thành tóm tắt${res.episodeAdded ? ', thêm 1 mục nhật ký' : ''}`
+        });
         broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
         maybeRunReflection(charId);
+      } else if (res && !res.skipped) {
+        traceMemory('mem_consolidate', { state: 'error', error: String(res.error || res.reason || 'lỗi').slice(0, 80) });
       }
     } catch (err) {
       telemetry.recordEvent('memory', `Auto-consolidation error: ${err.message}`, 'warn');
@@ -474,6 +513,10 @@ function maybeRunReflection(charId) {
         loadCurrentSelf: () => require('./services/selfMemoryStore.cjs').read(charId)?.currentSelf?.text || ''
       });
       telemetry.recordEvent('memory', `Tự ngẫm: ${res.ok ? `${res.added} nhận định chờ duyệt` : `hoãn (${res.reason})`}`, res.ok ? 'info' : 'warn');
+      traceMemory(
+        'mem_reflect',
+        res.ok ? { state: 'done', summary: `${res.added} nhận định chờ anh duyệt trong Cài đặt` } : { state: 'error', error: `hoãn (${res.reason})` }
+      );
       if (res.ok && res.added > 0) {
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
         // One small line on the HUD; nothing is said into the chat.

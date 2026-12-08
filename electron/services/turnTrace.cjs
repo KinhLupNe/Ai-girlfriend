@@ -15,7 +15,11 @@ const STAGES = [
   { id: 'voice', label: 'giọng đọc', lane: 'main' },
   { id: 'screen', label: 'màn hình', lane: 'main' },
   { id: 'appraisal', label: 'chấm câu', lane: 'side' },
-  { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' }
+  { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' },
+  // "Lym ghi nhớ" turns: the background memory jobs (anh muốn 09/12/2026).
+  { id: 'mem_extract', label: 'trích ký ức', lane: 'main' },
+  { id: 'mem_consolidate', label: 'nén tin cũ', lane: 'main' },
+  { id: 'mem_reflect', label: 'tự ngẫm', lane: 'main' }
 ];
 const STAGE_IDS = new Set(STAGES.map((s) => s.id));
 const DEFAULT_MAX = 30;
@@ -117,6 +121,57 @@ function proactiveSummary({ mode = 'normal', followUpIndex = 0, topics = [] } = 
   return n ? `${head} · ${n} chuyện ứng viên` : head;
 }
 
+// Tools by a name he knows. Only the tool and its action word go in the
+// timeline: never a message text, a search or a command (it shows when
+// content is hidden).
+const TOOL_LABELS = {
+  youtube_action: 'YouTube',
+  media_control: 'điều khiển nhạc',
+  run_powershell: 'PowerShell',
+  web_search: 'tìm web',
+  read_webpage: 'đọc trang web',
+  opera_browser: 'trình duyệt',
+  facebook_action: 'Facebook',
+  zalo_action: 'Zalo',
+  vrm_action: 'cử chỉ nhân vật',
+  show_support_card: 'thẻ hỗ trợ'
+};
+
+function toolLabel(name) {
+  return TOOL_LABELS[name] || String(name || 'công cụ');
+}
+
+function toolActionOf(rawArgs) {
+  try {
+    const a = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs;
+    const act = String(a?.action || '');
+    return /^[a-z_]{1,30}$/i.test(act) ? act : '';
+  } catch {
+    return '';
+  }
+}
+
+// Memory changes of one extraction: counts for the summary (no text), one
+// line per item for the detail (hidden when content is hidden).
+const MEM_OP = { ADD: 'THÊM', UPDATE: 'SỬA', DELETE: 'XÓA' };
+function memorySummary(changes = []) {
+  const list = Array.isArray(changes) ? changes : [];
+  if (!list.length) return 'không có gì mới';
+  const count = (target, op) => list.filter((c) => (c.target === 'self' ? 'self' : 'user') === target && c.op === op).length;
+  const part = (target, name) => `${name}: thêm ${count(target, 'ADD')}, sửa ${count(target, 'UPDATE')}, xóa ${count(target, 'DELETE')}`;
+  return `${part('user', 'về anh')} · ${part('self', 'của em')}`;
+}
+
+function memoryChangeLines(changes = []) {
+  return (Array.isArray(changes) ? changes : []).map((c) => {
+    const who = c.target === 'self' ? 'của em' : 'về anh';
+    const op = MEM_OP[c.op] || c.op;
+    if (c.op === 'UPDATE') return `${op} (${who}): ${c.oldText || ''} → ${c.text || ''}`;
+    if (c.op === 'DELETE') return `${op} (${who}): ${c.oldText || c.text || ''}`;
+    return `${op} (${who}): ${c.text || ''}`;
+  });
+}
+
 // Why an attempt failed, in plain words: "im 8 giây", "báo lỗi 503 quá tải"…
 function whyFailed(error) {
   const m = String(error || '');
@@ -144,6 +199,10 @@ function attemptLine(evt = {}) {
       const m = shortModel(evt.model);
       return `${m} im ${secs(evt.afterMs)} giây → gửi thêm 1 yêu cầu ${m} song song`;
     }
+    case 'tool_start':
+      return `gọi công cụ ${toolLabel(evt.name)}${evt.action ? ` (${evt.action})` : ''}`;
+    case 'tool_end':
+      return `${toolLabel(evt.name)} ${evt.ok === false ? 'lỗi' : 'xong'} sau ${((Number(evt.ms) || 0) / 1000).toFixed(1)}s`;
     case 'first_text':
       return `${shortModel(evt.model)} bắt đầu có chữ`;
     case 'done':
@@ -350,5 +409,9 @@ module.exports = {
   contextSections,
   describeModelOutcome,
   proactiveSummary,
-  attemptLine
+  attemptLine,
+  toolLabel,
+  toolActionOf,
+  memorySummary,
+  memoryChangeLines
 };

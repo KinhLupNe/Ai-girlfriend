@@ -287,6 +287,14 @@ body,
   border-bottom-left-radius: 5px;
 }
 
+/* "🔧 Lym đã dùng: YouTube" above her reply */
+.tool-note {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-style: italic;
+  margin: 2px 0 2px 6px;
+}
+
 /* "đang gõ…" between two of her messages (bổ sung 3) */
 .msg-row.assistant .msg-bubble.msg-typing {
   opacity: 0.6;

@@ -906,7 +906,11 @@ function createCharacterStore({
         content: String(entry.content),
         time: entry.time || '',
         date: entry.date || '',
-        ts: Number(entry.ts) || now
+        ts: Number(entry.ts) || now,
+        // Tools she used for this reply (chat window shows "🔧 Lym đã dùng …").
+        ...(entry.role === 'assistant' && Array.isArray(entry.tools) && entry.tools.length
+          ? { tools: entry.tools.slice(0, 10).map(String) }
+          : {})
       });
       if (
         entry.role === 'user' &&

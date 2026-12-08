@@ -1,6 +1,7 @@
 import './chat.css';
 import { TinRevealer, splitTins } from './tinPacing.js';
 import { isHiddenHistoryRow } from './historyFilter.js';
+import { toolNoteText } from './toolNotes.js';
 
 const api = window.lymAPI;
 
@@ -168,6 +169,13 @@ function getActiveCharObj() {
   );
 }
 
+function el2(tag, cls, text) {
+  const n = document.createElement(tag);
+  n.className = cls;
+  n.textContent = text;
+  return n;
+}
+
 function scrollToBottom() {
   chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
 }
@@ -235,6 +243,9 @@ function renderHistory(messages = []) {
     lastTs = curTs || lastTs;
     lastDate = curDate || lastDate;
 
+    // Tools she really used for this reply: one small line above it.
+    const note = m.role === 'assistant' ? toolNoteText(m.tools) : '';
+    if (note) chatMessagesEl.appendChild(el2('div', 'tool-note', note));
     // A reply of hers is 1–3 messages, one per line: one bubble each.
     const parts = m.role === 'user' ? [m.content] : splitTins(m.content);
     (parts.length ? parts : [m.content]).forEach((content, i) => {
@@ -738,6 +749,14 @@ api.onChatLiveEvent((ev = {}) => {
   } else if (ev.type === 'user') {
     appendUserMessage(ev.text, ev.meta);
   } else if (ev.type === 'tool') {
+    // Finished a real tool: keep a line in the chat (redrawn from history later).
+    if (ev.phase === 'end' && ev.ok !== false) {
+      const note = toolNoteText([ev.toolName]);
+      if (note) {
+        chatMessagesEl.appendChild(el2('div', 'tool-note', note));
+        scrollToBottom();
+      }
+    }
     if (ev.phase === 'start') {
       liveThinkingBar.classList.remove('hidden');
       liveThinkingText.textContent = `🔧 ${ev.label || ev.toolName || 'tool'}...`;

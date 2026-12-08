@@ -9,8 +9,12 @@ export const STAGE_LIST = [
   { id: 'voice', label: 'giọng đọc', lane: 'main' },
   { id: 'screen', label: 'màn hình', lane: 'main' },
   { id: 'appraisal', label: 'chấm câu', lane: 'side' },
-  { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' }
+  { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' },
+  { id: 'mem_extract', label: 'trích ký ức', lane: 'main' },
+  { id: 'mem_consolidate', label: 'nén tin cũ', lane: 'main' },
+  { id: 'mem_reflect', label: 'tự ngẫm', lane: 'main' }
 ];
+const MEM_IDS = new Set(['mem_extract', 'mem_consolidate', 'mem_reflect']);
 
 const HIDDEN_BY_KIND = {
   chat: new Set(['proactive']),
@@ -27,8 +31,10 @@ export function stageLabel(stageId, kind = 'chat') {
 }
 
 export function stagesFor(kind = 'chat') {
+  // "Lym ghi nhớ": only the memory jobs; every other turn: never them.
+  if (kind === 'memory') return STAGE_LIST.filter((s) => MEM_IDS.has(s.id)).map((s) => ({ ...s }));
   const hidden = HIDDEN_BY_KIND[kind] || HIDDEN_BY_KIND.chat;
-  return STAGE_LIST.filter((s) => !hidden.has(s.id)).map((s) => ({ ...s, label: stageLabel(s.id, kind) }));
+  return STAGE_LIST.filter((s) => !hidden.has(s.id) && !MEM_IDS.has(s.id)).map((s) => ({ ...s, label: stageLabel(s.id, kind) }));
 }
 
 // The step's timeline (model attempts): "+8.0s   3.5 Flash Lite im 8 giây → …".
@@ -176,6 +182,7 @@ export function historyRow(trace) {
   let note;
   if (failed) note = `${failed.label}: ${trace.stages[failed.id].error || 'lỗi'}`;
   else if (trace.kind === 'proactive') note = trace.stages?.proactive?.summary || '';
+  else if (trace.kind === 'memory') note = [...MEM_IDS].map((id) => trace.stages?.[id]?.summary).filter(Boolean).join(' · ');
   else note = [trace.stages?.chat_model?.summary, trace.stages?.split?.summary].filter(Boolean).join(' · ');
   return `${fmtClock(trace.startedAt)} ${trace.title || trace.kind} ${icon} cả lượt ${fmtMs(totalMs(trace))} · ${note}`;
 }
