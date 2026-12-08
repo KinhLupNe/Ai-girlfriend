@@ -1751,6 +1751,7 @@ module.exports = {
   streamChatTurn,
   canSkipFollowUpRound,
   actionGate,
+  runSingleLlmStreamRequest,
   APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
   fetchLlmModels,
