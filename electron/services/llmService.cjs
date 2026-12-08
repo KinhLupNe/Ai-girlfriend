@@ -1207,6 +1207,8 @@ async function streamChatTurn({
     crisis: Boolean(persona.crisis) || after.cardNow,
     // The model saw a crisis the keyword net missed: main shows the card now.
     supportCardNow: after.cardNow,
+    // The model's reading of his line, for the proactive loop (hẹn sau, rủ nói chuyện…).
+    appraisal,
     toolsUsed,
     attachedScreen,
     firstTokenMs,

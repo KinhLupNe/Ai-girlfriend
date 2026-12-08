@@ -26,8 +26,14 @@ const CUES = [
   'chi_la_ai',
   'hoi_ve_em',
   'tu_che',
-  'bi_che'
+  'bi_che',
+  // Stage 2.2I addendum: how he wants Lym's proactive talk to go.
+  'hen_sau',
+  'dung_nhan',
+  'ru_noi_chuyen',
+  'ngoi_cung'
 ];
+const MAX_LATER_MINUTES = 720;
 // Cues that are situations of the personality core (personaCore rules).
 const CUE_SITUATION = {
   xin_loi: 'lam_lanh',
@@ -54,7 +60,7 @@ const TAG_RE_ALL = /\s*\[\s*anh\s*:[^\]]*\]\s*/gi;
 const APPRAISAL_INSTRUCTION = [
   '- Dòng cuối cùng BẮT BUỘC là 1 tag em tự chấm câu VỪA RỒI của anh, không đọc ra: [anh:<trạng thái>|<tình huống>]. Đọc theo ý anh muốn nói, kể cả khi anh gõ sai, gõ không dấu, viết tắt hay nói vòng.',
   `- Trạng thái (chọn 1): ${STATES.join(', ')}. khung_hoang = anh có ý muốn chết, muốn biến mất, muốn làm hại bản thân, kể cả nói vòng, ẩn ý hay gõ sai ("không muốn sống nưax"). KHÔNG phải khung_hoang: câu nói quá thường ngày ("mệt muốn chết", "chết cười", "nhớ em muốn chết"), hay kể chuyện người khác, chuyện phim.`,
-  `- Tình huống (0–3 cái, cách nhau dấu phẩy, không có thì để trống): ${CUES.join(', ')}. gat = anh gắt, cáu với em; xuc_pham = anh chửi, hạ thấp em; am_ap = anh nói ngọt, yêu thương; tu_che = anh tự chê mình; bi_che = anh bị người khác chê, mắng.`,
+  `- Tình huống (0–3 cái, cách nhau dấu phẩy, không có thì để trống): ${CUES.join(', ')}. gat = anh gắt, cáu với em; xuc_pham = anh chửi, hạ thấp em; am_ap = anh nói ngọt, yêu thương; tu_che = anh tự chê mình; bi_che = anh bị người khác chê, mắng. hen_sau = anh đang bận, hẹn nói chuyện sau (anh nói rõ bao lâu thì ghi số phút hen_sau=120, nói rõ giờ thì hen_sau=21:00); dung_nhan = anh bảo hôm nay đừng tự nhắn nữa, để anh yên; ru_noi_chuyen = anh rủ em nói chuyện, muốn tán gẫu; ngoi_cung = anh muốn em ngồi cùng, nói chuyện phiếm lúc anh làm việc.`,
   '- Ví dụ: [anh:buon|bi_che] hoặc [anh:binh_thuong|xin_loi] hoặc [anh:vui|].'
 ].join('\n');
 
@@ -69,8 +75,22 @@ function parseAppraisal(text) {
   const [rawState, rawCues = ''] = m[1].split('|');
   const state = slug(rawState);
   if (!STATES.includes(state)) return null;
-  const cues = [...new Set(rawCues.split(/[,;/]+/).map(slug).filter((c) => CUES.includes(c)))];
-  return { state, cues };
+  const cues = [];
+  const params = {};
+  for (const raw of rawCues.split(/[,;/]+/)) {
+    // "hen_sau=120" (minutes) or "hen_sau=21:00" (clock time); the model may also write "hen_sau:120".
+    const pm = /^\s*([^=:]+?)\s*[=:]\s*(.+?)\s*$/.exec(raw);
+    const name = slug(pm ? pm[1] : raw);
+    if (!CUES.includes(name) || cues.includes(name)) continue;
+    cues.push(name);
+    if (name === 'hen_sau' && pm) {
+      const v = pm[2];
+      const clock = /^(\d{1,2})[:h](\d{2})$/i.exec(v);
+      if (clock && Number(clock[1]) < 24 && Number(clock[2]) < 60) params.hen_sau = { at: `${clock[1].padStart(2, '0')}:${clock[2]}` };
+      else if (/^\d+$/.test(v) && Number(v) > 0) params.hen_sau = { minutes: Math.min(MAX_LATER_MINUTES, Number(v)) };
+    }
+  }
+  return Object.keys(params).length ? { state, cues, params } : { state, cues };
 }
 
 function stripAppraisal(text) {
