@@ -4,6 +4,7 @@ const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const personaExpression = require('./personaExpression.cjs');
 const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
+const wellbeingStore = require('./wellbeingStore.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
 const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
@@ -20,6 +21,7 @@ const { defaultRouter, buildHttpError, requestTuning } = require('./modelRouter.
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
+const userAppraisal = require('./userAppraisal.cjs');
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -160,6 +162,9 @@ function parseStreamingCompleteText(rawText) {
   let emotion = 'neutral';
   let newMemory = '';
   let moodSignal = null;
+  // AI appraisal of his line (userAppraisal.cjs): read, then removed.
+  const appraisal = userAppraisal.parseAppraisal(text);
+  text = userAppraisal.stripAppraisal(text);
 
   const emoMatch =
     text.match(/^\s*\[emotion:([a-zA-Z_-]+)\]\s*/i) ||
@@ -193,7 +198,8 @@ function parseStreamingCompleteText(rawText) {
     reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
     emotion,
     newMemory,
-    moodSignal
+    moodSignal,
+    appraisal
   };
 }
 
@@ -703,7 +709,8 @@ async function streamChatTurn({
     isGreeting: Boolean(payload.isGreeting),
     nowTs: turnNow,
     selfItems: selfMemory?.items || [],
-    flags: turnFlags
+    flags: turnFlags,
+    wellbeing: wellbeingStore.defaultStore().view(turnNow)
   });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
@@ -759,7 +766,8 @@ async function streamChatTurn({
     historyMessages,
     userContent,
     personaCard: persona.personaCard,
-    situationBlock: persona.situationBlock
+    situationBlock: persona.situationBlock,
+    safetyBlock: persona.safetyBlock
   });
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
@@ -1107,6 +1115,10 @@ async function streamChatTurn({
     characterStore.queueMemoryHint(targetCharId, targetConvId, parsed.newMemory);
   }
 
+  // The model's own reading of his line ([anh:...] tag) decides what this turn
+  // leaves behind (revised 08/12/2026); none on the greeting turn.
+  const appraisal = payload.isGreeting ? null : parsed.appraisal;
+  const after = userAppraisal.afterTurn({ persona, appraisal });
   const updatedMood = moodService.updateAfterTurn({
     charId: targetCharId,
     personality: cfg.personality,
@@ -1115,9 +1127,22 @@ async function streamChatTurn({
     llmMoodSignal: parsed.moodSignal,
     isGreeting: Boolean(payload.isGreeting),
     firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt,
-    situationIds: persona.situationIds,
-    poutUsed: persona.poutUsed
+    situationIds: after.situationIds,
+    poutUsed: after.poutUsed,
+    appraisal
   });
+  // Safety pack (2.2I-AT): count his turn; remember which nudge was used.
+  if (!payload.isGreeting) {
+    const wb = wellbeingStore.defaultStore();
+    wb.recordTurn(turnNow);
+    if (after.markNudge) wb.markNudged(after.markNudge, turnNow);
+  }
+  if (persona.crisis) telemetry.recordEvent('llm', 'safety: crisis', 'warn');
+  else if (after.cardNow) telemetry.recordEvent('llm', 'safety: crisis (AI đọc ra)', 'warn');
+  else if (persona.safetyNudge) telemetry.recordEvent('llm', `safety: nudge ${persona.safetyNudge}`, 'info');
+  if (!payload.isGreeting) {
+    telemetry.recordEvent('llm', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+  }
   recordRelationshipEvents({
     charId: targetCharId,
     convId: targetConvId,
@@ -1136,6 +1161,9 @@ async function streamChatTurn({
     newMemory: parsed.newMemory,
     mood: updatedMood,
     isFarewell: Boolean(updatedMood?.isFarewell),
+    crisis: Boolean(persona.crisis) || after.cardNow,
+    // The model saw a crisis the keyword net missed: main shows the card now.
+    supportCardNow: after.cardNow,
     toolsUsed,
     attachedScreen,
     firstTokenMs,

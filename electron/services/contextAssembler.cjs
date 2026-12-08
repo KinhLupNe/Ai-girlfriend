@@ -287,7 +287,9 @@ function assembleChatContext({
     '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
     '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu anh vừa kể điều mới đáng nhớ lâu dài về anh hoặc em vừa hứa gì, thêm 1 dòng cuối: [memory:gợi ý ngắn]. Không chắc thì bỏ qua.',
-    '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.'
+    '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.',
+    // The model reads his line itself (userAppraisal.cjs); Live strips this whole section.
+    require('./userAppraisal.cjs').APPRAISAL_INSTRUCTION
   ].join('\n');
 
   const maxTokens = Number(cfg.memoryContextBudget) || Number(memory.maxContextTokens) || 8000;
@@ -349,9 +351,11 @@ function buildTurnMessages({
   historyMessages = [],
   userContent = '',
   personaCard = '',
-  situationBlock = ''
+  situationBlock = '',
+  safetyBlock = ''
 } = {}) {
-  const prefix = [situationBlock, personaCard].map((s) => String(s || '').trim()).filter(Boolean);
+  // safetyBlock (2.2I-AT) comes first: it overrides everything else this turn.
+  const prefix = [safetyBlock, situationBlock, personaCard].map((s) => String(s || '').trim()).filter(Boolean);
   let content = userContent;
   if (prefix.length) {
     content = Array.isArray(userContent)

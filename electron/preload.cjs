@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   openLogDir: () => ipcRenderer.invoke('telemetry:open-log-dir'),
   exportDiagnostics: () => ipcRenderer.invoke('telemetry:export-diagnostics'),
   getUsageSummary: () => ipcRenderer.invoke('usage:get'),
+  getWellbeing: () => ipcRenderer.invoke('wellbeing:get'),
   resetUsage: () => ipcRenderer.invoke('usage:reset'),
   onOpsNotice: (handler) => subscribe('ops:notice', handler),
 

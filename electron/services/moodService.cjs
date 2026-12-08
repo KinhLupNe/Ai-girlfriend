@@ -3,6 +3,7 @@ const path = require('path');
 const { DATA_DIR } = require('./configStore.cjs');
 const { normalizeVi } = require('./contextAssembler.cjs');
 const rm = require('./relationshipModel.cjs');
+const userAppraisal = require('./userAppraisal.cjs');
 
 const STATE_VERSION = 2;
 const RECONCILE_BONUS = 0.5;
@@ -110,7 +111,7 @@ function dayDiff(dayA, dayB) {
 // closeness bookkeeping it remembers, for stage 2.2K: how often he snapped at
 // her, whether the one teasing pout was used, and which once-per-session
 // situations already fired.
-const EMPTY_SESSION = { startedAt: 0, valence: 0, turns: 0, snaps: 0, poutUsed: false, fired: [] };
+const EMPTY_SESSION = { startedAt: 0, valence: 0, turns: 0, snaps: 0, poutUsed: false, fired: [], lastUserState: '' };
 
 function viewSession(session, lastAt, nowTs = Date.now()) {
   const s = { ...EMPTY_SESSION, ...(session && typeof session === 'object' ? session : {}) };
@@ -122,9 +123,11 @@ function viewSession(session, lastAt, nowTs = Date.now()) {
   return {
     isNew: false,
     turns,
+    startedAt: Number(s.startedAt) || 0,
     snaps: Number(s.snaps) || 0,
     poutUsed: Boolean(s.poutUsed),
-    fired: Array.isArray(s.fired) ? s.fired.filter((x) => typeof x === 'string') : []
+    fired: Array.isArray(s.fired) ? s.fired.filter((x) => typeof x === 'string') : [],
+    lastUserState: typeof s.lastUserState === 'string' ? s.lastUserState : ''
   };
 }
 
@@ -424,30 +427,45 @@ function analyzeUserSentiment(userText = '') {
 
 // What the user's current line says, read before the reply is written (the
 // mood state itself only updates after the reply).
-function turnFlags(userText = '', { mood = null, nowTs = Date.now() } = {}) {
+// Revised 08/12/2026: what he means is read by the chat model itself, which
+// reports it in the [anh:...] tag after the reply (userAppraisal.cjs). Before
+// the reply only two things are known: a clear self-harm phrase (the safety
+// net, so the support card never waits for the model) and what the model read
+// in his previous line of this session. Goodbye, apology, snapping and the
+// situation rules are in the prompt for the model to recognise.
+function turnFlags(userText = '', { mood = null } = {}) {
   const text = String(userText || '');
-  const sentiment = analyzeUserSentiment(text);
-  const userDistressed = sentiment.tired || rm.detectDistress(text);
-  const userSnapped = rm.detectSnap(text, { warm: sentiment.warm, hostile: sentiment.hostile });
-  // The third snap in a session turns into real anger on this very turn (plan
-  // decision Q7), unless he is down or she is already upset or cooling down.
+  const userCrisis = require('./safety.cjs').detectCrisis(text);
   const session = mood?.session;
-  const priorSnaps = session && !session.isNew ? Number(session.snaps) || 0 : 0;
-  const rel = mood?.relation || {};
-  const snapAnger =
-    Boolean(mood) &&
-    userSnapped &&
-    !userDistressed &&
-    (rel.state || 'normal') === 'normal' &&
-    nowTs >= (Number(rel.cooldownUntil) || 0) &&
-    priorSnaps + 1 >= rm.SNAPS_TO_ANGER;
+  const lastUserState = session && !session.isNew ? String(session.lastUserState || '') : '';
   return {
-    isFarewell: detectFarewell(text),
-    userDistressed,
-    userApologized: rm.detectApology(text),
-    userSnapped,
-    snapAnger
+    isFarewell: false,
+    userDistressed: userCrisis || userAppraisal.DOWN_STATES.has(lastUserState),
+    userApologized: false,
+    userSnapped: false,
+    snapAnger: false,
+    userCrisis,
+    lastUserState
   };
+}
+
+// The same deltas a single keyword hit used to give, now from the AI tag.
+function sentimentFromSignals(sig) {
+  let deltaP = 0;
+  let deltaE = 0;
+  if (sig.warm) {
+    deltaP += 0.07;
+    deltaE += 0.03;
+  }
+  if (sig.hostile) {
+    deltaP -= 0.24;
+    deltaE += 0.08;
+  }
+  if (sig.distressed) {
+    deltaP -= 0.08;
+    deltaE -= 0.1;
+  }
+  return { deltaP, deltaE, hostile: sig.hostile, warm: sig.warm, tired: sig.distressed };
 }
 
 function formatMoodPromptBlock(
@@ -607,6 +625,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     firstMetAt = null,
     situationIds = [],
     poutUsed = false,
+    appraisal = null,
     nowTs = Date.now()
   } = {}) {
     const base = getBaseline(personality);
@@ -622,12 +641,17 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     const dp = llm ? clamp(llm.dp ?? 0, -3, 3) : null;
     const da = llm ? clamp(llm.da ?? 0, -2, 2) : null;
     const text = isGreeting ? '' : userText;
-    const sentiment = analyzeUserSentiment(text);
+    // The model's reading of his line decides ([anh:...] tag). Keyword
+    // detectors only stand in when the model left the tag out.
+    const ai = !isGreeting && appraisal ? userAppraisal.signalsOf(appraisal) : null;
+    const sentiment = ai ? sentimentFromSignals(ai) : analyzeUserSentiment(text);
+    const crisisPhrase = !isGreeting && require('./safety.cjs').detectCrisis(text);
 
-    const isFarewell = !isGreeting && detectFarewell(userText);
+    const isFarewell = !isGreeting && (ai ? ai.farewell : detectFarewell(userText));
     const hostile = !isGreeting && (sentiment.hostile || (llm !== null && dp <= -2 && da < 0));
-    const distressed = !isGreeting && (sentiment.tired || rm.detectDistress(text));
-    const apology = !isGreeting && rm.detectApology(text);
+    const distressed =
+      !isGreeting && (ai ? ai.distressed : sentiment.tired || rm.detectDistress(text)) || crisisPhrase;
+    const apology = !isGreeting && (ai ? ai.apology : rm.detectApology(text));
     const lymFeeling = POSITIVE_EMOTIONS.has(emoKey) ? 1 : NEGATIVE_EMOTIONS.has(emoKey) ? -1 : 0;
     let valence = isGreeting
       ? 0
@@ -655,7 +679,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       }
       session = { ...EMPTY_SESSION };
     }
-    const snapped = !isGreeting && rm.detectSnap(text, { warm: sentiment.warm, hostile });
+    const snapped = !isGreeting && (ai ? ai.snapped : rm.detectSnap(text, { warm: sentiment.warm, hostile }));
     const firedBefore = Array.isArray(session.fired) ? session.fired : [];
     const firedNow = Array.isArray(situationIds) ? situationIds : [];
     session = {
@@ -664,7 +688,9 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       turns: (Number(session.turns) || 0) + (isGreeting ? 0 : 1),
       snaps: (Number(session.snaps) || 0) + (snapped ? 1 : 0),
       poutUsed: Boolean(session.poutUsed) || Boolean(poutUsed),
-      fired: [...new Set([...firedBefore, ...firedNow])].filter((x) => typeof x === 'string')
+      fired: [...new Set([...firedBefore, ...firedNow])].filter((x) => typeof x === 'string'),
+      // What the model read in his line, carried to the next turn's prompt.
+      lastUserState: isGreeting ? session.lastUserState || '' : ai ? appraisal.state : crisisPhrase ? 'khung_hoang' : ''
     };
     // Snapping at her a third time in one session is real anger (spec 7.5).
     const snapAnger = snapped && session.snaps >= rm.SNAPS_TO_ANGER;

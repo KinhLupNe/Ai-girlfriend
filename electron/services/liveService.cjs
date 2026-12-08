@@ -6,6 +6,31 @@ const characterStore = require('./characterStore.cjs');
 const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const telemetry = require('./telemetry.cjs');
+const safety = require('./safety.cjs');
+const wellbeingStore = require('./wellbeingStore.cjs');
+
+// His finished Live line: a self-harm signal shows the fixed support card
+// (2.2I-AT). Returns whether it did.
+function handleInputTranscript(text, emit) {
+  if (!safety.detectCrisis(text)) return false;
+  emit({ type: 'support_card', card: safety.SUPPORT_CARD });
+  return true;
+}
+
+// Live tools: the ones he enabled, plus the support card, which is always on.
+// In Live the model reads his words itself and shows the card by calling it
+// (revised 08/12/2026: AI reads, keywords are only the safety net above).
+function liveToolSchemas(cfg = {}) {
+  const enabled = cfg.liveToolsEnabled !== false ? toolRegistry.getEnabledToolSchemas(cfg) : [];
+  return [...enabled, safety.SUPPORT_CARD_TOOL];
+}
+
+// The model called the support-card tool: show the card. Returns whether it was that tool.
+function handleSafetyToolCall(name, emit) {
+  if (name !== safety.SUPPORT_CARD_TOOL.function.name) return false;
+  emit({ type: 'support_card', card: safety.SUPPORT_CARD });
+  return true;
+}
 
 let sdkModulePromise = null;
 async function loadGenAiSdk() {
@@ -105,6 +130,9 @@ function buildLiveToolsHint(enabledTools = [], cfg = {}) {
     `Bạn có thể gọi các tool sau khi cần: ${enabledTools.map((t) => t.function.name).join(', ')}.`,
     enabledTools.some((t) => t.function.name === 'vrm_action')
       ? '- Muốn đổi biểu cảm hoặc động tác 3D trên nhân vật hãy gọi vrm_action.'
+      : '',
+    enabledTools.some((t) => t.function.name === safety.SUPPORT_CARD_TOOL.function.name)
+      ? `- Anh có ý muốn chết, muốn biến mất hay làm hại bản thân, kể cả nói vòng hay ẩn ý: gọi ${safety.SUPPORT_CARD_TOOL.function.name} ngay, rồi nói chân thành, hỏi anh có an toàn không. Câu nói quá thường ngày ("mệt muốn chết", "chết cười") hay chuyện phim thì không gọi.`
       : '',
     enabledTools.some((t) => t.function.name === 'youtube_action')
       ? '- Với YouTube: LUÔN ưu tiên dùng youtube_action (home, browse, search, play, control).'
@@ -318,7 +346,7 @@ class LiveSessionManager {
     this.activeConvId = memory.conversationId;
 
     const currentMood = moodService.getMood(this.activeCharId, cfg.personality);
-    const enabledTools = cfg.liveToolsEnabled !== false ? toolRegistry.getEnabledToolSchemas(cfg) : [];
+    const enabledTools = liveToolSchemas(cfg);
     const toolDeclarations = convertToolsToGeminiLive(enabledTools);
     const toolsHint = buildLiveToolsHint(enabledTools, cfg);
     const systemInstruction = buildLiveSystemInstruction({
@@ -519,6 +547,12 @@ class LiveSessionManager {
       }
       if (rows.length > 0) {
         memoryStore.appendMessages(rows, this.activeCharId, this.activeConvId);
+        if (userText) {
+          wellbeingStore.defaultStore().recordTurn(Date.now());
+          if (handleInputTranscript(userText, (evt) => this._emit(evt))) {
+            telemetry.recordEvent('live', 'safety: crisis', 'warn');
+          }
+        }
         const updatedMood = moodService.updateAfterTurn({
           charId: this.activeCharId,
           personality: this.activeCfg.personality,
@@ -568,7 +602,9 @@ class LiveSessionManager {
         label: meta.label || name
       });
 
-      const resultJson = await toolRegistry.executeToolCall({
+      const resultJson = handleSafetyToolCall(name, (evt) => this._emit(evt))
+        ? JSON.stringify({ ok: true, shown: true })
+        : await toolRegistry.executeToolCall({
         name,
         rawArgs: call.args || {},
         cfg: this.activeCfg,
@@ -803,6 +839,9 @@ module.exports = {
   convertToolsToGeminiLive,
   buildLiveToolsHint,
   buildLiveSystemInstruction,
+  handleInputTranscript,
+  liveToolSchemas,
+  handleSafetyToolCall,
   buildLiveConnectConfig,
   configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
   connect: (cfg, opts) => liveSession.connect(cfg, opts),

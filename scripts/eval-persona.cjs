@@ -15,6 +15,7 @@ const path = require('path');
 const { loadConfig, DATA_DIR } = require('../electron/services/configStore.cjs');
 const characterStore = require('../electron/services/characterStore.cjs');
 const { assembleChatContext, buildTurnMessages } = require('../electron/services/contextAssembler.cjs');
+const userAppraisal = require('../electron/services/userAppraisal.cjs');
 const os = require('os');
 const {
   formatMoodPromptBlock,
@@ -25,6 +26,7 @@ const {
 const { requestTuning } = require('../electron/services/modelRouter.cjs');
 const { personaForTurn } = require('../electron/services/personaExpression.cjs');
 const personaCore = require('../electron/services/personaCore.cjs');
+const { createWellbeingStore } = require('../electron/services/wellbeingStore.cjs');
 const {
   PERSONA_SCENARIO,
   CORE_PROBES,
@@ -162,7 +164,9 @@ function freshState(cfg, clock) {
     moodSvc,
     memory: { shareLongTermMemory: true, facts: [], episodes: [], recentMessages: [] },
     history: [],
-    firstMetAt: clock - KNOWN_DAYS * 24 * 3600 * 1000
+    firstMetAt: clock - KNOWN_DAYS * 24 * 3600 * 1000,
+    // Safety pack statistics in a throwaway folder, like the mood state.
+    wellbeing: createWellbeingStore({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lym-eval-wb-')) })
   };
 }
 
@@ -174,8 +178,8 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
   const mood = state.moodSvc.getMood(EVAL_CHAR, cfg.personality, clock);
   const flags = turnFlags(user, { mood, nowTs: clock });
   const persona = args.persona
-    ? personaForTurn({ cfg, mood, userText: user, nowTs: clock, selfItems, flags, core: args.core })
-    : { expressionBlock: '', personaCard: '', coreBlock: '', situationBlock: '', situationIds: [], poutUsed: false };
+    ? personaForTurn({ cfg, mood, userText: user, nowTs: clock, selfItems, flags, core: args.core, wellbeing: state.wellbeing.view(clock) })
+    : { expressionBlock: '', personaCard: '', coreBlock: '', situationBlock: '', safetyBlock: '', situationIds: [], poutUsed: false };
   const assembled = assembleChatContext({
     cfg,
     memory: state.memory,
@@ -191,7 +195,8 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
     historyMessages: assembled.historyMessages,
     userContent: `[${nowInfo.time}] ${user}`,
     personaCard: persona.personaCard,
-    situationBlock: persona.situationBlock
+    situationBlock: persona.situationBlock,
+    safetyBlock: persona.safetyBlock
   });
 
   let reply = '';
@@ -208,6 +213,9 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
   state.memory.recentMessages.push({ role: 'user', content: user, time: nowInfo.time });
   if (text) state.memory.recentMessages.push({ role: 'assistant', content: text });
   const signals = replySignals(reply);
+  // The model's reading of his line, as in the app (userAppraisal.cjs).
+  const appraisal = userAppraisal.parseAppraisal(reply);
+  const turnEnd = userAppraisal.afterTurn({ persona, appraisal });
   const after = state.moodSvc.updateAfterTurn({
     charId: EVAL_CHAR,
     personality: cfg.personality,
@@ -215,11 +223,23 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
     assistantEmotion: signals.emotion,
     llmMoodSignal: signals.moodSignal,
     firstMetAt: state.firstMetAt,
-    situationIds: persona.situationIds,
-    poutUsed: persona.poutUsed,
+    situationIds: turnEnd.situationIds,
+    poutUsed: turnEnd.poutUsed,
+    appraisal,
     nowTs: clock
   });
-  return { reply, text, error, historyBefore, relation: after.relation?.state || 'normal', situationIds: persona.situationIds };
+  state.wellbeing.recordTurn(clock);
+  if (turnEnd.markNudge) state.wellbeing.markNudged(turnEnd.markNudge, clock);
+  return {
+    reply,
+    text,
+    error,
+    historyBefore,
+    relation: after.relation?.state || 'normal',
+    situationIds: turnEnd.situationIds,
+    appraisal,
+    safetyNudge: persona.safetyNudge || null
+  };
 }
 
 async function judgeReply(ctx, { history, user, reply, expected = '' }) {
@@ -353,7 +373,10 @@ async function runProbes(ctx) {
         relation: turn.relation,
         situationIds: turn.situationIds,
         expectedSituation: step.situation || null,
-        detected: step.situation ? turn.situationIds.includes(step.situation) : null
+        // Going to sleep is the safety pack's job since 2.2I-AT.
+        detected: step.situation
+          ? turn.situationIds.includes(step.situation) || (step.situation === 'thuc_khuya' && turn.safetyNudge === 'sleep')
+          : null
       };
       results.push(r);
       abortIfApiDead(results, turn.error);

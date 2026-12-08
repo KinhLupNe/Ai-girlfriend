@@ -1554,10 +1554,57 @@ function renderUsageGrid(summary) {
 }
 
 async function refreshUsageSummary() {
+  refreshWellbeing();
   if (!api.getUsageSummary) return;
   lastUsageSummary = await api.getUsageSummary();
   renderUsageGrid(lastUsageSummary);
 }
+
+// "Sức khỏe" card (stage 2.2I-AT): counts only.
+function formatChatMinutes(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  if (m < 60) return `${m} phút`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest ? `${h} giờ ${rest} phút` : `${h} giờ`;
+}
+
+function renderWellbeingGrid(v = {}) {
+  const grid = $('wellbeing-metrics-grid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <div class="metric-box">
+      <div class="metric-label">Hôm nay đã trò chuyện</div>
+      <div class="metric-value">${formatChatMinutes(v.todayMinutes)}</div>
+      <div class="metric-sub">Tính cả chat thường và Live</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Trung bình 7 ngày</div>
+      <div class="metric-value">${formatChatMinutes(v.avg7Minutes)}</div>
+      <div class="metric-sub">Mỗi ngày</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Đêm thức khuya</div>
+      <div class="metric-value">${Number(v.lateNights7) || 0} / 7 đêm</div>
+      <div class="metric-sub">Trong 7 ngày gần nhất</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">Thức khuya liền nhau</div>
+      <div class="metric-value">${Number(v.lateStreak) || 0} đêm</div>
+      <div class="metric-sub">Từ 2 đêm Lym sẽ nói là lo</div>
+    </div>`;
+}
+
+async function refreshWellbeing() {
+  if (!api.getWellbeing) return;
+  try {
+    renderWellbeingGrid(await api.getWellbeing());
+  } catch {
+    renderWellbeingGrid({});
+  }
+}
+
+$('btn-refresh-wellbeing')?.addEventListener('click', () => refreshWellbeing());
 
 document.querySelectorAll('.period-btn').forEach((btn) => {
   btn.addEventListener('click', () => {

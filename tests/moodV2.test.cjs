@@ -226,12 +226,10 @@ test('buổi chat: đếm gắt lây, lần thứ ba thành giận; làm lành t
   assert.equal(m.session.snaps, 0);
 });
 
-test('turnFlags: lần gắt thứ ba báo snapAnger ngay lượt đó; anh buồn thì không', () => {
+test('turnFlags: trước lượt không đoán gắt bằng từ khóa nữa (AI đọc sau lượt, xem aiAppraisalFlow)', () => {
   const mood = { relation: { state: 'normal', cooldownUntil: 0 }, session: { isNew: false, snaps: 2 } };
-  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).snapAnger, true);
-  assert.equal(turnFlags('đừng hỏi nữa, anh mệt quá', { mood, nowTs: 1 }).snapAnger, false);
-  assert.equal(turnFlags('đừng hỏi nữa', { mood: { ...mood, session: { isNew: false, snaps: 1 } }, nowTs: 1 }).snapAnger, false);
-  assert.equal(turnFlags('đừng hỏi nữa').snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).userSnapped, false);
 });
 
 test('formatMoodPromptBlock: snapAnger chèn dòng "anh vừa nói làm em buồn"', () => {
@@ -261,4 +259,34 @@ test('file trạng thái cũ không có trường buổi mới vẫn đọc đư
   assert.equal(m.session.snaps, 0);
   assert.equal(m.session.poutUsed, false);
   assert.deepEqual(m.session.fired, []);
+});
+
+test('turnFlags: dấu hiệu tự hại thì userCrisis, coi như anh buồn, không giận', () => {
+  const mood = { relation: { state: 'normal', cooldownUntil: 0 }, session: { isNew: false, snaps: 2 } };
+  const f = turnFlags('đừng hỏi nữa, anh không muốn sống nữa', { mood, nowTs: 1 });
+  assert.equal(f.userCrisis, true);
+  assert.equal(f.userDistressed, true);
+  assert.equal(f.snapAnger, false);
+  assert.equal(turnFlags('anh mệt muốn chết').userCrisis, false);
+});
+
+test('rà soát: buổi chat có startedAt qua getMood, nên nhắc nghỉ mắt bật được sau 2 giờ', () => {
+  const safety = require('../electron/services/safety.cjs');
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T15:00:00');
+  for (let i = 0; i <= 13; i += 1) {
+    svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'kể tiếp đi em', nowTs: t0 + i * 10 * 60000 });
+  }
+  const now = t0 + 130 * 60000;
+  const m = svc.getMood('c', 'sweet', now);
+  assert.equal(m.session.startedAt, t0);
+  const wb = { todayMinutes: 10, lateStreak: 0, tonightLate: false, flags: {} };
+  assert.equal(safety.pickNudge({ wellbeing: wb, mood: m, nowTs: now }), 'rest');
+});
+
+test('rà soát: câu có dấu hiệu tự hại không làm Lym giận ở lượt sau', () => {
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T15:00:00');
+  const m = svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'im đi, phiền quá, anh chán sống lắm rồi', nowTs: t0 });
+  assert.equal(m.relation.state, 'normal');
 });

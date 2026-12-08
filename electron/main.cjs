@@ -134,6 +134,26 @@ function broadcastToWindows(channel, payload) {
   });
 }
 
+// Fixed support card (2.2I-AT): chat window and HUD, independent of the model.
+// If the chat window is closed, open it and deliver the card once it has loaded
+// (after its own history render, hence the short delay).
+function showSupportCard() {
+  const card = require('./services/safety.cjs').SUPPORT_CARD;
+  const deliver = () => {
+    if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat:live-event', { type: 'support_card', card });
+  };
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    deliver();
+  } else {
+    toggleChatWindow();
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      chatWindow.webContents.once('did-finish-load', () => setTimeout(deliver, 1200));
+    }
+  }
+  if (!hudWindow || hudWindow.isDestroyed()) createHudWindow();
+  if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'support' });
+}
+
 function notifyFallback(moduleName, res) {
   if (!res?.usedFallback) return;
   broadcastToWindows('ops:notice', {
@@ -1329,6 +1349,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
 
     try {
       const result = await llmService.streamChatTurn({
@@ -1360,6 +1381,8 @@ function registerIpcHandlers() {
           }
         }
       });
+      // The model read a crisis in his line that the keyword net missed.
+      if (result.supportCardNow) showSupportCard();
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
@@ -1383,12 +1406,14 @@ function registerIpcHandlers() {
   // Backwards-compatible non-stream wrapper if anything calls ai:chat
   ipcMain.handle('ai:chat', async (_event, payload = {}) => {
     const cfg = loadConfig();
+    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
     try {
       const res = await llmService.streamChatTurn({
         turnId: Date.now(),
         payload,
         cfg
       });
+      if (res?.supportCardNow) showSupportCard();
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       return res;
     } catch (err) {
@@ -1698,6 +1723,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('usage:get', () => usageTracker.getSummary(loadConfig()));
+  ipcMain.handle('wellbeing:get', () => require('./services/wellbeingStore.cjs').defaultStore().view(Date.now()));
   ipcMain.handle('usage:reset', () => {
     usageTracker.reset();
     return usageTracker.getSummary(loadConfig());
@@ -1705,7 +1731,10 @@ function registerIpcHandlers() {
 
   // Live Mode (Gemini 3.8 Live)
   liveService.configureCallbacks({
-    onEvent: (evt) => broadcastToWindows('live:event', evt),
+    onEvent: (evt) => {
+      broadcastToWindows('live:event', evt);
+      if (evt?.type === 'support_card') showSupportCard();
+    },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('vrm:tool-action', { turnId: 'live', ...action });

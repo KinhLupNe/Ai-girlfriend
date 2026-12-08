@@ -93,7 +93,8 @@ test('personaForTurn sweet: có khối lõi, dòng tình huống, câu mẫu gi�
   const r = personaForTurn({ cfg, mood, userText: 'anh buồn', nowTs: new Date(2026, 11, 8, 15).getTime() });
   assert.ok(r.coreBlock.includes('Điều em coi trọng:'));
   assert.ok(r.situationBlock.includes('anh buồn mà chưa nói vì sao'));
-  assert.deepEqual(r.situationIds, ['buon_im']);
+  // The model recognises it from the rules block; code picks nothing from words.
+  assert.deepEqual(r.situationIds, []);
   assert.ok(r.personaCard.includes('nói giọng Bắc'));
   assert.ok(!/\bnha\b/.test(r.personaCard));
 });
@@ -118,4 +119,34 @@ test('personaForTurn live: có luật cố định, không dòng tình huống',
   const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, live: true });
   assert.equal(r.situationBlock, '');
   assert.ok(r.liveRules.startsWith('[CÁCH EM THƯỜNG PHẢN ỨNG'));
+});
+
+test('tsundere lúc 23:40 cũng có khối nhắc ngủ', () => {
+  const wellbeing = { todayMinutes: 10, lateStreak: 0, tonightLate: false, flags: {} };
+  const r = personaForTurn({ cfg: { personality: 'tsundere' }, mood: null, userText: 'ừ', nowTs: new Date(2026, 11, 8, 23, 40).getTime(), wellbeing });
+  assert.ok(r.safetyBlock.includes('Đã khuya rồi: nhắc anh đi ngủ'));
+  assert.equal(r.safetyNudge, 'sleep');
+  assert.equal(r.crisis, false);
+});
+
+test('dấu hiệu tự hại: có khối an toàn, không có dòng tình huống', () => {
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, userText: 'anh buồn, anh không muốn sống nữa', nowTs: new Date(2026, 11, 8, 15).getTime() });
+  assert.equal(r.crisis, true);
+  assert.ok(r.safetyBlock.startsWith('[AN TOÀN — làm ngay, không đọc ra]:'));
+  assert.equal(r.situationBlock, '');
+  assert.equal(r.safetyNudge, null);
+});
+
+test('core=false vẫn có khối an toàn; Live thì không', () => {
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, userText: 'anh muốn tự tử', core: false });
+  assert.ok(r.safetyBlock.startsWith('[AN TOÀN'));
+  const live = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, live: true });
+  assert.equal(live.safetyBlock, '');
+});
+
+test('rà soát: lượt chào khi mở app không chọn lời nhắc', () => {
+  const wellbeing = { todayMinutes: 300, lateStreak: 0, tonightLate: false, flags: {} };
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, isGreeting: true, nowTs: new Date(2026, 11, 8, 23, 45).getTime(), wellbeing });
+  assert.equal(r.safetyNudge, null);
+  assert.equal(r.safetyBlock, '');
 });
