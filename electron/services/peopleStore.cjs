@@ -301,7 +301,8 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     };
     const exact = pickBest(keep);
     if (exact.found) return exact.id;
-    const hasAccents = /[^\x00-\x7f]/.test(raw);
+    // Only Vietnamese marks count (combining accents, đ); emoji and curly quotes do not.
+    const hasAccents = /[\u0300-\u036f]|[đĐ]/.test(raw.normalize('NFD'));
     return hasAccents ? null : pickBest(strip).id;
   }
 

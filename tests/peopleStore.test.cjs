@@ -189,3 +189,15 @@ test('resolveAlias keeps diacritics when the text has them', () => {
   assert.equal(s2.resolveAlias('em chao me anh di'), mom.id);
   assert.equal(s2.resolveAlias('em chào mẹ anh đi'), mom.id);
 });
+
+test('resolveAlias: only Vietnamese marks disable the unaccented fallback', () => {
+  const { store } = setup();
+  const mom = store.upsertPerson({ displayName: 'mẹ anh', aliases: ['mẹ'] });
+  assert.equal(store.resolveAlias('chao me anh di \u{1F60A}'), mom.id);
+  assert.equal(store.resolveAlias('chao me anh di\u2026'), mom.id);
+  assert.equal(store.resolveAlias('chao me \u2019anh\u2019 di'), mom.id);
+  assert.equal(store.resolveAlias('\u0111i chao me anh'), null);
+  const { store: s2 } = setup();
+  s2.upsertPerson({ displayName: 'bố', aliases: ['ba'] });
+  assert.equal(s2.resolveAlias('em chào bà đi'), null);
+});
