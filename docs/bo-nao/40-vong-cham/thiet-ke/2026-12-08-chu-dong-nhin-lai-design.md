@@ -120,3 +120,57 @@ Dựa trên:
 - Khoảng "ở máy mà không bận" là 45 giây – 15 phút. Đây là suy luận, chưa có số liệu.
 - Ngưỡng tự ngẫm (15 điểm, 24 giờ, tối đa 3 nhận định mỗi lần) là suy luận. Generative Agents dùng 150 trên thang 1–10 cho rất nhiều quan sát; nhật ký của Lym ít hơn nhiều.
 - Vòng chủ động không chạy khi chế độ nhìn màn hình đang bật, để hai kiểu tự nói không chồng lên nhau.
+
+---
+
+## Bổ sung 08/12/2026: chủ động hai chiều, hẹn lại, Lym có đời riêng (anh duyệt)
+
+**Vì sao.** Anh muốn trò chuyện như người với người: qua lại, biết chờ khi anh bận, biết bầu bạn lúc anh làm việc. Lym cũng không được chỉ xoay quanh anh, mà phải có chuyện riêng để kể.
+
+**Căn cứ:**
+- Người dùng Replika ghét bị nhắn "dù đã đặt ranh giới" (arXiv 2504.04299), nên Lym phải nghe khi anh bảo im.
+- Nói chuyện chủ động ngay trong phiên khi người dùng im là kiểu đã có (Amica, Open-LLM-VTuber).
+- Mẫu "AI đọc ý, code giữ trạng thái" (`multi_party_agents.md`).
+- Cảnh báo: XiaoIce được thiết kế để kéo dài trò chuyện; MIT và OpenAI thấy dùng nhiều đi cùng cô đơn hơn. Vì vậy Lym theo nhịp anh, không tìm cách kéo dài.
+- Phần "đời riêng" theo đợt nghiên cứu riêng `01-nghien-cuu/ca-tinh-rieng/` (08/12/2026).
+- Chưa có nghiên cứu nào trong dự án về hẹn lại bằng lời hay tự chỉnh nhịp; phần đó là suy luận.
+
+**1. AI đọc ý anh**, thêm vào nhãn `[anh:...]` đang có, không tốn thêm lượt gọi:
+- `hen_sau` (kèm số phút hoặc giờ HH:MM nếu anh nói rõ): anh bận, hẹn lúc khác.
+- `dung_nhan`: anh bảo đừng nhắn nữa hôm nay.
+- `ru_noi_chuyen`: anh rủ nói chuyện.
+- `ngoi_cung`: anh muốn Lym ngồi cùng lúc anh làm việc.
+
+**2. Ba kiểu chủ động:**
+
+| Kiểu | Bật khi | Lym làm | Thôi khi |
+|---|---|---|---|
+| Thường | Mặc định | Như phần đã làm (20–45 phút khi anh rảnh) | — |
+| Đang trò chuyện | `ru_noi_chuyen` | Trong câu trả lời giữ mạch, cân bằng chuyện anh và chuyện em. Anh im 2–10 phút thì Lym nối một câu, mỗi lần im chỉ một câu | Anh im tiếp, tạm biệt, hẹn sau, hoặc sau 60 phút |
+| Bầu bạn lúc làm việc | `ngoi_cung` hoặc công tắc Cài đặt | Cứ 2–10 phút nói 1–2 câu nhẹ, không cần anh đáp; không cần máy rảnh | Sau 3 giờ, `hen_sau`, `dung_nhan`, tắt công tắc |
+
+**3. Hẹn lại** (áp cho cả 3 kiểu):
+- Không nói giờ: im khoảng 60 phút.
+- Có giờ: im tới giờ đó, rồi Lym nhắn lại một câu "anh xong việc chưa"; tin này không phải chờ đủ khoảng tần suất.
+- `dung_nhan`: im tới hết hôm nay.
+- Anh tự quay lại sớm thì bỏ hẹn.
+
+**4. Lym tự chỉnh nhịp:**
+- Code giữ một điểm "anh có thích tin chủ động không" (0–1), dựa trên AI chấm câu anh đáp tin chủ động.
+  - Đáp vui, rủ nói chuyện: điểm tăng.
+  - Gắt, hẹn sau, bảo đừng nhắn: điểm giảm.
+  - Bỏ qua quá 3 giờ: tính là bỏ qua, điểm giảm, và Lym được nhắn lại.
+- Khoảng chờ kiểu thường co giãn theo điểm. Tần suất trong Cài đặt là mức trần.
+
+**5. Luôn giữ:**
+- Im khi anh đang gõ, toàn màn hình, Live.
+- Không nói "nhớ anh", không trách, không níu kéo.
+- Dùng model chat; hết hạn mức thì theo đường dự phòng sẵn có (anh chốt).
+
+**6. Lym có đời riêng** (K1, bù phần còn thiếu của giai đoạn 1; chi tiết chốt sau đợt nghiên cứu):
+- Đưa "Thế giới riêng (L3)" anh đã chọn vào prompt, bản gọn.
+- Luật cân bằng: không lượt nào cũng hỏi về anh; có lúc kể chuyện mình, nêu ý mình, rủ anh nghe bài mình thích.
+- Tin chủ động có loại "chuyện của em".
+- Sửa lỗi: đoạn kể đầy đủ về Lym không còn hiện sau khi bỏ bộ từ khóa.
+
+**Để giai đoạn 4:** sở thích đổi theo thời gian; Lym nhớ đã giới thiệu gì; kể chuyện sâu dần theo độ thân, gồm mốc "bí mật".

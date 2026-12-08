@@ -150,3 +150,76 @@
 - [ ] Viết hướng dẫn test (mục 8 trong `docs/HUONG_DAN_TEST.md`: Để làm gì / Làm / Đúng khi / Sai khi).
 - [ ] Cập nhật `KE-HOACH-TONG.md`, `ROADMAP.md`, `docs/bo-nao/README.md`.
 - [ ] Commit, rồi hỏi anh có merge và push không.
+
+---
+
+## Bổ sung 08/12/2026 (anh duyệt): chủ động hai chiều, hẹn lại, Lym có đời riêng
+
+Thiết kế: mục "Bổ sung" cuối file thiết kế. Cùng nhánh `feat/chu-dong-nhin-lai`.
+
+### Task 8: Nhãn AI mới
+
+**File:** `electron/services/userAppraisal.cjs`, `electron/services/llmService.cjs` (trả `appraisal` trong kết quả lượt). Test: `tests/userAppraisal.test.cjs`.
+
+- [ ] Test hỏng:
+  - đọc `hen_sau=120`, `hen_sau=21:00`, `hen_sau` không có giờ, `dung_nhan`, `ru_noi_chuyen`, `ngoi_cung`;
+  - tham số lạ thì bỏ;
+  - dòng hướng dẫn có đủ tình huống mới và cách ghi giờ.
+- [ ] Làm; `npm test`; commit.
+
+### Task 9: Luật ba kiểu chủ động, hẹn lại, tự chỉnh nhịp (thuần)
+
+**File:** `electron/services/proactiveService.cjs`. Test: `tests/proactiveService.test.cjs`.
+
+**Giao diện:**
+- `applyUserSignals(state, { appraisal, nowTs, awaitingBefore })`: hẹn lại, dừng hôm nay, bật trò chuyện, bật bầu bạn, cộng trừ điểm.
+- `modeOf(state, nowTs, cfg)` → `'buddy' | 'callback' | 'followup' | 'normal'`.
+- `canSpeak` nhận thêm mode.
+- `nextDelayFor(state, cfg, nowTs, rand)`.
+- `buildProactiveBlock(topics, mode)`.
+
+- [ ] Test hỏng cho từng dòng trong bảng thiết kế:
+  - hẹn 60 phút mặc định; hẹn theo giờ; dừng hôm nay;
+  - quay lại sớm thì bỏ hẹn;
+  - nối câu sau 2–10 phút, mỗi lần im chỉ một câu;
+  - bầu bạn 2–10 phút, tự tắt sau 3 giờ, không cần anh đáp, không cần máy rảnh;
+  - điểm nhịp tăng giảm và co giãn khoảng chờ;
+  - bỏ qua quá 3 giờ;
+  - khối prompt theo kiểu.
+- [ ] Làm; `npm test`; commit.
+
+### Task 10: Nối vào app
+
+**File:** `electron/main.cjs` (sau mỗi lượt chat ghi tín hiệu, báo giao diện hẹn lại vòng chờ; `proactive:try` dùng kiểu), `electron/preload.cjs`, `src/proactive/idleLoop.js` (nhận lệnh hẹn lại), `src/main.js`, `electron/services/llmService.cjs` (dòng "anh đang muốn trò chuyện" trong prompt khi đang ở kiểu trò chuyện). Test: thêm vào `tests/idleLoop.test.cjs`, `tests/proactiveTurn.test.cjs`.
+
+- [ ] Test hỏng:
+  - vòng chờ nhận lệnh hẹn lại thì đổi giờ hỏi;
+  - dòng prompt kiểu trò chuyện có khi đang trò chuyện, không có khi thường.
+- [ ] Làm; `npm test`; `npm run build`; commit.
+
+### Task 11: Lym có đời riêng
+
+Chốt nội dung theo báo cáo `01-nghien-cuu/ca-tinh-rieng/`.
+
+**File:** `electron/services/personaCore.cjs`, `electron/services/personaExpression.cjs`, `electron/services/proactiveService.cjs` (chuyện của em). Test: `tests/personaCore.test.cjs`, `tests/proactiveService.test.cjs`.
+
+- [ ] Test hỏng:
+  - lõi sweet có thế giới riêng bản gọn và luật cân bằng, vẫn dưới trần token;
+  - preset khác có luật cân bằng chung;
+  - chủ đề "chuyện của em" có trong ứng viên chủ động;
+  - đoạn kể đầy đủ hiện lại khi AI thấy anh hỏi về em.
+- [ ] Làm; `npm test`; commit.
+
+### Task 12: Cài đặt
+
+**File:** `settings.html`, `src/settings/settings.js`, `configStore.cjs`.
+- Công tắc "Bầu bạn khi anh làm việc" (`proactiveBuddy`, mặc định tắt; bật bằng lời cũng được).
+- "Lym tự chỉnh nhịp" (`proactiveAdaptive`, mặc định bật).
+
+- [ ] Test cấu hình hỏng; làm; kiểm bằng bản giả lập; commit.
+
+### Task 13: Kiểm, rà soát, tài liệu
+
+- [ ] Thử model thật tối đa 3 lượt: câu "anh bận, 2 tiếng nữa rảnh"; câu rủ nói chuyện; một câu bầu bạn.
+- [ ] Rà soát toàn nhánh bằng agent riêng.
+- [ ] Cập nhật báo cáo, tóm tắt, hướng dẫn test mục 8, kế hoạch tổng (thêm phần đời riêng của Lym vào giai đoạn 4).
