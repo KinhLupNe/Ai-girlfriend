@@ -60,9 +60,20 @@ test('thử thật: model trả rỗng ở lượt chủ động thì Lym im, kh
   assert.equal(proactiveShouldStaySilent(parseStreamingCompleteText('[emotion:happy] Hôm nay phỏng vấn sao rồi anh?')), false);
 });
 
-test('thử thật: khối chủ động nói rõ không có câu nào của anh để chấm', () => {
+test('bổ sung 2–3: khối chủ động không còn bắt model chat ghi nhãn chấm câu; dặn 1–2 tin, mỗi tin một dòng', () => {
   const { buildProactiveBlock } = require('../electron/services/proactiveService.cjs');
-  assert.match(buildProactiveBlock([]), /\[anh:binh_thuong\|\]/);
+  assert.doesNotMatch(buildProactiveBlock([]), /\[anh:/);
+  assert.match(buildProactiveBlock([]), /mỗi tin một dòng/);
+});
+
+test('bổ sung 3: mỗi lần bắt chuyện một kiểu: lần 1 nối chuyện, lần 2 đổi chuyện hay hỏi cụ thể, lần 3 nhẹ nhàng rồi thôi', () => {
+  const { buildProactiveBlock } = require('../electron/services/proactiveService.cjs');
+  assert.match(buildProactiveBlock([], 'followup', { followUpIndex: 1 }), /Nối mạch/);
+  assert.match(buildProactiveBlock([], 'followup', { followUpIndex: 2 }), /cụ thể/);
+  assert.match(buildProactiveBlock([], 'followup', { followUpIndex: 3 }), /bận/);
+  const { proactiveTurnInput } = require('../electron/services/llmService.cjs');
+  const input = proactiveTurnInput({ isGreeting: true, proactive: { topics: [], mode: 'followup', followUpIndex: 3 } }, '15:00');
+  assert.match(input.userContent, /bận/);
 });
 
 test('rà soát: anh nói trong lúc lượt chủ động đang chạy thì kết quả bị bỏ, không ghi trạng thái', () => {

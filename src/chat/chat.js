@@ -1,4 +1,5 @@
 import './chat.css';
+import { TinRevealer, splitTins } from './tinPacing.js';
 
 const api = window.lymAPI;
 
@@ -56,8 +57,8 @@ let memoryView = {
 
 let isPinned = true;
 let attachScreenNext = false;
-let activeAssistantRow = null;
-let activeTurnId = null;
+// Lym's reply being shown: 1–3 messages revealed one after another (bổ sung 3).
+let activeReply = null;
 let currentState = 'IDLE';
 let pendingDeleteConvId = null;
 let pendingDeleteTimer = null;
@@ -199,8 +200,8 @@ function createMessageRow({ role, content, time, emotion }) {
 
 function renderHistory(messages = []) {
   chatMessagesEl.innerHTML = '';
-  activeAssistantRow = null;
-  activeTurnId = null;
+  if (activeReply) activeReply.revealer.dispose();
+  activeReply = null;
 
   const charName = getActiveCharObj().name || 'Lym';
 
@@ -233,12 +234,16 @@ function renderHistory(messages = []) {
     lastTs = curTs || lastTs;
     lastDate = curDate || lastDate;
 
-    const { row } = createMessageRow({
-      role: m.role,
-      content: m.content,
-      time: m.time || ''
+    // A reply of hers is 1–3 messages, one per line: one bubble each.
+    const parts = m.role === 'user' ? [m.content] : splitTins(m.content);
+    (parts.length ? parts : [m.content]).forEach((content, i) => {
+      const { row } = createMessageRow({
+        role: m.role,
+        content,
+        time: i === 0 ? m.time || '' : ''
+      });
+      chatMessagesEl.appendChild(row);
     });
-    chatMessagesEl.appendChild(row);
   });
 
   scrollToBottom();
@@ -258,24 +263,61 @@ function appendUserMessage(text, { source, attachScreen } = {}) {
   scrollToBottom();
 }
 
-function upsertAssistantStream(text, { turnId, emotion } = {}) {
+// Show the previous reply in full and stop its timer.
+function finishActiveReply() {
+  if (!activeReply) return;
+  const reply = activeReply;
+  activeReply = null;
+  reply.revealer.flush();
+  reply.revealer.dispose();
+}
+
+function renderReplyTins(reply, tins, { typing }) {
+  while (reply.rows.length < tins.length) {
+    const first = reply.rows.length === 0;
+    const created = createMessageRow({
+      role: 'assistant',
+      content: '',
+      time: first ? reply.time : '',
+      emotion: first ? reply.emotion : undefined
+    });
+    if (reply.typingRow) chatMessagesEl.insertBefore(created.row, reply.typingRow);
+    else chatMessagesEl.appendChild(created.row);
+    reply.rows.push(created);
+  }
+  tins.forEach((t, i) => {
+    reply.rows[i].bubble.textContent = t;
+  });
+  if (typing && !reply.typingRow) {
+    const { row, bubble } = createMessageRow({ role: 'assistant', content: 'đang gõ…' });
+    bubble.classList.add('msg-typing');
+    reply.typingRow = row;
+    chatMessagesEl.appendChild(row);
+  } else if (!typing && reply.typingRow) {
+    reply.typingRow.remove();
+    reply.typingRow = null;
+  }
+  // Turn over and every message out: the next memory update may redraw.
+  if (reply.final && !typing && activeReply === reply) {
+    reply.revealer.dispose();
+    activeReply = null;
+  }
+  scrollToBottom();
+}
+
+function upsertAssistantStream(text, { turnId, emotion } = {}, { final = false } = {}) {
   const empty = chatMessagesEl.querySelector('.empty-state');
   if (empty) empty.remove();
 
-  if (!activeAssistantRow || activeTurnId !== turnId) {
-    const created = createMessageRow({
-      role: 'assistant',
-      content: text,
-      time: formatTimeShort(),
-      emotion
-    });
-    activeAssistantRow = created;
-    activeTurnId = turnId ?? 'proactive';
-    chatMessagesEl.appendChild(created.row);
-  } else {
-    activeAssistantRow.bubble.textContent = text;
+  const id = turnId ?? 'proactive';
+  if (!activeReply || activeReply.turnId !== id) {
+    finishActiveReply();
+    const reply = { turnId: id, emotion, time: formatTimeShort(), rows: [], typingRow: null, final: false };
+    reply.revealer = new TinRevealer({ onRender: (tins, meta) => renderReplyTins(reply, tins, meta) });
+    activeReply = reply;
   }
-  scrollToBottom();
+  if (final) activeReply.final = true;
+  activeReply.revealer.update(text);
 }
 
 function updateContextGauge(mem) {
@@ -675,7 +717,7 @@ api.onMemoryUpdated((mem) => {
   memoryView = mem;
   renderCharacterHeaderAndRail();
   updateContextGauge(mem);
-  if (switchedContext || (currentState === 'IDLE' && !activeAssistantRow)) {
+  if (switchedContext || (currentState === 'IDLE' && !activeReply)) {
     renderHistory(mem.recentMessages || []);
   }
 });
@@ -699,9 +741,7 @@ api.onChatLiveEvent((ev = {}) => {
     appendSupportCard(ev.card);
   } else if (ev.type === 'final') {
     liveThinkingBar.classList.add('hidden');
-    upsertAssistantStream(ev.text, ev.meta);
-    activeAssistantRow = null;
-    activeTurnId = null;
+    upsertAssistantStream(ev.text, ev.meta, { final: true });
   }
 });
 

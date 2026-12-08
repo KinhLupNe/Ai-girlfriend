@@ -163,7 +163,9 @@ function personaForTurn({
   flags = {},
   core = true,
   live = false,
-  wellbeing = null
+  wellbeing = null,
+  // He invited a chat (proactive mode "chat"): she leads with her own stories.
+  chatMode = false
 } = {}) {
   const personality = cfg.personality;
   const preset = presetOf(personality);
@@ -244,7 +246,9 @@ function personaForTurn({
   if (!live && !isGreeting && !out.crisis) {
     const relState = mood?.relation?.state;
     const lastState = mood?.session && !mood.session.isNew ? mood.session.lastUserState : '';
-    const down = ['met', 'buon', 'khung_hoang'].includes(lastState);
+    // He invited a chat even if he is low ("chán quá, nói chuyện với anh đi"):
+    // a light piece of hers is what he asked for. Never in a crisis.
+    const down = chatMode ? lastState === 'khung_hoang' : ['met', 'buon', 'khung_hoang'].includes(lastState);
     const upset = relState === 'hurt' || relState === 'sulking' || Boolean(flags.snapAnger);
     const snippet =
       down || upset
@@ -254,7 +258,8 @@ function personaForTurn({
             userText,
             opinions: (Array.isArray(selfItems) ? selfItems : []).filter((i) => i?.kind === 'opinion'),
             recentIds: Array.isArray(mood?.recentSnippets) ? mood.recentSnippets : [],
-            turnIndex: Number(mood?.totalTurns) || 0
+            turnIndex: Number(mood?.totalTurns) || 0,
+            always: Boolean(chatMode)
           });
     out.snippetId = snippet ? snippet.id : null;
     out.situationBlock = [out.situationBlock, personaCore.snippetBlock(snippet), personaCore.TURN_RHYTHM]

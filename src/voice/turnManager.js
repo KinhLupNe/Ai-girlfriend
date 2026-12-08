@@ -438,7 +438,9 @@ export class TurnManager {
       this._setState(TURN_STATES.SPEAKING);
       this.fillerSpokenForTurn = false;
     this.audioQueue.startTurn(turnId);
-      this.audioQueue.enqueue(turnId, clean, emotion);
+      for (const tin of clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+        this.audioQueue.enqueue(turnId, tin, emotion);
+      }
       this.audioQueue.markStreamDone(turnId);
     } else {
       this._finishTurnMetrics();

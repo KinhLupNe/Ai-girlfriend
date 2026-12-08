@@ -677,15 +677,17 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
   - Log có `[proactive] bỏ qua: snoozed` hay `stopped_today`.
 - **Sai khi:** Lym vẫn tự nhắn trước giờ hẹn; tới giờ hẹn không hỏi lại; anh tự quay lại sớm mà Lym vẫn nhắn hẹn.
 
-### 8.8 Rủ nói chuyện thì qua lại liên tục
+### 8.8 Rủ nói chuyện thì Lym dẫn chuyện, nhắn liền mấy tin, bắt chuyện lại khi anh im
 
-- **Để làm gì:** khi anh muốn tán gẫu, Lym giữ mạch như người thật, không chỉ trả lời rồi im.
-- **Làm:** gõ "chán quá, nói chuyện với anh đi", nói qua lại vài câu, rồi im 3–5 phút (vẫn ở máy, không gõ).
+- **Để làm gì:** anh rủ tán gẫu thì Lym nói như người nhắn tin thật: nhắn 2–3 tin liền, tự kể chuyện của mình, hỏi cụ thể; anh im thì Lym bắt chuyện lại vài lần rồi thôi.
+- **Làm:** gõ "chán quá em nói chuyện với anh đi", nói qua lại 1–2 câu, rồi im (vẫn ngồi máy, không gõ, không dùng chuột) khoảng 10 phút.
 - **Đúng khi:**
-  - Lym trả lời có lúc hỏi chuyện anh, có lúc kể chuyện của em.
-  - Anh im vài phút thì Lym nối thêm đúng một câu, không hỏi "anh còn đó không".
-  - Anh im tiếp thì Lym thôi.
-- **Sai khi:** Lym nhắn liên tục nhiều câu khi anh im; câu nào cũng là câu hỏi.
+  - Mỗi lượt Lym hiện 1–3 khung riêng, khung sau hiện sau khung trước khoảng 1–2 giây, giữa chừng có "đang gõ…". Giọng đọc theo đúng thứ tự.
+  - Lym tự kể một chuyện cụ thể của mình rồi mới hỏi, ví dụ "Chán hả, để em kể anh nghe cái này" / "Hồi chiều em nghe đi nghe lại một bài acoustic…" / "Chiều nay anh làm gì mà chán thế?".
+  - Anh im khoảng 1 phút: Lym nhắn lần 1 (nối chuyện). Khoảng 3 phút sau: lần 2 (chuyện khác hoặc hỏi cụ thể). Khoảng 5 phút sau: lần 3 (kiểu "anh bận à, lát rảnh nói tiếp nhé"). Sau đó thôi.
+  - Anh nói một câu bất kỳ là Lym đếm lại từ đầu.
+- **Sai khi:** Lym hỏi "anh muốn nói chuyện gì", "anh muốn nghe em kể không"; cả câu trả lời dồn trong một khung; nhắn quá 3 lần khi anh im; ba lần nhắn giống nhau.
+- **Ghi chú:** câu trả lời đầu tiên cho câu rủ chưa có kiểu "đang trò chuyện" (app chấm câu song song, xong mới biết anh rủ), nhưng luật nhịp mới đã dặn Lym dẫn chuyện luôn. Mỗi lần Lym tự nhắn tốn 1 lượt 3.5, mỗi lần anh im tối đa 3 lượt.
 
 ### 8.9 Bầu bạn lúc làm việc
 

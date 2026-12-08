@@ -50,15 +50,35 @@ test('đừng nhắn nữa: im tới hết hôm nay; mai lại bình thường; 
   assert.equal(p.modeOf(invited, at(16, 1), cfg()), 'chat');
 });
 
-test('rủ nói chuyện: anh im 2–10 phút thì Lym nối một câu; mỗi lần im chỉ một câu; im lâu hơn thì thôi', () => {
+test('bổ sung 3: rủ nói chuyện mà anh im thì Lym bắt chuyện tối đa 3 lần: sau 1 phút, rồi 3 phút, rồi 5 phút; xong 3 lần thì thôi', () => {
   const s = p.applyUserSignals(p.emptyState(), { appraisal: ap('vui', ['ru_noi_chuyen']), nowTs: at(15) });
-  assert.equal(check(s, at(15, 1), at(15)).reason, 'chat_wait');
-  const r = check(s, at(15, 3), at(15), { idleSec: 20 });
-  assert.deepEqual([r.ok, r.mode], [true, 'followup']);
-  const after = p.afterProactive(s, { nowTs: at(15, 3), topicKeys: [], mode: 'followup' });
-  assert.equal(check(after, at(15, 6), at(15)).reason, 'followed_up');
-  assert.equal(check(s, at(15, 11), at(15)).ok, false);
-  assert.equal(after.awaitingReply, false);
+  const t = (m, sec = 0) => at(15, m) + sec * 1000;
+  assert.equal(check(s, t(0, 40), at(15)).reason, 'chat_wait');
+  const r1 = check(s, t(1, 5), at(15), { idleSec: 20 });
+  assert.deepEqual([r1.ok, r1.mode, r1.followUpIndex], [true, 'followup', 1]);
+  const s1 = p.afterProactive(s, { nowTs: t(1, 5), topicKeys: [], mode: 'followup', lastUserAt: at(15) });
+  assert.equal(s1.followUps, 1);
+  assert.equal(check(s1, t(3), at(15)).reason, 'chat_wait');
+  const r2 = check(s1, t(4, 10), at(15));
+  assert.deepEqual([r2.ok, r2.followUpIndex], [true, 2]);
+  const s2 = p.afterProactive(s1, { nowTs: t(4, 10), mode: 'followup', lastUserAt: at(15) });
+  assert.equal(check(s2, t(8), at(15)).reason, 'chat_wait');
+  const r3 = check(s2, t(9, 20), at(15));
+  assert.deepEqual([r3.ok, r3.followUpIndex], [true, 3]);
+  const s3 = p.afterProactive(s2, { nowTs: t(9, 20), mode: 'followup', lastUserAt: at(15) });
+  assert.equal(check(s3, t(20), at(15)).reason, 'followups_done');
+  assert.equal(s3.awaitingReply, false);
+});
+
+test('bổ sung 3: anh nói một câu thì đếm lại từ đầu; lỡ nhịp quá lâu (máy ngủ) thì thôi', () => {
+  const s = p.applyUserSignals(p.emptyState(), { appraisal: ap('vui', ['ru_noi_chuyen']), nowTs: at(15) });
+  const s3 = [1, 2, 3].reduce((acc, k) => p.afterProactive(acc, { nowTs: at(15, k * 3), mode: 'followup', lastUserAt: at(15) }), s);
+  assert.equal(s3.followUps, 3);
+  const back = check(s3, at(15, 10) + 40000, at(15, 10));
+  assert.equal(back.reason, 'chat_wait');
+  assert.deepEqual([check(s3, at(15, 12), at(15, 10)).ok, check(s3, at(15, 12), at(15, 10)).followUpIndex], [true, 1]);
+  assert.equal(p.afterProactive(s3, { nowTs: at(15, 12), mode: 'followup', lastUserAt: at(15, 10) }).followUps, 1);
+  assert.equal(check(s, at(15, 30), at(15)).reason, 'chat_over');
 });
 
 test('đang trò chuyện mà anh nói tiếp thì kéo dài; tạm biệt hay hẹn sau thì thôi', () => {
@@ -125,7 +145,7 @@ test('khoảng hỏi tiếp theo kiểu: trò chuyện 1 phút, bầu bạn 2–
 
 test('khối prompt theo kiểu: hẹn lại, nối mạch, bầu bạn đều có lời dặn riêng và vẫn được im', () => {
   assert.match(p.buildProactiveBlock([], 'callback'), /hẹn/);
-  assert.match(p.buildProactiveBlock([], 'followup'), /nối/);
+  assert.match(p.buildProactiveBlock([], 'followup'), /nối/i);
   assert.match(p.buildProactiveBlock([], 'buddy'), /làm việc/);
   for (const m of ['callback', 'followup', 'buddy', 'normal']) assert.match(p.buildProactiveBlock([], m), /\[SILENT\]/);
 });

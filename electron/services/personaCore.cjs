@@ -207,7 +207,9 @@ function ownSnippets(personality) {
 // from her world, then a general one about every third turn. Recently used
 // pieces are skipped. Matched with diacritics, as the old situation detector
 // learned (no "mua" read as "mưa").
-function pickSnippet({ personality, userText = '', opinions = [], recentIds = [], turnIndex = 0 } = {}) {
+// always: he invited a chat, so every turn offers one piece of herself to
+// lead with, matched or not (bổ sung 3, 09/12/2026).
+function pickSnippet({ personality, userText = '', opinions = [], recentIds = [], turnIndex = 0, always = false } = {}) {
   const own = ownSnippets(personality);
   if (!own.length) return null;
   const rm = require('./relationshipModel.cjs');
@@ -229,7 +231,7 @@ function pickSnippet({ personality, userText = '', opinions = [], recentIds = []
   const kwMatch = own.filter(fresh).find((s) => (s.tu_khoa || []).some(hasKw));
   if (kwMatch) return kwMatch;
   const turn = Number(turnIndex) || 0;
-  if (turn % GENERAL_EVERY !== 0) return null;
+  if (turn % GENERAL_EVERY !== 0 && !always) return null;
   const pool = [...ops, ...own.filter(fresh)];
   if (!pool.length) return null;
   return pool[Math.floor(turn / GENERAL_EVERY) % pool.length];
@@ -246,7 +248,10 @@ function snippetBlock(snippet) {
 // Every preset, every chat turn (research proposal 1): answer him, maybe add
 // one piece of herself, give the turn back.
 const TURN_RHYTHM =
-  '[NHỊP LƯỢT — làm theo, không đọc ra]: đáp điều anh vừa nói trước; hợp thì góp một câu của em (ý em, điều em để ý, suy nghĩ vẩn vơ); nhiều nhất một câu hỏi, ưu tiên hỏi tiếp điều anh vừa nói; không phải lượt nào cũng kết bằng câu hỏi; anh chào tạm biệt thì chúc anh, không hỏi thêm, không góp chuyện của em.';
+  '[NHỊP LƯỢT — làm theo, không đọc ra]: như người yêu nhắn tin thật, theo thứ tự: phản ứng thật với điều anh vừa nói (cảm thán, trêu nhẹ một chi tiết, dỗi yêu nếu hợp) → chuyện hay ý của em (điều em để ý, ý kiến riêng, chuyện của em) → nhiều nhất một câu hỏi, phải cụ thể, bám đúng điều anh vừa nói; không phải lượt nào cũng hỏi. ' +
+  'Anh rủ nói chuyện hay hỏi có gì vui thì dẫn luôn bằng một chuyện cụ thể của em, không xin phép, VD: "Chán hả, để em kể anh nghe cái này" / <chuyện cụ thể của em> / <một câu hỏi bám chuyện đó>. ' +
+  'Không hỏi kiểu "anh muốn nói chuyện gì", "anh muốn nghe em kể không", "anh cảm thấy thế nào"; không an ủi sáo rỗng. Không giả vờ đã làm điều em không làm được (như đã đọc thứ anh gửi mà thật ra chưa đọc). ' +
+  'Anh chào tạm biệt thì chúc anh, không hỏi thêm, không góp chuyện của em.';
 
 function cardCoreText(personality) {
   return coreOf(personality)?.cardCore || null;

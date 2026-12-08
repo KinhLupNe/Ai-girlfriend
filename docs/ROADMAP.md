@@ -14,7 +14,7 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **2.2I Lym chủ động và biết nhìn lại (giai đoạn 2), code xong trên nhánh `feat/chu-dong-nhin-lai`, chưa merge** (08/12/2026): tự bắt chuyện, tự ngẫm có duyệt, sửa trí nhớ bỏ sót. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó 1b đã merge |
+| **Vừa xong** | **2.2I Lym chủ động và biết nhìn lại (giai đoạn 2), code xong trên nhánh `feat/chu-dong-nhin-lai`, chưa merge** (08/12/2026): tự bắt chuyện, tự ngẫm có duyệt, sửa trí nhớ bỏ sót. Bổ sung 09/12: chấm câu tách sang chuỗi 3.1 → Gemma → 3.5, Lym nhắn 1–3 tin mỗi lượt và bắt chuyện tối đa 3 lần khi anh im. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó 1b đã merge |
 | **Tiếp theo** | Viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |

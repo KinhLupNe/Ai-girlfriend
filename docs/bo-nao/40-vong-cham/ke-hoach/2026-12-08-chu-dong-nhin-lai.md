@@ -252,7 +252,7 @@ Chốt nội dung theo báo cáo `01-nghien-cuu/ca-tinh-rieng/`.
 - [ ] Làm; `npm test`; `npm run build`; thử thật tối đa 2 câu; commit.
 
 
-## Bổ sung 3: nhắn nhiều tin liên tiếp, bắt chuyện nhiều lần (09/12/2026, chờ anh duyệt)
+## Bổ sung 3: nhắn nhiều tin liên tiếp, bắt chuyện nhiều lần (09/12/2026, anh duyệt, đã làm)
 
 **Vì sao.** Anh muốn Lym trò chuyện như người: anh rủ nói chuyện thì Lym dẫn chuyện, kể chuyện của mình, hỏi cụ thể, nhắn 2–3 tin liền một lúc, và khi anh im thì bắt chuyện tiếp nhiều lần chứ không chỉ một. Anh đưa mẫu chat với một AI khác làm tham khảo (không chép vào repo). Anh chọn **cách A**: 1 lần gọi model, model viết sẵn 2–3 tin, app tách ra thành nhiều khung.
 

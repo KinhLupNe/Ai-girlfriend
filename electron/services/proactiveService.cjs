@@ -35,8 +35,12 @@ const MAX_USED_TOPICS = 200;
 const MIN = 60 * 1000;
 const SNOOZE_DEFAULT_MS = 60 * MIN;
 const CHAT_WINDOW_MS = 60 * MIN;
-const FOLLOWUP_MIN_MS = 2 * MIN;
-const FOLLOWUP_MAX_MS = 10 * MIN;
+// When he invited a chat and went quiet, Lym picks it up again up to three
+// times: 1, then 3, then 5 minutes apart (bổ sung 3, 09/12/2026).
+const FOLLOWUP_GAPS_MS = [1 * MIN, 3 * MIN, 5 * MIN];
+const MAX_FOLLOWUPS = FOLLOWUP_GAPS_MS.length;
+// A slot missed by this much (computer asleep, he left): the chat is over.
+const FOLLOWUP_LATE_MS = 10 * MIN;
 const FOLLOWUP_MIN_IDLE_SEC = 15;
 const BUDDY_WINDOW_MS = 3 * 60 * MIN;
 const BUDDY_MIN_MS = 2 * MIN;
@@ -101,6 +105,7 @@ function emptyState() {
     stopUntil: 0,
     chatUntil: 0,
     followUpAt: 0,
+    followUps: 0,
     buddyUntil: 0,
     buddyTimes: [],
     buddyGapMs: 0,
@@ -241,11 +246,13 @@ function canSpeak({
   if (mode === 'callback') return { ok: true, reason: 'ok', mode };
 
   if (mode === 'chat') {
-    if (Number(s.followUpAt) >= Number(lastUserAt) && Number(s.followUpAt) > 0) return no('followed_up');
-    if (silence < FOLLOWUP_MIN_MS) return no('chat_wait');
-    if (silence > FOLLOWUP_MAX_MS) return no('chat_over');
+    const done = followUpsSince(s, lastUserAt);
+    if (done >= MAX_FOLLOWUPS) return no('followups_done');
+    const waited = done === 0 ? silence : nowTs - Number(s.followUpAt);
+    if (waited < FOLLOWUP_GAPS_MS[done]) return no('chat_wait');
+    if (waited > FOLLOWUP_GAPS_MS[done] + FOLLOWUP_LATE_MS) return no('chat_over');
     if (idleSec < FOLLOWUP_MIN_IDLE_SEC) return no('busy');
-    return { ok: true, reason: 'ok', mode: 'followup' };
+    return { ok: true, reason: 'ok', mode: 'followup', followUpIndex: done + 1 };
   }
 
   if (mode === 'buddy') {
@@ -335,16 +342,15 @@ const KIND_LABEL = {
 const MODE_HEAD = {
   normal: [
     '[EM CHỦ ĐỘNG BẮT CHUYỆN — anh chưa nói gì, em tự mở lời; làm theo, không đọc ra]:',
-    '- Nói 1–2 câu ngắn, tự nhiên như nhắn tin cho người yêu.'
+    '- Nhắn 1–2 tin ngắn, mỗi tin một dòng, tự nhiên như nhắn tin cho người yêu.'
   ],
   callback: [
     '[ANH HẸN GIỜ NÀY RẢNH — em nhắn lại như đã hẹn; làm theo, không đọc ra]:',
     '- Hỏi nhẹ anh xong việc chưa, rảnh chưa, 1 câu; anh chưa rảnh thì thôi, không trách.'
   ],
   followup: [
-    '[ĐANG TRÒ CHUYỆN MÀ ANH IM VÀI PHÚT — em nối tiếp; làm theo, không đọc ra]:',
-    '- Nối mạch chuyện vừa rồi, hoặc góp chuyện của em ở dưới nếu có, 1 câu ngắn.',
-    '- Không hỏi "anh còn đó không", không hỏi dồn.'
+    '[ĐANG TRÒ CHUYỆN MÀ ANH IM MỘT LÚC — em bắt chuyện tiếp; làm theo, không đọc ra]:',
+    '- Không hỏi "anh còn đó không", không hỏi dồn, không lặp ý tin trước.'
   ],
   buddy: [
     '[ANH ĐANG LÀM VIỆC, EM NGỒI CÙNG — nói chuyện phiếm; làm theo, không đọc ra]:',
@@ -353,8 +359,16 @@ const MODE_HEAD = {
   ]
 };
 
-function buildProactiveBlock(topics = [], mode = 'normal') {
+// What each follow-up does, so three in a row do not sound the same (bổ sung 3).
+const FOLLOWUP_STEP = {
+  1: '- Lần 1: Nối mạch chuyện vừa rồi, hoặc kể chuyện của em ở dưới nếu có; 1–2 tin ngắn, mỗi tin một dòng.',
+  2: '- Lần 2: đổi sang một chuyện khác của em, hoặc hỏi anh một điều cụ thể bám chuyện lúc nãy; 1–2 tin ngắn, mỗi tin một dòng.',
+  3: '- Lần 3, lần cuối: nhẹ nhàng kiểu anh chắc đang bận, lát rảnh thì nói tiếp với em nhé; đúng 1 tin, rồi thôi.'
+};
+
+function buildProactiveBlock(topics = [], mode = 'normal', { followUpIndex = 1 } = {}) {
   const lines = [...(MODE_HEAD[mode] || MODE_HEAD.normal)];
+  if (mode === 'followup') lines.push(FOLLOWUP_STEP[followUpIndex] || FOLLOWUP_STEP[1]);
   lines.push('- Không nói "nhớ anh", không trách anh im lặng; anh không đáp cũng không sao.');
   if (topics.length > 0) {
     lines.push('- Có thể chọn MỘT chuyện hợp nhất dưới đây, đừng kể lể cả danh sách:');
@@ -364,15 +378,21 @@ function buildProactiveBlock(topics = [], mode = 'normal') {
     lines.push('- Không có chuyện gì để nhắc: hỏi han nhẹ việc anh đang làm.');
   }
   lines.push('- Thấy lúc này không nên làm phiền anh thì chỉ trả đúng [SILENT].');
-  // There is no line of his to appraise this turn (userAppraisal tag).
-  lines.push('- Lượt này anh chưa nói gì nên tag chấm câu cuối cùng ghi đúng [anh:binh_thuong|].');
   return lines.join('\n');
 }
 
-function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = [], mode = 'normal' } = {}) {
+// Follow-ups Lym already sent since his last line (old state files have
+// followUpAt but no count: one).
+function followUpsSince(state, lastUserAt = 0) {
+  const at = Number(state?.followUpAt) || 0;
+  if (!at || at < (Number(lastUserAt) || 0)) return 0;
+  return Math.max(1, Number(state?.followUps) || 0);
+}
+
+function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = [], mode = 'normal', lastUserAt = 0 } = {}) {
   const s = { ...emptyState(), ...state };
   const usedTopics = [...(Array.isArray(s.usedTopics) ? s.usedTopics : []), ...topicKeys].slice(-MAX_USED_TOPICS);
-  if (mode === 'followup') return { ...s, followUpAt: nowTs, usedTopics };
+  if (mode === 'followup') return { ...s, followUpAt: nowTs, followUps: followUpsSince(s, lastUserAt) + 1, usedTopics };
   if (mode === 'buddy') {
     const hourAgo = nowTs - 60 * MIN;
     return {

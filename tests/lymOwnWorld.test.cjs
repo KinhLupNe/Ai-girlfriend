@@ -106,3 +106,16 @@ test('thử thật: "chẳng ai cần anh" không được kéo ra mẩu về "A
   const b = core.pickSnippet({ personality: 'sweet', userText: 'kể cả hôm nay anh cũng đi làm', opinions: [], recentIds: [], turnIndex: 1 });
   assert.notEqual(b?.id, 'tat_to_mo');
 });
+
+test('bổ sung 3: đang trò chuyện (anh đã rủ) thì lượt nào cũng có một mẩu của em, kể cả lượt không khớp gì hay anh vừa chán; khủng hoảng thì không', () => {
+  const always = core.pickSnippet({ personality: 'sweet', userText: 'ừ', opinions: [], recentIds: [], turnIndex: 1, always: true });
+  assert.ok(always);
+  const buon = mood({ session: { isNew: false, turns: 3, fired: [], lastUserState: 'buon' }, totalTurns: 1 });
+  const chat = personaForTurn({ cfg, mood: buon, userText: 'ừ', nowTs: T0, chatMode: true });
+  assert.match(chat.situationBlock, /CHUYỆN CỦA EM/);
+  assert.ok(chat.snippetId);
+  const normal = personaForTurn({ cfg, mood: buon, userText: 'ừ', nowTs: T0 });
+  assert.doesNotMatch(normal.situationBlock, /CHUYỆN CỦA EM/);
+  const crisis = mood({ session: { isNew: false, turns: 3, fired: [], lastUserState: 'khung_hoang' } });
+  assert.doesNotMatch(personaForTurn({ cfg, mood: crisis, userText: 'ừ', nowTs: T0, chatMode: true }).situationBlock, /CHUYỆN CỦA EM/);
+});

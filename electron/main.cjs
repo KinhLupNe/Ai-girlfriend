@@ -1897,7 +1897,7 @@ function registerIpcHandlers() {
       check = proactive.canSpeak({ ...base, fullscreen });
     }
     if (!check.ok) {
-      if (check.reason === 'chat_over') {
+      if (check.reason === 'chat_over' || check.reason === 'followups_done') {
         // He went quiet for good: the chat is over, back to the normal pace.
         state = { ...state, chatUntil: 0 };
         store.write(state);
@@ -1928,7 +1928,7 @@ function registerIpcHandlers() {
     try {
       const result = await llmService.streamChatTurn({
         turnId: nowTs,
-        payload: { isGreeting: true, proactive: { topics, mode: check.mode } },
+        payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
         signal: controller.signal
       });
@@ -1941,13 +1941,13 @@ function registerIpcHandlers() {
         // A silent company line or follow-up still uses its slot: it costs a
         // model call, and the follow-up must not be retried every minute.
         if (check.mode === 'buddy' || check.mode === 'followup') {
-          state = proactive.afterProactive(store.read(), { nowTs, topicKeys: [], mode: check.mode });
+          state = proactive.afterProactive(store.read(), { nowTs, topicKeys: [], mode: check.mode, lastUserAt: lastUserTurnAt });
           store.write(state);
           nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
         }
         return { spoke: false, reason: 'model_silent', nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
       }
-      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key), mode: check.mode });
+      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key), mode: check.mode, lastUserAt: lastUserTurnAt });
       store.write(state);
       nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
       telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');

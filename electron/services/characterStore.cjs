@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { DATA_DIR, PERSONALITY_PROMPTS } = require('./configStore.cjs');
+const { DATA_DIR, PERSONALITY_PROMPTS, modernizePrompt } = require('./configStore.cjs');
 const { estimateTokens } = require('./usageTracker.cjs');
 const { normalizeVi, tokenizeVietnamese } = require('./contextAssembler.cjs');
 const { normalizeSliders } = require('./personaExpression.cjs');
@@ -166,7 +166,7 @@ function createCharacterStore({
       personality,
       systemPrompt:
         typeof raw.systemPrompt === 'string' && raw.systemPrompt.trim()
-          ? raw.systemPrompt
+          ? modernizePrompt(raw.systemPrompt)
           : globalCfg.systemPrompt || PERSONALITY_PROMPTS[personality] || PERSONALITY_PROMPTS.tsundere,
       vrmPath: typeof raw.vrmPath === 'string' ? raw.vrmPath : globalCfg.defaultVrmPath || '',
       voiceOverride: Boolean(raw.voiceOverride),

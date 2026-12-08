@@ -25,6 +25,7 @@ const userAppraisal = require('./userAppraisal.cjs');
 const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
 const appraisalService = require('./appraisalService.cjs');
+const { splitReplyMessages } = require('./replyMessages.cjs');
 
 // The end of a chat turn does not wait for the parallel appraisal: Lym's last
 // sentence is spoken only when the turn ends, so any wait delays her voice
@@ -154,7 +155,7 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
     '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
-    '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
+    '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: 1–3 tin ngắn, mỗi tin một dòng, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện, hỏi chuyện của em hay hai người đang tán gẫu thì 2–3 tin. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu phát hiện sự kiện/sở thích mới đáng nhớ về anh, thêm đúng 1 dòng cuối: [memory:tóm tắt ngắn 1 câu]. Nếu không có gì mới thì bỏ qua dòng [memory:...].'
   ].join('\n');
 }
@@ -172,7 +173,9 @@ function proactiveTurnInput(payload = {}, time = '') {
   const topics = Array.isArray(payload.proactive.topics) ? payload.proactive.topics : [];
   return {
     savedUserText: '(Em chủ động bắt chuyện)',
-    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics, payload.proactive.mode || 'normal')}`
+    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics, payload.proactive.mode || 'normal', {
+      followUpIndex: Number(payload.proactive.followUpIndex) || 1
+    })}`
   };
 }
 
@@ -744,8 +747,12 @@ async function streamChatTurn({
   const turnFlags = payload.isGreeting
     ? {}
     : moodService.turnFlags(payload.text || '', { mood: currentMood, nowTs: turnNow });
+  // Proactive mode right now: "chat" when he invited a conversation (bổ sung 3).
+  const pState = require('./proactiveStore.cjs').defaultStore().read();
+  const pMode = payload.isGreeting ? '' : proactiveService.modeOf(pState, turnNow, cfg);
   const persona = personaExpression.personaForTurn({
     cfg,
+    chatMode: pMode === 'chat',
     mood: currentMood,
     userText: payload.isGreeting ? '' : payload.text || '',
     isGreeting: Boolean(payload.isGreeting),
@@ -819,13 +826,7 @@ async function streamChatTurn({
     // on how to reply (stage 2.2I addendum). Not on greeting/proactive turns.
     situationBlock: [
       persona.situationBlock,
-      payload.isGreeting
-        ? ''
-        : (() => {
-            const pState = require('./proactiveStore.cjs').defaultStore().read();
-            const pNow = Date.now();
-            return proactiveService.conversationHint(proactiveService.modeOf(pState, pNow, cfg), pState, pNow);
-          })()
+      payload.isGreeting ? '' : proactiveService.conversationHint(pMode, pState, turnNow)
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -1152,10 +1153,12 @@ async function streamChatTurn({
   if (proactiveInput && proactiveShouldStaySilent(parsed)) {
     return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
   }
-  const finalReplyText = isSilentTurn ? '' : parsed.reply;
+  // 1–3 short messages, one per line (bổ sung 3): saved as one row, shown as bubbles.
+  const replyMessages = isSilentTurn ? [] : splitReplyMessages(parsed.reply);
+  const finalReplyText = replyMessages.join('\n');
   const savedAssistantContent = isSilentTurn
     ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
-    : parsed.reply;
+    : finalReplyText;
 
   memoryStore.appendMessages(
     [
@@ -1228,6 +1231,7 @@ async function streamChatTurn({
     targetCharId,
     targetConvId,
     reply: finalReplyText,
+    messages: replyMessages,
     silent: isSilentTurn,
     emotion: parsed.emotion,
     badge: `${badgePrefix} · ${parsed.emotion}`,
