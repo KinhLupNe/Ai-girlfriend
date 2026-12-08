@@ -336,9 +336,45 @@ function maybeRunBackgroundConsolidation(charId, convId) {
       if (res?.ok) {
         broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
+        maybeRunReflection(charId);
       }
     } catch (err) {
       telemetry.recordEvent('memory', `Auto-consolidation error: ${err.message}`, 'warn');
+    }
+  });
+}
+
+// After a consolidation: Lym looks back over the episode log and proposes up
+// to three insights about the two of them, which wait for his approval in
+// Settings (stage 2.2I). Background memory model chain, at most once a day.
+let reflectionRunning = false;
+function maybeRunReflection(charId) {
+  if (!charId || reflectionRunning) return;
+  const reflection = require('./services/reflectionService.cjs');
+  const store = reflection.defaultStore();
+  const cfg = loadEffectiveConfig();
+  const view = characterStore.getCharacterMemoryView(charId, null, cfg);
+  if (!reflection.shouldReflect({ episodes: view.episodes || [], store: store.read(charId), nowTs: Date.now() })) return;
+  reflectionRunning = true;
+  setImmediate(async () => {
+    try {
+      const res = await reflection.runReflection({
+        charId,
+        cfg,
+        charName: view.characterName || 'Lym',
+        store,
+        loadEpisodes: () => view.episodes || [],
+        loadCurrentSelf: () => require('./services/selfMemoryStore.cjs').read(charId)?.currentSelf?.text || ''
+      });
+      telemetry.recordEvent('memory', `Tự ngẫm: ${res.ok ? `${res.added} nhận định chờ duyệt` : `hoãn (${res.reason})`}`, res.ok ? 'info' : 'warn');
+      if (res.ok && res.added > 0) {
+        broadcastToWindows('memory:updated', memoryStore.loadMemory());
+        broadcastToWindows('chat:live-event', { type: 'insights', count: res.added });
+      }
+    } catch (err) {
+      telemetry.recordEvent('memory', `Tự ngẫm lỗi: ${err.message}`, 'warn');
+    } finally {
+      reflectionRunning = false;
     }
   });
 }

@@ -196,7 +196,8 @@ function assembleChatContext({
   coreBlock = '',
   toolsHint = '',
   nowInfo,
-  selfMemory = null
+  selfMemory = null,
+  reflections = []
 } = {}) {
   const name = cfg.characterName || 'Lym';
   const basePrompt = (
@@ -277,6 +278,10 @@ function assembleChatContext({
     expressionBlock || '',
     currentSelfBlock,
     selfBlock,
+    // What Lym concluded about the two of them, approved by him (stage 2.2I).
+    Array.isArray(reflections) && reflections.length
+      ? `[EM NGẪM VỀ HAI ĐỨA — điều em rút ra, anh đã đồng ý; dùng tự nhiên, không đọc ra]:\n${reflections.map((x) => `- ${x}`).join('\n')}`
+      : '',
     `[TRÍ NHỚ LÕI VỀ ANH]:\n${factsBlock}${episodesBlock}${localSummaryBlock}${sceneBlock}`,
     toolsHint ? `\n${toolsHint}` : '',
     '',

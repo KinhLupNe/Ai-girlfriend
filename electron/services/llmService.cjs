@@ -23,6 +23,7 @@ const usageTracker = require('./usageTracker.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const userAppraisal = require('./userAppraisal.cjs');
 const proactiveService = require('./proactiveService.cjs');
+const reflectionService = require('./reflectionService.cjs');
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -739,7 +740,9 @@ async function streamChatTurn({
     coreBlock: persona.coreBlock,
     toolsHint,
     nowInfo,
-    selfMemory
+    selfMemory,
+    // Insights he approved (stage 2.2I); pending ones never reach the prompt.
+    reflections: reflectionService.approvedForPrompt(reflectionService.defaultStore().read(targetCharId))
   });
   // Counts only: never the situation names or anything he said.
   telemetry.recordEvent(

@@ -163,7 +163,8 @@ function buildLiveSystemInstruction({
   weatherText = '',
   sceneSummary = '',
   selfMemory = null,
-  mood = null
+  mood = null,
+  reflections = []
 } = {}) {
   // Live loads the prompt once per connection: the core plus fixed rules
   // instead of per-turn situation lines (stage 2.2K, spec 8.6).
@@ -178,7 +179,8 @@ function buildLiveSystemInstruction({
     moodBlock,
     expressionBlock: persona.expressionBlock,
     coreBlock: persona.coreBlock,
-    toolsHint
+    toolsHint,
+    reflections
   });
 
   const baseText = String(assembled.systemInstruction || '')
@@ -355,6 +357,9 @@ class LiveSessionManager {
       moodBlock: moodService.formatMoodPromptBlock(currentMood),
       toolsHint,
       selfMemory: memoryStore.loadSelfMemoryForPrompt(this.activeCharId, ''),
+      reflections: require('./reflectionService.cjs').approvedForPrompt(
+        require('./reflectionService.cjs').defaultStore().read(this.activeCharId)
+      ),
       mood: currentMood
     });
     const liveConfig = buildLiveConnectConfig({

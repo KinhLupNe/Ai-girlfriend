@@ -180,3 +180,12 @@ test('khối an toàn đứng trước dòng tình huống và thẻ nhắc vai 
   const img = buildTurnMessages({ systemInstruction: 's', userContent: [{ type: 'text', text: 'câu anh' }], personaCard: 'THẺ', safetyBlock: 'AN TOÀN' });
   assert.deepEqual(img.at(-1).content.map((p) => p.text), ['AN TOÀN', 'THẺ', 'câu anh']);
 });
+
+test('nhận định đã duyệt vào prompt trong khối riêng; không có thì không có khối', () => {
+  const nowInfo = { time: '15:00', date: '2026-12-08' };
+  const withR = assembleChatContext({ cfg: { personality: 'sweet' }, memory: {}, nowInfo, reflections: ['Anh hay gọi em là Mèo lúc em dỗi'] });
+  assert.match(withR.systemInstruction, /\[EM NGẪM VỀ HAI ĐỨA/);
+  assert.match(withR.systemInstruction, /- Anh hay gọi em là Mèo lúc em dỗi/);
+  const none = assembleChatContext({ cfg: { personality: 'sweet' }, memory: {}, nowInfo });
+  assert.doesNotMatch(none.systemInstruction, /EM NGẪM VỀ HAI ĐỨA/);
+});
