@@ -470,6 +470,21 @@ test('2.2L: lô chỉ có lời khách → không gọi model, con trỏ vẫn t
   assert.equal(ctx.store.getCharacterMemoryView(ctx.charId, ctx.convId, ctx.cfg).facts.length, 0);
 });
 
+test('2.2L: gợi ý ghi nhớ xếp trong lô chỉ có lời khách không vào lượt trích sau của anh', async () => {
+  const ctx = setup({ messages: GUEST_TURN(NOW - 2000) });
+  // The chat model's newMemory from the guest turn, queued without a speaker.
+  ctx.store.queueMemoryHint(ctx.charId, ctx.convId, 'Bác hay bị đau lưng', ctx.cfg);
+  const first = caller('{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  await runExtract(ctx, first);
+  assert.equal(first.calls.length, 0);
+  ctx.store.appendConversationMessages(TURN('mai anh đi khám răng', 'em nhắc anh nhé', NOW - 1000), ctx.charId, ctx.convId, ctx.cfg);
+  const next = caller('{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  await runExtract(ctx, next);
+  const sent = next.calls[0].messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(sent, /đau lưng/);
+  assert.match(sent, /mai anh đi khám răng/);
+});
+
 test('2.2L: hội thoại chỉ có anh → bản chép trích fact giống hệt trước', () => {
   const rows = [
     { role: 'user', content: 'hôm nay anh mệt quá', time: '20:00', ts: 1 },

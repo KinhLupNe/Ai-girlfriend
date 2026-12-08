@@ -240,9 +240,12 @@ async function extractConversation({
     }
 
     // A batch of guests' lines only (2.2L): nothing of his to read. Mark it
-    // read without calling the model; pending hints wait for his next lines.
+    // read without calling the model, and drop the pending hints too: hints
+    // carry no speaker and these came from the guests' turns, so they must
+    // never reach his next extraction (closed side: rarely loses one of his).
     if (!slice.messages.some(isOwnerOnlyRow)) {
       store.setExtractionCursor(targetCharId, targetConvId, slice.lastTs, cfg);
+      store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
       return { ok: true, skipped: true, reason: 'guests_only', userOpsApplied: 0, selfOpsApplied: 0 };
     }
 

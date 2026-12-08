@@ -1448,6 +1448,7 @@ async function streamChatTurn({
 
   if (parsed.newMemory && memory.shareLongTermMemory !== false) {
     // Only a hint: the background extraction pass decides what really gets stored.
+    // Restricted (guest) turns must not queue hints: hints carry no speaker (2.2L; Task 9 enforces it).
     characterStore.queueMemoryHint(targetCharId, targetConvId, parsed.newMemory);
   }
 
