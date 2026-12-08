@@ -4,6 +4,7 @@ const characterStore = require('./characterStore.cjs');
 const contextAssembler = require('./contextAssembler.cjs');
 const personaExpression = require('./personaExpression.cjs');
 const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
+const wellbeingStore = require('./wellbeingStore.cjs');
 const moodService = require('./moodService.cjs');
 const screenService = require('./screenService.cjs');
 const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog } = require('./resilience.cjs');
@@ -703,7 +704,8 @@ async function streamChatTurn({
     isGreeting: Boolean(payload.isGreeting),
     nowTs: turnNow,
     selfItems: selfMemory?.items || [],
-    flags: turnFlags
+    flags: turnFlags,
+    wellbeing: wellbeingStore.defaultStore().view(turnNow)
   });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
@@ -759,7 +761,8 @@ async function streamChatTurn({
     historyMessages,
     userContent,
     personaCard: persona.personaCard,
-    situationBlock: persona.situationBlock
+    situationBlock: persona.situationBlock,
+    safetyBlock: persona.safetyBlock
   });
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
@@ -1115,9 +1118,17 @@ async function streamChatTurn({
     llmMoodSignal: parsed.moodSignal,
     isGreeting: Boolean(payload.isGreeting),
     firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt,
-    situationIds: persona.situationIds,
+    situationIds: persona.safetyNudge === 'rest' ? [...persona.situationIds, 'rest'] : persona.situationIds,
     poutUsed: persona.poutUsed
   });
+  // Safety pack (2.2I-AT): count his turn; remember which nudge was used.
+  if (!payload.isGreeting) {
+    const wb = wellbeingStore.defaultStore();
+    wb.recordTurn(turnNow);
+    if (['worry', 'sleep', 'usage'].includes(persona.safetyNudge)) wb.markNudged(persona.safetyNudge, turnNow);
+  }
+  if (persona.crisis) telemetry.recordEvent('llm', 'safety: crisis', 'warn');
+  else if (persona.safetyNudge) telemetry.recordEvent('llm', `safety: nudge ${persona.safetyNudge}`, 'info');
   recordRelationshipEvents({
     charId: targetCharId,
     convId: targetConvId,
@@ -1136,6 +1147,7 @@ async function streamChatTurn({
     newMemory: parsed.newMemory,
     mood: updatedMood,
     isFarewell: Boolean(updatedMood?.isFarewell),
+    crisis: Boolean(persona.crisis),
     toolsUsed,
     attachedScreen,
     firstTokenMs,

@@ -134,6 +134,14 @@ function broadcastToWindows(channel, payload) {
   });
 }
 
+// Fixed support card (2.2I-AT): chat window and HUD, independent of the model.
+function showSupportCard() {
+  const card = require('./services/safety.cjs').SUPPORT_CARD;
+  if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat:live-event', { type: 'support_card', card });
+  if (!hudWindow || hudWindow.isDestroyed()) createHudWindow();
+  if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'support' });
+}
+
 function notifyFallback(moduleName, res) {
   if (!res?.usedFallback) return;
   broadcastToWindows('ops:notice', {
@@ -1363,6 +1371,7 @@ function registerIpcHandlers() {
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
+      if (result.crisis) showSupportCard();
       notifyFallback('llm', result);
       maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
         isFarewell: Boolean(result.isFarewell)
@@ -1390,6 +1399,7 @@ function registerIpcHandlers() {
         cfg
       });
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
+      if (res?.crisis) showSupportCard();
       return res;
     } catch (err) {
       telemetry.recordError({ module: 'llm', message: err.message });
@@ -1698,6 +1708,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('usage:get', () => usageTracker.getSummary(loadConfig()));
+  ipcMain.handle('wellbeing:get', () => require('./services/wellbeingStore.cjs').defaultStore().view(Date.now()));
   ipcMain.handle('usage:reset', () => {
     usageTracker.reset();
     return usageTracker.getSummary(loadConfig());
@@ -1705,7 +1716,10 @@ function registerIpcHandlers() {
 
   // Live Mode (Gemini 3.8 Live)
   liveService.configureCallbacks({
-    onEvent: (evt) => broadcastToWindows('live:event', evt),
+    onEvent: (evt) => {
+      broadcastToWindows('live:event', evt);
+      if (evt?.type === 'support_card') showSupportCard();
+    },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('vrm:tool-action', { turnId: 'live', ...action });

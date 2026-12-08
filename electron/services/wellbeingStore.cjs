@@ -158,7 +158,21 @@ function createWellbeingStore({ dataDir } = {}) {
   return { recordTurn, markNudged, view };
 }
 
+let sharedStore = null;
+// The app's store writes data/wellbeing.json; under node --test it uses a temp
+// folder so tests never touch real data.
+function defaultStore() {
+  if (!sharedStore) {
+    const dataDir = process.env.NODE_TEST_CONTEXT
+      ? fs.mkdtempSync(path.join(require('os').tmpdir(), 'lym-wellbeing-'))
+      : require('./configStore.cjs').DATA_DIR;
+    sharedStore = createWellbeingStore({ dataDir });
+  }
+  return sharedStore;
+}
+
 module.exports = {
+  defaultStore,
   LATE_START_MIN,
   LATE_END_MIN,
   LATE_TURNS_FOR_NIGHT,

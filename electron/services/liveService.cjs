@@ -6,6 +6,16 @@ const characterStore = require('./characterStore.cjs');
 const { recordRelationshipEvents } = require('./relationshipEvents.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const telemetry = require('./telemetry.cjs');
+const safety = require('./safety.cjs');
+const wellbeingStore = require('./wellbeingStore.cjs');
+
+// His finished Live line: a self-harm signal shows the fixed support card
+// (2.2I-AT). Returns whether it did.
+function handleInputTranscript(text, emit) {
+  if (!safety.detectCrisis(text)) return false;
+  emit({ type: 'support_card', card: safety.SUPPORT_CARD });
+  return true;
+}
 
 let sdkModulePromise = null;
 async function loadGenAiSdk() {
@@ -519,6 +529,12 @@ class LiveSessionManager {
       }
       if (rows.length > 0) {
         memoryStore.appendMessages(rows, this.activeCharId, this.activeConvId);
+        if (userText) {
+          wellbeingStore.defaultStore().recordTurn(Date.now());
+          if (handleInputTranscript(userText, (evt) => this._emit(evt))) {
+            telemetry.recordEvent('live', 'safety: crisis', 'warn');
+          }
+        }
         const updatedMood = moodService.updateAfterTurn({
           charId: this.activeCharId,
           personality: this.activeCfg.personality,
@@ -803,6 +819,7 @@ module.exports = {
   convertToolsToGeminiLive,
   buildLiveToolsHint,
   buildLiveSystemInstruction,
+  handleInputTranscript,
   buildLiveConnectConfig,
   configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
   connect: (cfg, opts) => liveSession.connect(cfg, opts),
