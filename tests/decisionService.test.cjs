@@ -38,7 +38,7 @@ test('gọi Decision: đúng địa chỉ, đúng model; trả kết quả kèm 
     seen = { url, body: JSON.parse(opts.body), key: opts.headers['x-goog-api-key'] };
     return { ok: true, status: 200, json: async () => ({ answers: answers(0.97, 'youtube') }) };
   };
-  const r = await ds.decideAction({ cfg: { llmApiKey: 'k-test' }, history: [], userText: 'bật nhạc đi', fetchImpl });
+  const r = await ds.decideAction({ cfg: { llmApiKey: 'k-test', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' }, history: [], userText: 'bật nhạc đi', fetchImpl });
   assert.match(seen.url, /\/v1beta\/decisions$/);
   assert.equal(seen.body.model, 'gemini-decision-1');
   assert.deepEqual(Object.keys(seen.body.questions), ['asks_action', 'which_tool']);
@@ -49,14 +49,32 @@ test('gọi Decision: đúng địa chỉ, đúng model; trả kết quả kèm 
 });
 
 test('lỗi 503, quá giờ, JSON hỏng, tắt trong Cài đặt, không có key hay câu trống: trả null, không ném lỗi', async () => {
-  const cfg = { llmApiKey: 'k' };
+  const cfg = { llmApiKey: 'k', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' };
   assert.equal(await ds.decideAction({ cfg, userText: 'x', fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) }), null);
   assert.equal(await ds.decideAction({ cfg, userText: 'x', fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('hỏng'); } }) }), null);
   assert.equal(await ds.decideAction({ cfg, userText: 'x', timeoutMs: 20, fetchImpl: () => new Promise(() => {}) }), null);
   let called = false;
   const spy = async () => ((called = true), { ok: true, json: async () => ({}) });
   assert.equal(await ds.decideAction({ cfg: { ...cfg, actionDecisionEnabled: false }, userText: 'x', fetchImpl: spy }), null);
-  assert.equal(await ds.decideAction({ cfg: {}, userText: 'x', fetchImpl: spy }), null);
+  assert.equal(await ds.decideAction({ cfg: { llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' }, userText: 'x', fetchImpl: spy }), null);
   assert.equal(await ds.decideAction({ cfg, userText: '   ', fetchImpl: spy }), null);
   assert.equal(called, false);
+});
+
+test('rà soát 5: chỉ gọi Decision khi đang dùng Gemini (không gửi key OpenRouter sang Google)', async () => {
+  let called = false;
+  const spy = async () => ((called = true), { ok: true, json: async () => ({}) });
+  assert.equal(await ds.decideAction({ cfg: { llmApiKey: 'sk-or-x', llmBaseUrl: 'https://openrouter.ai/api/v1' }, userText: 'bật nhạc', fetchImpl: spy }), null);
+  assert.equal(called, false);
+});
+
+test('rà soát 10: mỗi lần gọi Decision được đếm vào bộ định tuyến', async () => {
+  const recorded = [];
+  await ds.decideAction({
+    cfg: { llmApiKey: 'k', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+    userText: 'bật nhạc',
+    router: { record: (m) => recorded.push(m) },
+    fetchImpl: async () => ({ ok: true, json: async () => ({ answers: { asks_action: { noul: 0.9 }, which_tool: { choice: 'youtube' } } }) })
+  });
+  assert.deepEqual(recorded, ['gemini-decision-1']);
 });

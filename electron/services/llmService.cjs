@@ -431,7 +431,9 @@ async function runSingleLlmStreamRequest({
   firstChunkTimeoutMs = 0,
   onStarted = null,
   // 'required' when Decision 1 saw him ask for a job (2.2M).
-  toolChoice = null
+  toolChoice = null,
+  // Called with the tool name as soon as a tool call starts streaming (2.2M).
+  onToolCall = null
 }) {
   const endpoint = `${target.baseUrl}/chat/completions`;
   let started = false;
@@ -608,7 +610,14 @@ async function runSingleLlmStreamRequest({
                 }
                 const entry = toolCallMap.get(idx);
                 if (tc?.id) entry.id = tc.id;
-                if (tc?.function?.name) entry.function.name += tc.function.name;
+                if (tc?.function?.name) {
+                  entry.function.name += tc.function.name;
+                  try {
+                    onToolCall?.(entry.function.name);
+                  } catch {
+                    // only a hint
+                  }
+                }
                 if (typeof tc?.function?.arguments === 'string') {
                   entry.function.arguments += tc.function.arguments;
                 }
@@ -674,12 +683,21 @@ function canSkipFollowUpRound(toolCalls = [], content = '') {
 //   extra_forced_round he asks, the round ended without a tool call: one more round forcing it
 //   block_tools        he asks nothing but the model calls a tool (PowerShell has its own confirm box)
 //   none               anything else, including no decision (off, failed, late)
-function actionGate({ decision, emittedText = false, toolCalls = [], roundDone = false } = {}) {
+function actionGate({ decision, emittedText = false, toolCalls = [], roundDone = false, lastText = '' } = {}) {
   if (!decision) return 'none';
-  const names = (Array.isArray(toolCalls) ? toolCalls : []).map((c) => c?.function?.name).filter(Boolean);
+  // A gesture is not a job (rà soát 2.2M).
+  const names = (Array.isArray(toolCalls) ? toolCalls : [])
+    .map((c) => c?.function?.name)
+    .filter((n) => n && n !== 'vrm_action');
   if (decision.asks) {
+    const family = TOOL_FAMILIES[decision.family] || [];
+    if (names.some((n) => family.includes(n))) return 'none';
+    if (roundDone) {
+      // She is asking him back to be sure ("anh muốn nghe bài gì?"): let him answer.
+      if (/\?\s*$/.test(String(lastText || '').trim())) return 'none';
+      return 'extra_forced_round';
+    }
     if (names.length) return 'none';
-    if (roundDone) return 'extra_forced_round';
     return emittedText ? 'none' : 'restart_forced';
   }
   return names.some((n) => n !== 'run_powershell') ? 'block_tools' : 'none';
@@ -735,7 +753,14 @@ async function streamChatTurn({
   }
   const waitActionDecision = async (ms) => {
     if (actionDecision !== undefined) return actionDecision;
-    await Promise.race([actionDecisionPromise.then(() => {}, () => {}), new Promise((r) => setTimeout(r, ms))]);
+    let timer = null;
+    await Promise.race([
+      actionDecisionPromise.then(() => {}, () => {}),
+      new Promise((r) => {
+        timer = setTimeout(r, ms);
+      })
+    ]);
+    clearTimeout(timer);
     return actionDecision === undefined ? null : actionDecision;
   };
   tr('context', { state: 'running' });
@@ -990,6 +1015,9 @@ async function streamChatTurn({
       let gateDone = false;
       let forceFamily = null;
       let blockTools = false;
+      let noToolsNext = false;
+      let inForcedExtra = false;
+      let nudgeIndex = -1;
       const familyTools = (fam) => enabledTools.filter((t) => (TOOL_FAMILIES[fam] || []).includes(t.function.name));
       let notedFirstText = false;
       const emitDelta = (delta) => {
@@ -1013,6 +1041,12 @@ async function streamChatTurn({
           gateDone = true;
           noteModel({ type: 'decision_force', family: actionDecision.family });
         }
+        // After blocking a job he did not ask for, the next round gets no tools.
+        if (noToolsNext) {
+          roundTools = [];
+          noToolsNext = false;
+        }
+        inForcedExtra = Boolean(forceFamily) && round > 0;
         if (forceFamily && allowTools) {
           const ft = familyTools(forceFamily);
           if (ft.length) {
@@ -1025,10 +1059,11 @@ async function streamChatTurn({
         const roundCtrl = new AbortController();
         const unlinkRound = linkSignal(roundCtrl, signal);
         let restartWanted = false;
+        const roundSawTools = [];
         if (round === 0 && !gateDone && allowTools && !roundChoice) {
           onActionDecision = () => {
             if (gateDone) return;
-            const g = actionGate({ decision: actionDecision, emittedText: emittedAnyDelta, toolCalls: [], roundDone: false });
+            const g = actionGate({ decision: actionDecision, emittedText: emittedAnyDelta, toolCalls: roundSawTools.map((name) => ({ function: { name } })), roundDone: false });
             if (g === 'restart_forced' && familyTools(actionDecision.family).length) {
               gateDone = true;
               restartWanted = true;
@@ -1046,6 +1081,7 @@ async function streamChatTurn({
             messages: convoMessages,
             tools: roundTools,
             toolChoice: roundChoice,
+            onToolCall: (name) => roundSawTools.push(name),
             signal: roundCtrl.signal,
             startedAt,
             onDelta: emitDelta,
@@ -1080,18 +1116,33 @@ async function streamChatTurn({
                 })
               : await requestOnce();
         } catch (err) {
-          if (restartWanted && !signal?.aborted) {
+          if (inForcedExtra && !signal?.aborted) {
+            // The extra round forcing the tool failed: keep the reply already shown.
+            noteModel({ type: 'text', text: `vòng bắt gọi lỗi (${shortError(err?.message)}) → giữ câu trả lời trước` });
+            break;
+          } else if (restartWanted && !signal?.aborted) {
             // Decision 1: he asked for a job and nothing was said yet. Resend forcing it.
             noteModel({ type: 'decision_restart', family: actionDecision.family });
-            res = await runSingleLlmStreamRequest({
-              target,
-              messages: convoMessages,
-              tools: familyTools(actionDecision.family),
-              toolChoice: 'required',
-              signal,
-              startedAt,
-              onDelta: emitDelta
-            });
+            defaultRouter.record(target.model);
+            const resend = (extra = {}) =>
+              runSingleLlmStreamRequest({
+                target,
+                messages: convoMessages,
+                tools: familyTools(actionDecision.family),
+                toolChoice: 'required',
+                signal,
+                startedAt,
+                onDelta: emitDelta,
+                firstChunkTimeoutMs: fallbackTarget ? FIRST_CHUNK_MS : 0,
+                ...extra
+              });
+            try {
+              res = await resend();
+            } catch (err2) {
+              // Provider refuses tool_choice 'required': resend with the tools, model decides.
+              if (err2?.status === 400 && !signal?.aborted) res = await resend({ toolChoice: 'auto' });
+              else throw err2;
+            }
           } else if (
             allowTools &&
             round === 0 &&
@@ -1146,10 +1197,10 @@ async function streamChatTurn({
           } else {
             throw err;
           }
+        } finally {
+          onActionDecision = null;
+          unlinkRound();
         }
-
-        onActionDecision = null;
-        unlinkRound();
 
         if (res.usage) {
           streamUsage.prompt_tokens += Number(res.usage.prompt_tokens || 0);
@@ -1172,11 +1223,14 @@ async function streamChatTurn({
         // 2.2M: round 0 done. Wait briefly for the decision if it is still out.
         if (round === 0 && !gateDone && allowTools && enabledTools.length && !forcedTextFallback) {
           gateDone = true;
-          const d = await waitActionDecision(1200);
-          const g = actionGate({ decision: d, emittedText: emittedAnyDelta, toolCalls: res.toolCalls || [], roundDone: true });
+          // Short wait only: her text is already on screen; the last sentence is
+          // spoken when the turn ends (rà soát 2.2M: 1.2 s was too long).
+          const d = await waitActionDecision(600);
+          const g = actionGate({ decision: d, emittedText: emittedAnyDelta, toolCalls: res.toolCalls || [], roundDone: true, lastText: res.content });
           if (g === 'extra_forced_round' && familyTools(d.family).length && round < maxRounds) {
             noteModel({ type: 'decision_extra', family: d.family });
             convoMessages.push({ role: 'assistant', content: res.content || '' });
+            nudgeIndex = convoMessages.length;
             convoMessages.push({
               role: 'user',
               content: '(Nhắc của hệ thống: anh vừa nhờ em làm việc này. Gọi công cụ ngay bây giờ, không cần nói lại.)'
@@ -1184,7 +1238,10 @@ async function streamChatTurn({
             forceFamily = d.family;
             continue;
           }
-          if (g === 'block_tools') blockTools = true;
+          if (g === 'block_tools') {
+            blockTools = true;
+            noToolsNext = true;
+          }
         }
 
         if (
@@ -1207,6 +1264,11 @@ async function streamChatTurn({
         }
         if (Array.isArray(res.reasoningDetails) && res.reasoningDetails.length > 0) {
           assistantMsg.reasoning_details = res.reasoningDetails;
+        }
+        // The forced call came: drop the system nudge so later rounds do not repeat the job.
+        if (nudgeIndex >= 0) {
+          convoMessages.splice(nudgeIndex, 1);
+          nudgeIndex = -1;
         }
         convoMessages.push(assistantMsg);
 

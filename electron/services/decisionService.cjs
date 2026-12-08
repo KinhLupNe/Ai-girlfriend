@@ -49,14 +49,34 @@ function parseActionDecision(answers) {
   return { asks, family: asks ? family : 'none', confidence: Math.round(Math.max(p, 1 - p) * 100) / 100 };
 }
 
-async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl = globalThis.fetch, timeoutMs = 3000 } = {}) {
+// The Gemini key: the chat key when chat runs on Gemini, else the Live key.
+// Never send another provider's key to Google (rà soát 2.2M).
+function geminiKeyOf(cfg = {}) {
+  if (/generativelanguage\.googleapis\.com/i.test(String(cfg.llmBaseUrl || ''))) return String(cfg.llmApiKey || '').trim();
+  return String(cfg.liveApiKey || '').trim();
+}
+
+function defaultRouter() {
+  try {
+    return require('./modelRouter.cjs').defaultRouter;
+  } catch {
+    return null;
+  }
+}
+
+async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl = globalThis.fetch, timeoutMs = 3000, router = defaultRouter() } = {}) {
   if (cfg.actionDecisionEnabled === false) return null;
-  const key = String(cfg.llmApiKey || '').trim();
+  const key = geminiKeyOf(cfg);
   if (!key || !String(userText || '').trim() || typeof fetchImpl !== 'function') return null;
   const t0 = Date.now();
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   let timer = null;
   try {
+    try {
+      router?.record?.(DECISION_MODEL);
+    } catch {
+      // counting is only a hint
+    }
     const call = fetchImpl(DECISIONS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -88,5 +108,6 @@ module.exports = {
   ACTION_QUESTIONS,
   buildDecisionInput,
   parseActionDecision,
+  geminiKeyOf,
   decideAction
 };

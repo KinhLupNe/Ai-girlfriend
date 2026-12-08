@@ -31,3 +31,15 @@ test('Decision lỗi, tắt hay chưa về: không can thiệp gì, chạy như 
   assert.equal(actionGate({ decision: null, emittedText: false, toolCalls: [call('youtube_action')], roundDone: true }), 'none');
   assert.equal(actionGate({ decision: undefined, emittedText: false, toolCalls: [], roundDone: false }), 'none');
 });
+
+test('rà soát 1: cử chỉ nhân vật không tính là "đã làm việc"; anh nhờ YouTube mà Lym chỉ gọi công cụ khác nhóm thì vẫn bắt gọi', () => {
+  const gesture = [{ function: { name: 'vrm_action' } }];
+  assert.equal(actionGate({ decision: not, emittedText: false, toolCalls: gesture, roundDone: true }), 'none');
+  assert.equal(actionGate({ decision: asks, emittedText: true, toolCalls: gesture, roundDone: true }), 'extra_forced_round');
+  assert.equal(actionGate({ decision: asks, emittedText: true, toolCalls: [{ function: { name: 'web_search' } }], roundDone: true }), 'extra_forced_round');
+});
+
+test('rà soát 8: Lym đang hỏi lại cho rõ (câu kết bằng dấu hỏi) thì không ép gọi', () => {
+  assert.equal(actionGate({ decision: asks, emittedText: true, toolCalls: [], roundDone: true, lastText: 'Anh muốn nghe bài gì nè?' }), 'none');
+  assert.equal(actionGate({ decision: asks, emittedText: true, toolCalls: [], roundDone: true, lastText: 'Để em bật nha.' }), 'extra_forced_round');
+});

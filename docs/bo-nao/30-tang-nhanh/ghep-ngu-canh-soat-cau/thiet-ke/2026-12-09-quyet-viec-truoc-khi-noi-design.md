@@ -90,3 +90,13 @@ Vì vậy **không** đổi phần chấm câu.
 - Ngưỡng "có nhờ" là 0,5, theo số đo. Để thành hằng số, sau này chỉnh được.
 - Không đưa `run_powershell` vào nhóm nào, vì lệnh máy tính cần anh xác nhận riêng, không nên bị ép gọi.
 - Tài liệu đặt ở `30-tang-nhanh/ghep-ngu-canh-soat-cau/`, là thư mục của K7 và K8 trong README bộ não.
+
+## Sửa sau rà soát (09/12/2026)
+
+- Cử chỉ nhân vật (`vrm_action`) không tính là "đã làm việc"; anh nhờ YouTube thì chỉ coi là đã làm khi có công cụ đúng nhóm.
+- Vòng bắt gọi thêm mà lỗi thì giữ câu trả lời đã hiện, không làm hỏng lượt.
+- Gửi lại sau khi huỷ có đủ bảo vệ như vòng đầu: đếm lượt, cắt sớm khi model im, nhà cung cấp không nhận `required` thì gửi lại để model tự quyết.
+- Model đang gửi lệnh công cụ thì không huỷ.
+- Decision chỉ gọi khi dùng Gemini (không gửi key OpenRouter sang Google); mỗi lần gọi được đếm vào bộ định tuyến.
+- **Quyết định người làm:** Decision chưa về khi vòng đầu đã xong thì đợi tối đa **0,6 giây** (thiết kế ban đầu ghi "không đợi"). Lý do: không đợi thì mất hẳn trường hợp Lym nói "để em bật" mà không bật; chữ đã hiện nên anh không thấy chậm, chỉ câu cuối được đọc muộn tối đa 0,6 giây.
+- Chặn công cụ xong thì vòng sau không gửi công cụ; lời nhắc bắt gọi bị bỏ khi đã gọi; Lym hỏi lại (câu kết bằng "?") thì không ép.
