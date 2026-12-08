@@ -13,6 +13,13 @@ const { runWithRetryAndFallback, runHedged, isUserAborted, createStallWatchdog }
 // before we give up on it: the primary switches to the fallback, the fallback
 // gets one quick second try (measured p50 ≈ 3s on Gemini Flash Lite).
 const FIRST_CHUNK_MS = 8000;
+// The automatic retry waits longer: under overload the main model is slow, not dead.
+const PATIENT_FIRST_CHUNK_MS = 20000;
+
+function firstChunkTimeoutFor({ hasFallback = false, round = 0, patient = false } = {}) {
+  if (!hasFallback || round !== 0) return 0;
+  return patient ? PATIENT_FIRST_CHUNK_MS : FIRST_CHUNK_MS;
+}
 // The fallback model sometimes hangs on Google's side. If it has not started
 // answering after this long, send one more identical request alongside it and
 // use whichever answers first (costs one extra request, only on slow turns).
@@ -653,7 +660,10 @@ async function streamChatTurn({
   signal,
   onDelta,
   onToolEvent,
-  onVrmAction
+  onVrmAction,
+  // The one automatic retry after an overload: try the main model even if it is
+  // resting, and wait longer for its first words.
+  patient = false
 }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
@@ -850,6 +860,7 @@ async function streamChatTurn({
     maxRetries: cfg.resilienceMaxRetries ?? 1,
     signal,
     router: defaultRouter,
+    ignoreCooldown: Boolean(patient),
     canRetry: () => !emittedAnyDelta && toolsUsed.length === 0,
     onEvent: (evt) => {
       if (evt.type === 'retry') {
@@ -902,7 +913,7 @@ async function streamChatTurn({
             onDelta: emitDelta,
             // Only the first round may fail fast: later rounds already showed
             // text or ran tools, so cutting them would repeat work.
-            firstChunkTimeoutMs: fallbackTarget && round === 0 ? FIRST_CHUNK_MS : 0,
+            firstChunkTimeoutMs: firstChunkTimeoutFor({ hasFallback: Boolean(fallbackTarget), round, patient }),
             ...extra
           });
         try {
@@ -1522,6 +1533,7 @@ module.exports = {
   proactiveTurnInput,
   isSilentReply,
   proactiveShouldStaySilent,
+  firstChunkTimeoutFor,
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
