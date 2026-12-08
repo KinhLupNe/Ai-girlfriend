@@ -5,8 +5,9 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 ## Đọc trước tiên
 
 1. **`docs/ROADMAP.md`**: kế hoạch tổng. Mục "Đang làm" cho biết tính năng nào đang dở, ở nhánh nào, còn task nào.
-2. Thiết kế và kế hoạch của tính năng đang làm, theo link trong ROADMAP.
-3. Sổ tiến độ ở `.superpowers/sdd/<tên kế hoạch>/progress.md`, nếu có. Task có dòng `Task N: complete` là đã xong, đừng làm lại. Kiểm tra thêm bằng `git log`.
+2. **`docs/bo-nao/KE-HOACH-TONG.md`**: kế hoạch tổng của bộ não, trọng tâm dự án. Cho biết đang ở giai đoạn nào, bước kế là gì.
+3. Thiết kế và kế hoạch của tính năng đang làm, theo link trong hai file trên.
+4. Sổ tiến độ ở `.superpowers/sdd/<tên kế hoạch>/progress.md`, nếu có. Task có dòng `Task N: complete` là đã xong, đừng làm lại. Kiểm tra thêm bằng `git log`.
 
 ## Quy trình mỗi tính năng
 
@@ -17,6 +18,8 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 5. **Báo cáo hoàn thành** → `docs/bao-cao/YYYY-MM-DD-<mã chặng>-<tên>.md` (mã chặng theo ROADMAP, ví dụ `2.2H`), theo mẫu `docs/bao-cao/_MAU.md`.
 6. **Cập nhật** `docs/ROADMAP.md` (trạng thái, link báo cáo, mục "Đang làm") và `docs/HUONG_DAN_TEST.md`.
 7. **Merge vào `main` và push chỉ khi anh đồng ý rõ ràng.**
+
+**Riêng bộ não Lym** (trọng tâm dự án): thiết kế, kế hoạch, báo cáo đặt trong `docs/bo-nao/<khối>/thiet-ke|ke-hoach|bao-cao/` thay cho các thư mục ở bước 1, 2, 5. Mỗi khi xong hoặc đổi một bước, cập nhật cả `docs/bo-nao/KE-HOACH-TONG.md`.
 
 Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhật ROADMAP ngay. Đừng đợi tới cuối.
 

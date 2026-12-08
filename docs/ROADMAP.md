@@ -16,6 +16,7 @@
 |---|---|
 | **Vừa xong** | Bàn với anh về Lym: chốt nội dung lõi cho preset sweet (08/12/2026, chỉ tài liệu) |
 | **Tiếp theo** | **2.2K — Lõi nhân cách dày** (khối K1 + K6). Nội dung preset sweet **đã chốt cùng anh** (mục 7.3, 7.5, 12, 13 của thiết kế). Bước kế: viết kế hoạch, anh duyệt rồi mới code |
+| **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `feat/lym-dot-4` đang chứa các commit tài liệu này. Sẽ merge khi anh đồng ý; code lõi nhân cách sẽ làm ở nhánh riêng |
 
@@ -297,7 +298,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Chạy eval, viết báo cáo, merge
 - [ ] Cập nhật cảm xúc / dỗi giữa phiên Live (hiện Live chỉ nạp lúc kết nối)
 
-> **Từ 2.2I trở đi, xem chi tiết ở [lộ trình bộ não](bo-nao/README.md).** Dưới đây chỉ là checklist rút gọn.
+> **Bộ não là trọng tâm dự án: xem [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md)** (các giai đoạn, đang ở đâu) và [bản đồ bộ não](bo-nao/README.md) (tra cứu). Dưới đây chỉ là checklist rút gọn.
 
 #### 2.2K — Lõi nhân cách dày 📝 (K1 + K6)
 > [Thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md): sweet đã chốt, tsundere và funny làm sau. 9 task dự kiến

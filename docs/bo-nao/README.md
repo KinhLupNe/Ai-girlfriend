@@ -1,5 +1,7 @@
 # Bộ não Lym: bản đồ và lộ trình duy nhất
 
+> **Muốn biết đang làm gì, bước kế là gì: đọc [kế hoạch tổng](KE-HOACH-TONG.md).** File này là bản đồ để tra cứu: khối nào đã có gì, tài liệu nằm đâu, ba kế hoạch cũ đã đi đâu.
+
 > **Đây là lộ trình duy nhất của bộ não.** Nó gộp ba kế hoạch từng chồng nhau:
 > 1. 15 khuyến nghị cũ (đợt 1–5)
 > 2. "Một Lym, nhiều người nghe" (giai đoạn A–E)
@@ -141,7 +143,8 @@ Các việc sau đều ❌ bỏ, vì tốn lượt gọi hoặc lợi ích quá 
 
 ```
 docs/bo-nao/
-  README.md                         ← file này: bản đồ và lộ trình duy nhất
+  KE-HOACH-TONG.md                  ← kế hoạch tổng: các giai đoạn, đang ở đâu, bước kế
+  README.md                         ← file này: bản đồ tra cứu
   00-kien-truc/                     kiến trúc tổng quát (9 khối, V1–V11)
   01-nghien-cuu/
     thiet-ke-bo-nao/                báo cáo 15 khuyến nghị + ghi-chu/
