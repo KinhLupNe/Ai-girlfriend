@@ -49,3 +49,18 @@ test('kho trạng thái chủ động: đọc lần đầu là rỗng, ghi rồi
   store.write(next);
   assert.deepEqual(store.read(), next);
 });
+
+test('thử thật: model trả rỗng ở lượt chủ động thì Lym im, không nói câu mặc định "Hử? Em nghe đây"', () => {
+  const { parseStreamingCompleteText, proactiveShouldStaySilent } = require('../electron/services/llmService.cjs');
+  assert.equal(parseStreamingCompleteText('[emotion:happy] [anh:binh_thuong|]').empty, true);
+  assert.equal(parseStreamingCompleteText('').empty, true);
+  assert.equal(parseStreamingCompleteText('[emotion:happy] Anh ơi').empty, false);
+  assert.equal(proactiveShouldStaySilent(parseStreamingCompleteText('[emotion:happy] [anh:vui|]')), true);
+  assert.equal(proactiveShouldStaySilent(parseStreamingCompleteText('[emotion:neutral] [SILENT]')), true);
+  assert.equal(proactiveShouldStaySilent(parseStreamingCompleteText('[emotion:happy] Hôm nay phỏng vấn sao rồi anh?')), false);
+});
+
+test('thử thật: khối chủ động nói rõ không có câu nào của anh để chấm', () => {
+  const { buildProactiveBlock } = require('../electron/services/proactiveService.cjs');
+  assert.match(buildProactiveBlock([]), /\[anh:binh_thuong\|\]/);
+});

@@ -146,6 +146,8 @@ function buildProactiveBlock(topics = []) {
     lines.push('- Không có chuyện gì để nhắc: hỏi han nhẹ việc anh đang làm, hay kể một chuyện nhỏ của em.');
   }
   lines.push('- Thấy lúc này không nên làm phiền anh thì chỉ trả đúng [SILENT].');
+  // There is no line of his to appraise this turn (userAppraisal tag).
+  lines.push('- Lượt này anh chưa nói gì nên tag chấm câu cuối cùng ghi đúng [anh:binh_thuong|].');
   return lines.join('\n');
 }
 

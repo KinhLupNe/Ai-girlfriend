@@ -174,6 +174,12 @@ function isSilentReply(text) {
   return /^\s*(\[silent\])?\s*$/i.test(String(text || ''));
 }
 
+// A proactive turn that says nothing real stays silent: never the stand-in
+// "Hử? Em nghe đây…" out of nowhere (found in the real-model check, 08/12).
+function proactiveShouldStaySilent(parsed) {
+  return Boolean(parsed?.empty) || isSilentReply(parsed?.reply);
+}
+
 function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
   let emotion = 'neutral';
@@ -213,6 +219,8 @@ function parseStreamingCompleteText(rawText) {
 
   return {
     reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
+    // The model wrote nothing but tags (the reply above is only a stand-in).
+    empty: !text,
     emotion,
     newMemory,
     moodSignal,
@@ -1111,7 +1119,7 @@ async function streamChatTurn({
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
   const parsed = parseStreamingCompleteText(rawAccumulated);
   // She chose not to bother him: nothing is saved, nothing changes.
-  if (proactiveInput && isSilentReply(parsed.reply)) {
+  if (proactiveInput && proactiveShouldStaySilent(parsed)) {
     return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
   }
   const finalReplyText = isSilentTurn ? '' : parsed.reply;
@@ -1487,6 +1495,7 @@ module.exports = {
   parseStreamingCompleteText,
   proactiveTurnInput,
   isSilentReply,
+  proactiveShouldStaySilent,
   parseVisionGatekeeperJson,
   streamChatTurn,
   evaluateScreenWatch,
