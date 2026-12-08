@@ -177,3 +177,15 @@ test('files are written only inside dataDir', () => {
   const files = fs.readdirSync(dataDir);
   assert.deepEqual(files, ['people.json']);
 });
+
+test('resolveAlias keeps diacritics when the text has them', () => {
+  const { store } = setup();
+  const dad = store.upsertPerson({ displayName: 'bố', aliases: ['ba'] });
+  assert.equal(store.resolveAlias('bà ơi'), null);
+  assert.equal(store.resolveAlias('ba oi'), dad.id);
+  const { store: s2 } = setup();
+  const mom = s2.upsertPerson({ displayName: 'mẹ anh', aliases: ['mẹ'] });
+  assert.equal(s2.resolveAlias('em mê bài này'), null);
+  assert.equal(s2.resolveAlias('em chao me anh di'), mom.id);
+  assert.equal(s2.resolveAlias('em chào mẹ anh đi'), mom.id);
+});

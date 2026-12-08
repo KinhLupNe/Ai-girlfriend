@@ -275,22 +275,34 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     return { ok: true, edge };
   }
 
+  // Whole-phrase match. Diacritics matter first ("bà" is not "ba"); the
+  // accent-stripped tier is used only when the text has no accents at all.
   function resolveAlias(text) {
-    const squash = (s) => normalizeVi(s).replace(/[^a-z0-9]+/g, ' ').trim();
-    const hay = ` ${squash(text)} `;
-    if (hay.trim() === '') return null;
-    let best = 0;
-    let winners = new Set();
-    for (const p of load().people) {
-      let mine = 0;
-      for (const phrase of [...p.aliases, p.displayName]) {
-        const n = squash(phrase);
-        if (n && hay.includes(` ${n} `) && n.length > mine) mine = n.length;
+    const raw = String(text || '');
+    const keep = (s) => String(s || '').normalize('NFC').toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const strip = (s) => normalizeVi(s).replace(/[^a-z0-9]+/g, ' ').trim();
+    const people = load().people;
+    const pickBest = (squash) => {
+      const hay = ` ${squash(raw)} `;
+      if (hay.trim() === '') return { found: false, id: null };
+      let best = 0;
+      let winners = new Set();
+      for (const p of people) {
+        let mine = 0;
+        for (const phrase of [...p.aliases, p.displayName]) {
+          const n = squash(phrase);
+          if (n && hay.includes(` ${n} `) && n.length > mine) mine = n.length;
+        }
+        if (!mine) continue;
+        if (mine > best) { best = mine; winners = new Set([p.id]); } else if (mine === best) winners.add(p.id);
       }
-      if (!mine) continue;
-      if (mine > best) { best = mine; winners = new Set([p.id]); } else if (mine === best) winners.add(p.id);
-    }
-    return winners.size === 1 ? [...winners][0] : null;
+      return { found: winners.size > 0, id: winners.size === 1 ? [...winners][0] : null };
+    };
+    const exact = pickBest(keep);
+    if (exact.found) return exact.id;
+    const hasAccents = /[^\x00-\x7f]/.test(raw);
+    return hasAccents ? null : pickBest(strip).id;
   }
 
   function stateFor(personId, charId) {
