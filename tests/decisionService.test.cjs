@@ -1,0 +1,62 @@
+// 2.2M: Gemini Decision 1 decides "does he ask for a job, which one" in
+// parallel with her reply (ý số 8). Never throws; off or failing → null.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ds = require('../electron/services/decisionService.cjs');
+
+const answers = (asks, choice, conf = 0.95) => ({
+  asks_action: { type: 'noul', noul: asks, confidence: Math.max(asks, 1 - asks) },
+  which_tool: { type: 'choice', choice, confidence: conf, probabilities: { [choice]: conf } }
+});
+
+test('đọc kết quả: nhờ YouTube; không nhờ; nói nhờ nhưng không rõ việc gì thì coi như không nhờ', () => {
+  assert.deepEqual(ds.parseActionDecision(answers(0.98, 'youtube')), { asks: true, family: 'youtube', confidence: 0.98 });
+  assert.deepEqual(ds.parseActionDecision(answers(0.08, 'none')), { asks: false, family: 'none', confidence: 0.92 });
+  assert.equal(ds.parseActionDecision(answers(0.9, 'none')).asks, false);
+  assert.equal(ds.parseActionDecision(null), null);
+  assert.equal(ds.ASK_THRESHOLD, 0.5);
+});
+
+test('nhóm công cụ theo việc; PowerShell không nằm trong nhóm nào', () => {
+  assert.deepEqual(ds.TOOL_FAMILIES.youtube, ['youtube_action', 'media_control']);
+  assert.ok(ds.TOOL_FAMILIES.web.includes('web_search'));
+  assert.ok(ds.TOOL_FAMILIES.message.includes('zalo_action'));
+  assert.ok(!Object.values(ds.TOOL_FAMILIES).flat().includes('run_powershell'));
+});
+
+test('đầu vào: 4 lượt gần nhất rồi câu cuối của anh', () => {
+  const history = [1, 2, 3, 4, 5, 6].map((i) => ({ role: i % 2 ? 'user' : 'assistant', content: `c${i}` }));
+  const input = ds.buildDecisionInput({ history, userText: 'bật nhạc đi' });
+  assert.doesNotMatch(input, /c1|c2/);
+  assert.match(input, /c3[\s\S]*c6/);
+  assert.match(input, /Anh \(câu cuối\): bật nhạc đi$/);
+});
+
+test('gọi Decision: đúng địa chỉ, đúng model; trả kết quả kèm thời gian', async () => {
+  let seen = null;
+  const fetchImpl = async (url, opts) => {
+    seen = { url, body: JSON.parse(opts.body), key: opts.headers['x-goog-api-key'] };
+    return { ok: true, status: 200, json: async () => ({ answers: answers(0.97, 'youtube') }) };
+  };
+  const r = await ds.decideAction({ cfg: { llmApiKey: 'k-test' }, history: [], userText: 'bật nhạc đi', fetchImpl });
+  assert.match(seen.url, /\/v1beta\/decisions$/);
+  assert.equal(seen.body.model, 'gemini-decision-1');
+  assert.deepEqual(Object.keys(seen.body.questions), ['asks_action', 'which_tool']);
+  assert.equal(seen.key, 'k-test');
+  assert.equal(r.asks, true);
+  assert.equal(r.family, 'youtube');
+  assert.ok(Number.isFinite(r.ms));
+});
+
+test('lỗi 503, quá giờ, JSON hỏng, tắt trong Cài đặt, không có key hay câu trống: trả null, không ném lỗi', async () => {
+  const cfg = { llmApiKey: 'k' };
+  assert.equal(await ds.decideAction({ cfg, userText: 'x', fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) }), null);
+  assert.equal(await ds.decideAction({ cfg, userText: 'x', fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('hỏng'); } }) }), null);
+  assert.equal(await ds.decideAction({ cfg, userText: 'x', timeoutMs: 20, fetchImpl: () => new Promise(() => {}) }), null);
+  let called = false;
+  const spy = async () => ((called = true), { ok: true, json: async () => ({}) });
+  assert.equal(await ds.decideAction({ cfg: { ...cfg, actionDecisionEnabled: false }, userText: 'x', fetchImpl: spy }), null);
+  assert.equal(await ds.decideAction({ cfg: {}, userText: 'x', fetchImpl: spy }), null);
+  assert.equal(await ds.decideAction({ cfg, userText: '   ', fetchImpl: spy }), null);
+  assert.equal(called, false);
+});

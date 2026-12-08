@@ -10,7 +10,9 @@ const DEFAULT_MODEL_LIMITS = {
   'gemini-3.5-flash-lite': { rpm: 15, rpd: 500 },
   'gemini-3.1-flash-lite': { rpm: 15, rpd: 500 },
   'gemma-4-31b-it': { rpm: 30, rpd: 14400 },
-  'gemma-4-26b-a4b-it': { rpm: 30, rpd: 14400 }
+  'gemma-4-26b-a4b-it': { rpm: 30, rpd: 14400 },
+  // Gemini Decisions API (2.2M): closed questions, ~0.5 s.
+  'gemini-decision-1': { rpm: 200, rpd: 10000 }
 };
 
 const BACKGROUND_RPM_RESERVE = 3;
