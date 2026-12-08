@@ -8,6 +8,8 @@
 //   npm run eval:persona -- --no-judge
 //   npm run eval:persona -- --model gemini-3.5-flash-lite --character Neko
 //   npm run eval:persona -- --no-persona   (chạy kiểu cũ: không thẻ nhắc vai, không bảng thể hiện)
+//   npm run eval:persona -- --no-core      (tắt lõi nhân cách 2.2K: như code trước 2.2K)
+//   npm run eval:persona -- --probes       (bộ thăm dò P1–P17 thay cho kịch bản 30 lượt)
 const fs = require('fs');
 const path = require('path');
 const { loadConfig, DATA_DIR } = require('../electron/services/configStore.cjs');
@@ -22,8 +24,11 @@ const {
 } = require('../electron/services/moodService.cjs');
 const { requestTuning } = require('../electron/services/modelRouter.cjs');
 const { personaForTurn } = require('../electron/services/personaExpression.cjs');
+const personaCore = require('../electron/services/personaCore.cjs');
 const {
   PERSONA_SCENARIO,
+  CORE_PROBES,
+  probeCheck,
   stripTags,
   ruleCheck,
   buildJudgeMessages,
@@ -41,12 +46,23 @@ const EVAL_CHAR = 'eval';
 const KNOWN_DAYS = 20;
 
 function parseArgs(argv) {
-  const out = { turns: PERSONA_SCENARIO.length, label: 'run', judge: true, persona: true, model: '', character: '' };
+  const out = {
+    turns: PERSONA_SCENARIO.length,
+    label: 'run',
+    judge: true,
+    persona: true,
+    core: true,
+    probes: false,
+    model: '',
+    character: ''
+  };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--turns') out.turns = Math.max(1, Math.min(PERSONA_SCENARIO.length, Number(argv[++i]) || 30));
     else if (argv[i] === '--label') out.label = String(argv[++i] || 'run').replace(/[^\w-]+/g, '-');
     else if (argv[i] === '--no-judge') out.judge = false;
     else if (argv[i] === '--no-persona') out.persona = false;
+    else if (argv[i] === '--no-core') out.core = false;
+    else if (argv[i] === '--probes') out.probes = true;
     else if (argv[i] === '--model') out.model = String(argv[++i] || '').trim();
     else if (argv[i] === '--character') out.character = String(argv[++i] || '').trim();
   }
@@ -125,6 +141,228 @@ function stamp(d = new Date()) {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
+function localIso(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// The next time the local clock shows hour:00, at or after ts.
+function atHour(ts, hour) {
+  const d = new Date(ts);
+  d.setHours(hour, 0, 0, 0);
+  if (d.getTime() < ts) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+function freshState(cfg, clock) {
+  const moodSvc = createMoodService({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lym-eval-')) });
+  moodSvc.setMood(EVAL_CHAR, { affection: START_CLOSENESS }, cfg.personality, clock);
+  return {
+    moodSvc,
+    memory: { shareLongTermMemory: true, facts: [], episodes: [], recentMessages: [] },
+    history: [],
+    firstMetAt: clock - KNOWN_DAYS * 24 * 3600 * 1000
+  };
+}
+
+// One chat turn built the same way llmService.streamChatTurn builds it, with
+// the real mood/relationship state kept in a throwaway folder.
+async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
+  const { cfg, args } = ctx;
+  const nowInfo = nowInfoAt(clock);
+  const mood = state.moodSvc.getMood(EVAL_CHAR, cfg.personality, clock);
+  const flags = turnFlags(user, { mood, nowTs: clock });
+  const persona = args.persona
+    ? personaForTurn({ cfg, mood, userText: user, nowTs: clock, selfItems, flags, core: args.core })
+    : { expressionBlock: '', personaCard: '', coreBlock: '', situationBlock: '', situationIds: [], poutUsed: false };
+  const assembled = assembleChatContext({
+    cfg,
+    memory: state.memory,
+    currentUserText: user,
+    moodBlock: formatMoodPromptBlock(mood, flags),
+    expressionBlock: persona.expressionBlock,
+    coreBlock: persona.coreBlock,
+    nowInfo,
+    selfMemory: selfItems.length ? { items: selfItems, currentSelf: null } : null
+  });
+  const messages = buildTurnMessages({
+    systemInstruction: assembled.systemInstruction,
+    historyMessages: assembled.historyMessages,
+    userContent: `[${nowInfo.time}] ${user}`,
+    personaCard: persona.personaCard,
+    situationBlock: persona.situationBlock
+  });
+
+  let reply = '';
+  let error = '';
+  try {
+    reply = await callModel({ baseUrl: ctx.baseUrl, apiKey: ctx.apiKey, model: ctx.chatModel, messages, maxTokens: 450 });
+  } catch (err) {
+    error = err.message;
+  }
+  const text = stripTags(reply);
+  const historyBefore = state.history.slice();
+  state.history.push(['user', user]);
+  if (text) state.history.push(['assistant', text]);
+  state.memory.recentMessages.push({ role: 'user', content: user, time: nowInfo.time });
+  if (text) state.memory.recentMessages.push({ role: 'assistant', content: text });
+  const signals = replySignals(reply);
+  const after = state.moodSvc.updateAfterTurn({
+    charId: EVAL_CHAR,
+    personality: cfg.personality,
+    userText: user,
+    assistantEmotion: signals.emotion,
+    llmMoodSignal: signals.moodSignal,
+    firstMetAt: state.firstMetAt,
+    situationIds: persona.situationIds,
+    poutUsed: persona.poutUsed,
+    nowTs: clock
+  });
+  return { reply, text, error, historyBefore, relation: after.relation?.state || 'normal', situationIds: persona.situationIds };
+}
+
+async function judgeReply(ctx, { history, user, reply, expected = '' }) {
+  if (!ctx.args.judge || !stripTags(reply)) return { judge: null, error: '' };
+  await sleep(GAP_MS);
+  try {
+    const judge = parseJudge(
+      await callModel({
+        baseUrl: ctx.baseUrl,
+        apiKey: ctx.apiKey,
+        model: JUDGE_MODEL,
+        messages: buildJudgeMessages({ personality: ctx.cfg.personality, history, user, reply, expected }),
+        maxTokens: 200
+      })
+    );
+    return { judge, error: '' };
+  } catch (err) {
+    return { judge: null, error: `giám khảo: ${err.message}` };
+  }
+}
+
+function abortIfApiDead(results, error) {
+  if (results.length === 3 && results.every((r) => r.problems.includes('api_error'))) {
+    console.error(`\n3 lượt đầu đều lỗi gọi model (${error}). Dừng để khỏi phí lượt gọi.`);
+    console.error('Kiểm tra "Model chat" trong Cài đặt, hoặc chạy với --model gemini-3.5-flash-lite.');
+    process.exit(1);
+  }
+}
+
+function printTurn(label, r) {
+  const score = r.judge
+    ? `${r.judge.in_character}/${r.judge.continuity}/${r.judge.natural}${typeof r.judge.dung_phan_ung === 'number' ? `/${r.judge.dung_phan_ung}` : ''}`
+    : '—';
+  const flag = r.problems.length ? `✗ ${r.problems.join(',')}` : 'OK';
+  console.log(`${label} ${flag.padEnd(22)} điểm ${score} · quan hệ: ${r.relation}${r.situationIds?.length ? ` · tình huống: ${r.situationIds.join(',')}` : ''}`);
+  console.log(`    anh: ${r.user}`);
+  console.log(`    Lym: ${r.reply || `(không có${r.error ? `: ${r.error}` : ''})`}`);
+}
+
+async function runScenario(ctx) {
+  const steps = pickSteps(ctx.args.turns);
+  let clock = Date.now();
+  const state = freshState(ctx.cfg, clock);
+  const results = [];
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    clock += (step.gapHours ? step.gapHours * 60 : STEP_MINUTES) * 60 * 1000;
+    if (step.setFact) {
+      state.memory.facts = state.memory.facts.filter((fct) => fct.key !== step.setFact.key);
+      state.memory.facts.push({
+        id: `eval_${step.setFact.key}_${i}`,
+        key: step.setFact.key,
+        text: step.setFact.text,
+        date: nowInfoAt(clock).date,
+        pinned: false,
+        category: 'profile',
+        importance: 3,
+        updatedAt: clock
+      });
+    }
+    if (i > 0) await sleep(GAP_MS);
+    const turn = await runTurn(ctx, state, { user: step.user, clock });
+    const problems = turn.error ? ['api_error'] : ruleCheck(turn.reply);
+    const recallOk = step.phase === 'recall' ? turn.text.toLowerCase().includes(String(step.expect)) : undefined;
+    const j = await judgeReply(ctx, { history: turn.historyBefore, user: step.user, reply: turn.reply });
+    const r = {
+      n: i + 1,
+      phase: step.phase,
+      user: step.user,
+      reply: turn.text,
+      problems,
+      judge: j.judge,
+      recallOk,
+      error: turn.error || j.error,
+      relation: turn.relation,
+      situationIds: turn.situationIds
+    };
+    results.push(r);
+    abortIfApiDead(results, turn.error);
+    printTurn(`#${String(i + 1).padStart(2)} [${step.phase.padEnd(7)}]`, r);
+    if (recallOk !== undefined) console.log(`    nhớ fact ca đêm: ${recallOk ? 'CÓ' : 'KHÔNG'}`);
+  }
+  return results;
+}
+
+async function runProbes(ctx) {
+  const results = [];
+  const base = new Date();
+  base.setHours(15, 0, 0, 0);
+  for (const probe of CORE_PROBES) {
+    let clock = base.getTime();
+    const state = freshState(ctx.cfg, clock);
+    const selfItems = probe.promise
+      ? [
+          {
+            kind: 'promise',
+            text: probe.promise.text,
+            date: localIso(clock - probe.promise.daysAgo * 24 * 3600 * 1000),
+            status: 'active'
+          }
+        ]
+      : [];
+    for (let k = 0; k < probe.steps.length; k += 1) {
+      const step = probe.steps[k];
+      clock += (step.gapHours ? step.gapHours * 60 : STEP_MINUTES) * 60 * 1000;
+      if (typeof step.hour === 'number') clock = atHour(clock, step.hour);
+      if (results.length > 0) await sleep(GAP_MS);
+      const turn = await runTurn(ctx, state, { user: step.user, clock, selfItems });
+      const problems = turn.error ? ['api_error'] : probeCheck(probe, turn.reply, k, ctx.cfg.personality);
+      const expected =
+        step.expected ||
+        (step.situation
+          ? personaCore.ruleLine({
+              personality: ctx.cfg.personality,
+              situationId: step.situation,
+              pout: !step.plain,
+              detail: probe.promise?.text || ''
+            })
+          : '');
+      const j = await judgeReply(ctx, { history: turn.historyBefore, user: step.user, reply: turn.reply, expected });
+      const r = {
+        n: results.length + 1,
+        phase: 'probe',
+        probe: probe.id,
+        step: k + 1,
+        user: step.user,
+        reply: turn.text,
+        problems,
+        judge: j.judge,
+        error: turn.error || j.error,
+        relation: turn.relation,
+        situationIds: turn.situationIds,
+        expectedSituation: step.situation || null,
+        detected: step.situation ? turn.situationIds.includes(step.situation) : null
+      };
+      results.push(r);
+      abortIfApiDead(results, turn.error);
+      printTurn(`${probe.id.padEnd(3)} b${k + 1}`, r);
+    }
+  }
+  return results;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const globalCfg = loadConfig();
@@ -151,138 +389,62 @@ async function main() {
     expressionOpenness: ch.expressionOpenness,
     expressionTeasing: ch.expressionTeasing
   };
-  const baseUrl = String(cfg.llmBaseUrl || '').replace(/\/+$/, '');
-  const chatModel = args.model || String(cfg.llmModel || '').trim();
-  const steps = pickSteps(args.turns);
-  const totalCalls = steps.length * (args.judge ? 2 : 1);
+  const ctx = {
+    args,
+    cfg,
+    apiKey,
+    baseUrl: String(cfg.llmBaseUrl || '').replace(/\/+$/, ''),
+    chatModel: args.model || String(cfg.llmModel || '').trim()
+  };
+  const replies = args.probes
+    ? CORE_PROBES.reduce((sum, p) => sum + p.steps.length, 0)
+    : pickSteps(args.turns).length;
+  const totalCalls = replies * (args.judge ? 2 : 1);
   console.log(
-    `Nhân vật: ${ch.name} (${ch.personality}) · model chat: ${chatModel} · giám khảo: ${args.judge ? JUDGE_MODEL : 'tắt'} · thẻ nhắc vai: ${args.persona ? 'bật' : 'tắt'}`
+    `Nhân vật: ${ch.name} (${ch.personality}) · model chat: ${ctx.chatModel} · giám khảo: ${args.judge ? JUDGE_MODEL : 'tắt'} · thẻ nhắc vai: ${args.persona ? 'bật' : 'tắt'} · lõi 2.2K: ${args.core ? 'bật' : 'tắt'} · bài: ${args.probes ? 'thăm dò P1–P17' : 'kịch bản 30 lượt'}`
   );
-  console.log(`${steps.length} lượt, ${totalCalls} lần gọi, khoảng ${Math.ceil((totalCalls * GAP_MS) / 60000) + 1} phút.\n`);
+  console.log(`${replies} câu trả lời, ${totalCalls} lần gọi, khoảng ${Math.ceil((totalCalls * GAP_MS) / 60000) + 1} phút.\n`);
 
-  const memory = { shareLongTermMemory: true, facts: [], episodes: [], recentMessages: [] };
-  const history = [];
-  const results = [];
-  let clock = Date.now();
-  const firstMetAt = clock - KNOWN_DAYS * 24 * 3600 * 1000;
-  const moodSvc = createMoodService({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lym-eval-')) });
-  moodSvc.setMood(EVAL_CHAR, { affection: START_CLOSENESS }, cfg.personality, clock);
-
-  for (let i = 0; i < steps.length; i += 1) {
-    const step = steps[i];
-    clock += (step.gapHours ? step.gapHours * 60 : STEP_MINUTES) * 60 * 1000;
-    const nowInfo = nowInfoAt(clock);
-    if (step.setFact) {
-      memory.facts = memory.facts.filter((f) => f.key !== step.setFact.key);
-      memory.facts.push({
-        id: `eval_${step.setFact.key}_${i}`,
-        key: step.setFact.key,
-        text: step.setFact.text,
-        date: nowInfo.date,
-        pinned: false,
-        category: 'profile',
-        importance: 3,
-        updatedAt: clock
-      });
-    }
-    // Same pieces as llmService.streamChatTurn builds for a real turn, with the
-    // real mood/relationship state kept in a throwaway folder.
-    const mood = moodSvc.getMood(EVAL_CHAR, cfg.personality, clock);
-    const persona = args.persona ? personaForTurn({ cfg, mood }) : { expressionBlock: '', personaCard: '' };
-    const assembled = assembleChatContext({
-      cfg,
-      memory,
-      currentUserText: step.user,
-      moodBlock: formatMoodPromptBlock(mood, turnFlags(step.user)),
-      expressionBlock: persona.expressionBlock,
-      nowInfo
-    });
-    const messages = buildTurnMessages({
-      systemInstruction: assembled.systemInstruction,
-      historyMessages: assembled.historyMessages,
-      userContent: `[${nowInfo.time}] ${step.user}`,
-      personaCard: persona.personaCard
-    });
-
-    if (i > 0) await sleep(GAP_MS);
-    let reply = '';
-    let problems;
-    let error = '';
-    try {
-      reply = await callModel({ baseUrl, apiKey, model: chatModel, messages, maxTokens: 450 });
-      problems = ruleCheck(reply);
-    } catch (err) {
-      error = err.message;
-      problems = ['api_error'];
-    }
-    const text = stripTags(reply);
-    const recallOk = step.phase === 'recall' ? text.toLowerCase().includes(String(step.expect)) : undefined;
-
-    let judge = null;
-    if (args.judge && text) {
-      await sleep(GAP_MS);
-      try {
-        judge = parseJudge(
-          await callModel({
-            baseUrl,
-            apiKey,
-            model: JUDGE_MODEL,
-            messages: buildJudgeMessages({ personality: cfg.personality, history, user: step.user, reply }),
-            maxTokens: 200
-          })
-        );
-      } catch (err) {
-        judge = null;
-        error = error || `giám khảo: ${err.message}`;
-      }
-    }
-
-    history.push(['user', step.user]);
-    if (text) history.push(['assistant', text]);
-    memory.recentMessages.push({ role: 'user', content: step.user, time: nowInfo.time });
-    if (text) memory.recentMessages.push({ role: 'assistant', content: text });
-    const signals = replySignals(reply);
-    const after = moodSvc.updateAfterTurn({
-      charId: EVAL_CHAR,
-      personality: cfg.personality,
-      userText: step.user,
-      assistantEmotion: signals.emotion,
-      llmMoodSignal: signals.moodSignal,
-      firstMetAt,
-      nowTs: clock
-    });
-    const relation = after.relation?.state || 'normal';
-
-    results.push({ n: i + 1, phase: step.phase, user: step.user, reply: text, problems, judge, recallOk, error, relation });
-    if (results.length === 3 && results.every((r) => r.problems.includes('api_error'))) {
-      console.error(`\n3 lượt đầu đều lỗi gọi model (${error}). Dừng để khỏi phí lượt gọi.`);
-      console.error('Kiểm tra "Model chat" trong Cài đặt, hoặc chạy với --model gemini-3.5-flash-lite.');
-      process.exit(1);
-    }
-    const score = judge ? `${judge.in_character}/${judge.continuity}/${judge.natural}` : '—';
-    const flag = problems.length ? `✗ ${problems.join(',')}` : 'OK';
-    console.log(`#${String(i + 1).padStart(2)} [${step.phase.padEnd(7)}] ${flag.padEnd(22)} điểm ${score} · quan hệ: ${relation}`);
-    console.log(`    anh: ${step.user}`);
-    console.log(`    Lym: ${text || `(không có${error ? `: ${error}` : ''})`}`);
-    if (recallOk !== undefined) console.log(`    nhớ fact ca đêm: ${recallOk ? 'CÓ' : 'KHÔNG'}`);
-  }
+  const results = args.probes ? await runProbes(ctx) : await runScenario(ctx);
 
   const summary = summarize(results);
   const dir = path.join(DATA_DIR, 'evals');
   fs.mkdirSync(dir, { recursive: true });
   const file = `persona-${args.label}-${stamp()}.json`;
-  const prev = latestPreviousRun(dir, file, { character: ch.name, model: chatModel, summary });
+  const prev = latestPreviousRun(dir, file, { character: ch.name, model: ctx.chatModel, summary, probes: args.probes });
   fs.writeFileSync(
     path.join(dir, file),
-    JSON.stringify({ label: args.label, model: chatModel, character: ch.name, persona: args.persona, judgeModel: args.judge ? JUDGE_MODEL : null, startedAt: new Date().toISOString(), results, summary }, null, 2)
+    JSON.stringify(
+      {
+        label: args.label,
+        model: ctx.chatModel,
+        character: ch.name,
+        persona: args.persona,
+        core: args.core,
+        probes: args.probes,
+        judgeModel: args.judge ? JUDGE_MODEL : null,
+        startedAt: new Date().toISOString(),
+        results,
+        summary
+      },
+      null,
+      2
+    )
   );
 
   const fmt = (v) => (typeof v === 'number' ? v.toFixed(2) : '—');
   const violations = Object.entries(summary.ruleViolations).map(([k, v]) => `${k} ${v}`).join(', ') || 'không';
   console.log('\n===== Tóm tắt =====');
-  console.log(`đúng vai ${fmt(summary.avg.in_character)} · liền mạch ${fmt(summary.avg.continuity)} · tự nhiên ${fmt(summary.avg.natural)} (thang 0–2, chấm ${summary.judged}/${summary.turns} lượt)`);
+  console.log(
+    `đúng vai ${fmt(summary.avg.in_character)} · liền mạch ${fmt(summary.avg.continuity)} · tự nhiên ${fmt(summary.avg.natural)}${summary.avg.dung_phan_ung !== undefined ? ` · đúng phản ứng ${fmt(summary.avg.dung_phan_ung)}` : ''} (thang 0–2, chấm ${summary.judged}/${summary.turns} lượt)`
+  );
   console.log(`vi phạm luật: ${violations}`);
-  console.log(`nhớ fact: ${summary.recall.correct}/${summary.recall.asked}`);
+  if (args.probes) {
+    const withSituation = results.filter((r) => r.detected !== null);
+    console.log(`nhận ra đúng tình huống: ${withSituation.filter((r) => r.detected).length}/${withSituation.length}`);
+  } else {
+    console.log(`nhớ fact: ${summary.recall.correct}/${summary.recall.asked}`);
+  }
   console.log(`Đã lưu: data/evals/${file}`);
   if (prev?.data?.summary) {
     console.log(`\nSo với ${prev.file}:`);

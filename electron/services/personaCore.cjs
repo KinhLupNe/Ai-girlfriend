@@ -152,6 +152,12 @@ function pickSamples({ personality, turnIndex = 0, avoid = [] } = {}) {
   return [pool[start], pool[(start + 1) % n]];
 }
 
+// Every voice sample of a preset (for the eval's "copies a sample" check).
+function sampleTexts(personality) {
+  const c = coreOf(personality);
+  return c ? c.samples.map((s) => s.text) : [];
+}
+
 function cardCoreText(personality) {
   return coreOf(personality)?.cardCore || null;
 }
@@ -176,6 +182,7 @@ module.exports = {
   buildCoreBlock,
   ruleLine,
   pickSamples,
+  sampleTexts,
   cardCoreText,
   liveRulesBlock
 };
