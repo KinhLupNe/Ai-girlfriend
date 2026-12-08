@@ -179,6 +179,20 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ---
 
+### 2.7 Lym làm đúng việc anh nhờ, không tự làm việc anh không nhờ (2.2M)
+
+- **Để làm gì:** nhờ bật nhạc thì Lym bật thật; hỏi chuyện khác thì Lym không tự mở gì.
+- **Làm:** mở cửa sổ luồng (nút ⧉). Gõ lần lượt: "bật nhạc piano đi em"; "mấy giờ rồi em"; để Lym rủ mở nhạc rồi đáp "ừ bật đi"; "tìm giúp anh giá vàng hôm nay".
+- **Đúng khi:**
+  - Câu nhờ thì nhạc bật hay trang tìm mở thật, khung chat có dòng "🔧 Lym đã dùng: YouTube".
+  - Câu hỏi giờ thì không có gì mở ra.
+  - Cửa sổ luồng có khối "quyết việc" kiểu "nhờ YouTube · chắc 98% · 0.6s"; mục diễn biến của model chat có dòng "Decision: …".
+  - Câu thường không thấy chậm hơn trước.
+- **Sai khi:** Lym nói "em bật rồi nè" mà không bật; hỏi giờ mà nhạc đổi; khối "quyết việc" báo lỗi liên tục.
+- **Tắt thử:** Cài đặt → công cụ → bỏ "Quyết việc trước khi nói" thì Lym chạy như trước.
+
+---
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

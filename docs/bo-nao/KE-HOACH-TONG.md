@@ -285,7 +285,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Chặng 2.2M: Quyết việc trước khi nói (K8, ý số 8) 📝 kế hoạch chờ duyệt
+### Chặng 2.2M: Quyết việc trước khi nói (K8, ý số 8) ⏳ code xong, chờ merge
 
 **Xây khối:** **K8 Nói và soát**: một bước riêng quyết "anh có nhờ làm việc không, việc gì" bằng Gemini Decision 1, chạy song song với câu trả lời.
 
