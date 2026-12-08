@@ -142,3 +142,10 @@ test('core=false vẫn có khối an toàn; Live thì không', () => {
   const live = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, live: true });
   assert.equal(live.safetyBlock, '');
 });
+
+test('rà soát: lượt chào khi mở app không chọn lời nhắc', () => {
+  const wellbeing = { todayMinutes: 300, lateStreak: 0, tonightLate: false, flags: {} };
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, isGreeting: true, nowTs: new Date(2026, 11, 8, 23, 45).getTime(), wellbeing });
+  assert.equal(r.safetyNudge, null);
+  assert.equal(r.safetyBlock, '');
+});

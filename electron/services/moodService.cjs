@@ -122,6 +122,7 @@ function viewSession(session, lastAt, nowTs = Date.now()) {
   return {
     isNew: false,
     turns,
+    startedAt: Number(s.startedAt) || 0,
     snaps: Number(s.snaps) || 0,
     poutUsed: Boolean(s.poutUsed),
     fired: Array.isArray(s.fired) ? s.fired.filter((x) => typeof x === 'string') : []
@@ -629,7 +630,8 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
 
     const isFarewell = !isGreeting && detectFarewell(userText);
     const hostile = !isGreeting && (sentiment.hostile || (llm !== null && dp <= -2 && da < 0));
-    const distressed = !isGreeting && (sentiment.tired || rm.detectDistress(text));
+    const distressed =
+      !isGreeting && (sentiment.tired || rm.detectDistress(text) || require('./safety.cjs').detectCrisis(text));
     const apology = !isGreeting && rm.detectApology(text);
     const lymFeeling = POSITIVE_EMOTIONS.has(emoKey) ? 1 : NEGATIVE_EMOTIONS.has(emoKey) ? -1 : 0;
     let valence = isGreeting

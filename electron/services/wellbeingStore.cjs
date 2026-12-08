@@ -110,6 +110,8 @@ function createWellbeingStore({ dataDir } = {}) {
       const nk = nightKey(ts);
       const night = { lateTurns: 0, sleepNudged: false, worryNudged: false, ...(state.nights[nk] || {}) };
       night[kind === 'sleep' ? 'sleepNudged' : 'worryNudged'] = true;
+      // Saying "I worry about your late nights" already is tonight's sleep nudge.
+      if (kind === 'worry') night.sleepNudged = true;
       state.nights[nk] = night;
     } else {
       return;

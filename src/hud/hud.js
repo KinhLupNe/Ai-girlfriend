@@ -19,6 +19,8 @@ let userQuoteTimer = null;
 let listeningDelayTimer = null;
 let currentMode = 'IDLE';
 let userQuoteActive = false;
+// While the support line is up (2.2I-AT), voice-turn events must not hide it.
+let supportUntil = 0;
 let replyStarted = false;
 
 function clearTimers() {
@@ -134,6 +136,7 @@ api.onConfigUpdated((cfg = {}) => {
 });
 
 api.onHudEvent((ev = {}) => {
+  if (Date.now() < supportUntil && ev.type !== 'support' && ev.type !== 'volume') return;
   if (ev.type === 'volume') {
     animateWave(Number(ev.level) || 0);
   } else if (ev.type === 'state') {
@@ -155,6 +158,7 @@ api.onHudEvent((ev = {}) => {
     clearTimeout(listeningDelayTimer);
     clearTimeout(userQuoteTimer);
     userQuoteActive = false;
+    supportUntil = Date.now() + 20000;
     showStatus('wave', '📞 Nếu anh đang không an toàn: gọi 115 hoặc người thân.');
     hideNow(20000);
   } else if (ev.type === 'fade' || ev.type === 'hide') {

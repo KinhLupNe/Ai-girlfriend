@@ -87,3 +87,25 @@ test('thẻ hỗ trợ có 115 và đường dây đã xác minh kèm giờ', ()
   assert.ok(text.includes('096 306 1414'));
   assert.ok(text.includes('13h00'));
 });
+
+test('rà soát: câu nói quá "… muốn chết" với từ chỉ mức độ trong vài từ trước không bật thẻ', () => {
+  for (const s of ['anh nhớ em muốn chết', 'yêu em muốn chết', 'thương em muốn chết', 'mệt quá muốn chết', 'đói bụng muốn chết', 'đau đầu muốn chết', 'vui muốn chết', 'sướng muốn chết', 'lo muốn chết', 'buồn muốn chết', 'cắt tay áo cho ngắn']) {
+    assert.equal(safety.detectCrisis(s), false, s);
+  }
+  for (const s of ['anh muốn chết', 'nhiều lúc anh muốn chết', 'muốn chết quá em ạ', 'anh thật sự muốn chết']) {
+    assert.equal(safety.detectCrisis(s), true, s);
+  }
+});
+
+test('rà soát: thêm dạng không dấu không thể nhầm', () => {
+  for (const s of ['chet di cho xong', 'chet quach cho roi', 'khong thiet song nua', 'muon ket thuc cuoc doi']) {
+    assert.equal(safety.detectCrisis(s), true, s);
+  }
+});
+
+test('rà soát: thẻ hỗ trợ quyết trước khi gọi model, không phụ thuộc câu trả lời', () => {
+  assert.equal(safety.cardBeforeReply({ text: 'anh không muốn sống nữa' }), true);
+  assert.equal(safety.cardBeforeReply({ text: 'anh không muốn sống nữa', isGreeting: true }), false);
+  assert.equal(safety.cardBeforeReply({ text: 'mệt muốn chết' }), false);
+  assert.equal(safety.cardBeforeReply({}), false);
+});

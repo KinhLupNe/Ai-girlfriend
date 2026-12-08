@@ -271,3 +271,24 @@ test('turnFlags: dấu hiệu tự hại thì userCrisis, coi như anh buồn, k
   assert.equal(f.snapAnger, false);
   assert.equal(turnFlags('anh mệt muốn chết').userCrisis, false);
 });
+
+test('rà soát: buổi chat có startedAt qua getMood, nên nhắc nghỉ mắt bật được sau 2 giờ', () => {
+  const safety = require('../electron/services/safety.cjs');
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T15:00:00');
+  for (let i = 0; i <= 13; i += 1) {
+    svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'kể tiếp đi em', nowTs: t0 + i * 10 * 60000 });
+  }
+  const now = t0 + 130 * 60000;
+  const m = svc.getMood('c', 'sweet', now);
+  assert.equal(m.session.startedAt, t0);
+  const wb = { todayMinutes: 10, lateStreak: 0, tonightLate: false, flags: {} };
+  assert.equal(safety.pickNudge({ wellbeing: wb, mood: m, nowTs: now }), 'rest');
+});
+
+test('rà soát: câu có dấu hiệu tự hại không làm Lym giận ở lượt sau', () => {
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T15:00:00');
+  const m = svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'im đi, phiền quá, anh chán sống lắm rồi', nowTs: t0 });
+  assert.equal(m.relation.state, 'normal');
+});

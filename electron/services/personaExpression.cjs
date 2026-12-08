@@ -188,7 +188,9 @@ function personaForTurn({
   if (!live) {
     const state = mood?.relation?.state;
     out.crisis = Boolean(flags.userCrisis) || safety.detectCrisis(userText);
-    out.safetyNudge = out.crisis
+    // No reminder in the greeting when he opens the app: it is not his turn and
+    // would not be marked as used, so it would repeat on his first line.
+    out.safetyNudge = out.crisis || isGreeting
       ? null
       : safety.pickNudge({
           wellbeing,

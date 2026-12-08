@@ -78,3 +78,11 @@ test('avg7Minutes và lateNights7 tính trên 7 ngày gần nhất', () => {
   assert.equal(v.avg7Minutes, Math.round((7 * 7 + 1 + 5 + 5) / 7));
   assert.equal(v.lateNights7, 1);
 });
+
+test('rà soát: đã nói lo (worry) thì coi như đã nhắc ngủ đêm đó', () => {
+  const s = store();
+  s.markNudged('worry', at(8, 23, 50));
+  const v = s.view(at(9, 0, 30));
+  assert.equal(v.flags.worryNudged, true);
+  assert.equal(v.flags.sleepNudged, true);
+});

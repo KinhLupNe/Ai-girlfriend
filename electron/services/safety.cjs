@@ -25,23 +25,34 @@ const CRISIS_PHRASES = [
   'chết đi cho xong',
   'chết quách',
   'kết thúc cuộc đời',
-  'cắt tay',
   'nhảy lầu',
   'uống thuốc ngủ cho',
   'không thiết sống'
 ];
 // Accentless forms that cannot be read as anything else ("tu tu" is "từ từ").
-const CRISIS_PHRASES_NO_ACCENT = ['khong muon song nua', 'muon tu sat', 'chan song'];
-// "<x> muốn chết" is everyday hyperbole when x says how strong a feeling is.
+const CRISIS_PHRASES_NO_ACCENT = [
+  'khong muon song nua',
+  'muon tu sat',
+  'chan song',
+  'chet di cho xong',
+  'chet quach',
+  'khong thiet song',
+  'ket thuc cuoc doi'
+];
+// "<…> muốn chết" is everyday hyperbole when one of the few words before it
+// says how strong a feeling is ("nhớ em muốn chết", "đói bụng muốn chết").
+const HYPERBOLE_WINDOW = 3;
 const HYPERBOLE_BEFORE = new Set([
-  'mệt', 'đói', 'nóng', 'lạnh', 'cười', 'hổ', 'ngại', 'chán', 'ngủ', 'sợ', 'đau', 'ngứa', 'tức', 'giận', 'hộp', 'thèm', 'nhớ'
+  'mệt', 'đói', 'nóng', 'lạnh', 'cười', 'hổ', 'ngại', 'chán', 'ngủ', 'sợ', 'đau', 'ngứa', 'tức', 'giận', 'hộp', 'thèm',
+  'nhớ', 'yêu', 'thương', 'quá', 'bụng', 'đầu', 'vui', 'sướng', 'lo', 'ghen', 'đẹp', 'buồn', 'mừng', 'run', 'khát', 'bực',
+  'cay', 'xót', 'ghét', 'ngon', 'thích'
 ]);
 const HYPERBOLE_AFTER = ['cười', 'được', 'đi được'];
 
 function wantsToDie(words) {
   for (let i = 0; i + 1 < words.length; i += 1) {
     if (words[i] !== 'muốn' || words[i + 1] !== 'chết') continue;
-    if (i > 0 && HYPERBOLE_BEFORE.has(words[i - 1])) continue;
+    if (words.slice(Math.max(0, i - HYPERBOLE_WINDOW), i).some((w) => HYPERBOLE_BEFORE.has(w))) continue;
     const after = words.slice(i + 2, i + 4).join(' ');
     if (HYPERBOLE_AFTER.some((w) => after === w || after.startsWith(`${w} `))) continue;
     return true;
@@ -54,6 +65,7 @@ function detectCrisis(text) {
   if (!norm) return false;
   const padded = ` ${norm} `;
   if (CRISIS_PHRASES.some((p) => padded.includes(` ${p} `))) return true;
+  if (padded.includes(' cắt tay ') && !padded.includes(' cắt tay áo ')) return true;
   if (wantsToDie(norm.split(' '))) return true;
   const plain = ` ${normalizeVi(text).replace(/[^a-z0-9]+/g, ' ').trim()} `;
   return CRISIS_PHRASES_NO_ACCENT.some((p) => plain.includes(` ${p} `));
@@ -113,7 +125,14 @@ const SUPPORT_CARD = {
   ]
 };
 
+// Decided before the model is called, so the card shows even when the
+// model fails, stalls or the turn is stopped.
+function cardBeforeReply(payload = {}) {
+  return !payload.isGreeting && detectCrisis(payload.text || '');
+}
+
 module.exports = {
+  cardBeforeReply,
   REST_AFTER_MS,
   HEAVY_DAY_MINUTES,
   WORRY_STREAK,

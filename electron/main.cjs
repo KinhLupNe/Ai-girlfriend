@@ -135,9 +135,21 @@ function broadcastToWindows(channel, payload) {
 }
 
 // Fixed support card (2.2I-AT): chat window and HUD, independent of the model.
+// If the chat window is closed, open it and deliver the card once it has loaded
+// (after its own history render, hence the short delay).
 function showSupportCard() {
   const card = require('./services/safety.cjs').SUPPORT_CARD;
-  if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat:live-event', { type: 'support_card', card });
+  const deliver = () => {
+    if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat:live-event', { type: 'support_card', card });
+  };
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    deliver();
+  } else {
+    toggleChatWindow();
+    if (chatWindow && !chatWindow.isDestroyed()) {
+      chatWindow.webContents.once('did-finish-load', () => setTimeout(deliver, 1200));
+    }
+  }
   if (!hudWindow || hudWindow.isDestroyed()) createHudWindow();
   if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'support' });
 }
@@ -1337,6 +1349,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
 
     try {
       const result = await llmService.streamChatTurn({
@@ -1371,7 +1384,6 @@ function registerIpcHandlers() {
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
-      if (result.crisis) showSupportCard();
       notifyFallback('llm', result);
       maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
         isFarewell: Boolean(result.isFarewell)
@@ -1392,6 +1404,7 @@ function registerIpcHandlers() {
   // Backwards-compatible non-stream wrapper if anything calls ai:chat
   ipcMain.handle('ai:chat', async (_event, payload = {}) => {
     const cfg = loadConfig();
+    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
     try {
       const res = await llmService.streamChatTurn({
         turnId: Date.now(),
@@ -1399,7 +1412,6 @@ function registerIpcHandlers() {
         cfg
       });
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
-      if (res?.crisis) showSupportCard();
       return res;
     } catch (err) {
       telemetry.recordError({ module: 'llm', message: err.message });
