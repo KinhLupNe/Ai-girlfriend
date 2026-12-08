@@ -31,4 +31,11 @@ function mkFact(over = {}) {
   };
 }
 
-module.exports = { makeTempDir, makeStore, mkFact };
+// Writes a raw brain_state.json the way an older app version left it.
+function writeBrainState(dataDir, charId, obj) {
+  const dir = path.join(dataDir, 'characters', charId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'brain_state.json'), JSON.stringify(obj), 'utf-8');
+}
+
+module.exports = { makeTempDir, makeStore, mkFact, writeBrainState };

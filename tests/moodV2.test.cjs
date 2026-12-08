@@ -2,8 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { createMoodService, formatMoodPromptBlock } = require('../electron/services/moodService.cjs');
-const { makeTempDir } = require('./helpers.cjs');
+const { createMoodService, formatMoodPromptBlock, turnFlags } = require('../electron/services/moodService.cjs');
+const { makeTempDir, writeBrainState } = require('./helpers.cjs');
+
+const tmpDir = () => makeTempDir();
 
 const MIN = 60 * 1000;
 const H = 60 * MIN;
@@ -209,4 +211,54 @@ test('thôi dỗi vì anh buồn: bỏ lý do giận và hết chạnh lòng', (
   assert.equal(out.relation.state, 'normal');
   assert.equal(out.moodReason, '');
   assert.ok(out.warmth >= 0, String(out.warmth));
+});
+
+test('buổi chat: đếm gắt lây, lần thứ ba thành giận; làm lành thì về 0', () => {
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T10:00:00');
+  let m;
+  for (const [i, s] of ['kệ anh', 'biết rồi', 'đừng hỏi nữa'].entries()) {
+    m = svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: s, nowTs: t0 + i * 60000 });
+  }
+  assert.equal(m.relation.state, 'hurt');
+  m = svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'thôi mà, đừng giận nữa', nowTs: t0 + 4 * 60000 });
+  assert.equal(m.relation.state, 'reconciling');
+  assert.equal(m.session.snaps, 0);
+});
+
+test('turnFlags: lần gắt thứ ba báo snapAnger ngay lượt đó; anh buồn thì không', () => {
+  const mood = { relation: { state: 'normal', cooldownUntil: 0 }, session: { isNew: false, snaps: 2 } };
+  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).snapAnger, true);
+  assert.equal(turnFlags('đừng hỏi nữa, anh mệt quá', { mood, nowTs: 1 }).snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa', { mood: { ...mood, session: { isNew: false, snaps: 1 } }, nowTs: 1 }).snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa').snapAnger, false);
+});
+
+test('formatMoodPromptBlock: snapAnger chèn dòng "anh vừa nói làm em buồn"', () => {
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const mood = svc.getMood('c', 'sweet');
+  const block = formatMoodPromptBlock(mood, { snapAnger: true });
+  assert.ok(block.includes('Anh vừa nói làm em buồn'));
+});
+
+test('buổi chat: ghi lượt dỗi đùa và tình huống đã dùng; sang buổi mới thì xoá', () => {
+  const svc = createMoodService({ dataDir: tmpDir() });
+  const t0 = Date.parse('2026-12-08T10:00:00');
+  svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'Mèo lại ngốc rồi', situationIds: ['treu_em'], poutUsed: true, nowTs: t0 });
+  let m = svc.getMood('c', 'sweet', t0 + 60000);
+  assert.equal(m.session.poutUsed, true);
+  assert.deepEqual(m.session.fired, ['treu_em']);
+  m = svc.getMood('c', 'sweet', t0 + 31 * 60000);
+  assert.equal(m.session.isNew, true);
+  assert.equal(m.session.poutUsed, false);
+  assert.deepEqual(m.session.fired, []);
+});
+
+test('file trạng thái cũ không có trường buổi mới vẫn đọc được', () => {
+  const dir = tmpDir();
+  writeBrainState(dir, 'c', { version: 2, closeness: 60, session: { startedAt: 1, valence: 0, turns: 2 } });
+  const m = createMoodService({ dataDir: dir }).getMood('c', 'sweet');
+  assert.equal(m.session.snaps, 0);
+  assert.equal(m.session.poutUsed, false);
+  assert.deepEqual(m.session.fired, []);
 });
