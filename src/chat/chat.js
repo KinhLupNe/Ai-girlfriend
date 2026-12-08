@@ -687,6 +687,8 @@ api.onChatLiveEvent((ev = {}) => {
   } else if (ev.type === 'stream') {
     liveThinkingBar.classList.add('hidden');
     upsertAssistantStream(ev.text, ev.meta);
+  } else if (ev.type === 'support_card') {
+    appendSupportCard(ev.card);
   } else if (ev.type === 'final') {
     liveThinkingBar.classList.add('hidden');
     upsertAssistantStream(ev.text, ev.meta);
@@ -694,6 +696,37 @@ api.onChatLiveEvent((ev = {}) => {
     activeTurnId = null;
   }
 });
+
+// Fixed support card (stage 2.2I-AT): shown when he says something that
+// signals self-harm. Text comes from the main process, never from the model.
+function appendSupportCard(card = {}) {
+  const box = document.createElement('div');
+  box.className = 'support-card';
+  box.setAttribute('role', 'alert');
+  const title = document.createElement('div');
+  title.className = 'support-card-title';
+  title.textContent = `💙 ${card.title || 'Anh không một mình'}`;
+  box.appendChild(title);
+  const body = document.createElement('div');
+  body.className = 'support-card-body';
+  for (const line of Array.isArray(card.lines) ? card.lines : []) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    body.appendChild(p);
+  }
+  box.appendChild(body);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'support-card-btn';
+  btn.textContent = 'Đã hiểu';
+  btn.addEventListener('click', () => {
+    const collapsed = box.classList.toggle('collapsed');
+    btn.textContent = collapsed ? 'Xem lại' : 'Đã hiểu';
+  });
+  box.appendChild(btn);
+  chatMessagesEl.appendChild(box);
+  scrollToBottom();
+}
 
 async function init() {
   const [cfg, chars, convs, mem, mood] = await Promise.all([

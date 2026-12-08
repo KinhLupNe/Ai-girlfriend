@@ -151,6 +151,12 @@ api.onHudEvent((ev = {}) => {
     userQuoteActive = false;
     showStatus('wave', String(ev.text || ''));
     hideNow(1500);
+  } else if (ev.type === 'support') {
+    clearTimeout(listeningDelayTimer);
+    clearTimeout(userQuoteTimer);
+    userQuoteActive = false;
+    showStatus('wave', '📞 Nếu anh đang không an toàn: gọi 115 hoặc người thân.');
+    hideNow(20000);
   } else if (ev.type === 'fade' || ev.type === 'hide') {
     if (!userQuoteActive) {
       hideNow(0);
