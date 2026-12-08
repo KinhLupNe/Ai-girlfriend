@@ -193,6 +193,7 @@ function assembleChatContext({
   sceneSummary = '',
   moodBlock = '',
   expressionBlock = '',
+  coreBlock = '',
   toolsHint = '',
   nowInfo,
   selfMemory = null
@@ -266,7 +267,7 @@ function assembleChatContext({
     : `[THỜI GIAN HIỆN TẠI]: ${new Date().toLocaleString('vi-VN', { hour12: false })}`;
 
   const systemInstruction = [
-    `[BẢN THÂN EM - CỐ ĐỊNH]:\n${basePrompt}`,
+    `[BẢN THÂN EM - CỐ ĐỊNH]:\n${basePrompt}${coreBlock ? `\n${coreBlock}` : ''}`,
     '',
     timeLine,
     weatherText
@@ -342,13 +343,20 @@ function assembleChatContext({
 // Shared by llmService and the persona eval so both build turns the same way.
 // personaCard (recommendation 6) goes in front of the user's line in the last
 // message only, so it sits near the end of the context; history never holds it.
-function buildTurnMessages({ systemInstruction = '', historyMessages = [], userContent = '', personaCard = '' } = {}) {
-  const card = String(personaCard || '').trim();
+// situationBlock (stage 2.2K) goes right before the card.
+function buildTurnMessages({
+  systemInstruction = '',
+  historyMessages = [],
+  userContent = '',
+  personaCard = '',
+  situationBlock = ''
+} = {}) {
+  const prefix = [situationBlock, personaCard].map((s) => String(s || '').trim()).filter(Boolean);
   let content = userContent;
-  if (card) {
+  if (prefix.length) {
     content = Array.isArray(userContent)
-      ? [{ type: 'text', text: card }, ...userContent]
-      : `${card}\n\n${userContent}`;
+      ? [...prefix.map((text) => ({ type: 'text', text })), ...userContent]
+      : `${prefix.join('\n\n')}\n\n${userContent}`;
   }
   return [
     { role: 'system', content: systemInstruction },

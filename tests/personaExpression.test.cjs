@@ -7,7 +7,8 @@ const {
   normalizeSliders,
   describeExpression,
   buildExpressionBlock,
-  buildPersonaCard
+  buildPersonaCard,
+  personaForTurn
 } = require('../electron/services/personaExpression.cjs');
 
 const PRESETS = ['tsundere', 'sweet', 'funny'];
@@ -84,4 +85,37 @@ test('personaForTurn: lấy preset, tên, thanh trượt từ cfg và mức thâ
   assert.ok(out.expressionBlock.includes('Hay trêu chọc'));
   const fallback = personaForTurn({});
   assert.ok(fallback.personaCard.includes(EXPRESSION_BY_TIER.tsundere.friendly));
+});
+
+test('personaForTurn sweet: có khối lõi, dòng tình huống, câu mẫu giọng Bắc', () => {
+  const cfg = { personality: 'sweet', characterName: 'Lym' };
+  const mood = { relationshipTier: { id: 'close' }, totalTurns: 2, relation: { state: 'normal' }, session: { isNew: false, turns: 2, snaps: 0, poutUsed: false, fired: [] }, absenceHours: 0 };
+  const r = personaForTurn({ cfg, mood, userText: 'anh buồn', nowTs: new Date(2026, 11, 8, 15).getTime() });
+  assert.ok(r.coreBlock.includes('Điều em coi trọng:'));
+  assert.ok(r.situationBlock.includes('anh buồn mà chưa nói vì sao'));
+  assert.deepEqual(r.situationIds, ['buon_im']);
+  assert.ok(r.personaCard.includes('nói giọng Bắc'));
+  assert.ok(!/\bnha\b/.test(r.personaCard));
+});
+
+test('personaForTurn core=false: y như cũ', () => {
+  const cfg = { personality: 'sweet', characterName: 'Lym' };
+  const r = personaForTurn({ cfg, mood: null, userText: 'anh buồn', core: false });
+  assert.equal(r.coreBlock, '');
+  assert.equal(r.situationBlock, '');
+  assert.deepEqual(r.situationIds, []);
+  assert.ok(VOICE_SAMPLES.sweet.some((l) => r.personaCard.includes(l)));
+});
+
+test('personaForTurn tsundere: chỉ ranh giới, không dòng tình huống, thẻ như cũ', () => {
+  const r = personaForTurn({ cfg: { personality: 'tsundere' }, mood: null, userText: 'anh buồn' });
+  assert.ok(r.coreBlock.startsWith('Ranh giới (không bao giờ phá):'));
+  assert.equal(r.situationBlock, '');
+  assert.ok(VOICE_SAMPLES.tsundere.some((l) => r.personaCard.includes(l)));
+});
+
+test('personaForTurn live: có luật cố định, không dòng tình huống', () => {
+  const r = personaForTurn({ cfg: { personality: 'sweet' }, mood: null, live: true });
+  assert.equal(r.situationBlock, '');
+  assert.ok(r.liveRules.startsWith('[CÁCH EM THƯỜNG PHẢN ỨNG'));
 });
