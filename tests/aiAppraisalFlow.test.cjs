@@ -178,11 +178,20 @@ test('cuối lượt: anh đang buồn thì lời nhắc coi như chưa dùng (m
   assert.equal(afterTurn({ persona: { ...persona, safetyNudge: 'rest' }, appraisal: null }).markNudge, null);
 });
 
-test('prompt chat thật có dòng bắt model chấm câu; prompt Live thì không (Live nói thành tiếng)', () => {
+test('bổ sung 2: prompt chat của 3.5 không còn dòng chấm câu (đã tách ra luồng riêng); prompt Live cũng không', () => {
   const { assembleChatContext } = require('../electron/services/contextAssembler.cjs');
   const { buildLiveSystemInstruction } = require('../electron/services/liveService.cjs');
   const chat = assembleChatContext({ cfg: { personality: 'sweet' }, memory: {}, nowInfo: { time: '15:00', date: '2026-12-08' } });
-  assert.match(chat.systemInstruction, /\[anh:<trạng thái>\|<tình huống>\]/);
+  assert.doesNotMatch(chat.systemInstruction, /\[anh:/);
   const live = buildLiveSystemInstruction({ cfg: { personality: 'sweet' }, memory: {} });
   assert.doesNotMatch(live, /\[anh:/);
+});
+
+test('bổ sung 2: kết quả chấm về muộn vẫn ghi được trạng thái của anh cho lượt sau', () => {
+  const svc = createMoodService({ dataDir: makeTempDir() });
+  svc.updateAfterTurn({ charId: 'c', personality: 'sweet', userText: 'ừ', nowTs: T0 });
+  svc.noteUserState('c', 'sweet', 'buon', T0 + 5000);
+  assert.equal(svc.getMood('c', 'sweet', T0 + 60000).session.lastUserState, 'buon');
+  svc.noteUserState('c', 'sweet', 'xyz', T0 + 6000);
+  assert.equal(svc.getMood('c', 'sweet', T0 + 60000).session.lastUserState, 'buon', 'trạng thái lạ thì bỏ');
 });

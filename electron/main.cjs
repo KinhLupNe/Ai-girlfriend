@@ -1447,7 +1447,19 @@ function registerIpcHandlers() {
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
-    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
+    const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
+    if (cardShownBefore) showSupportCard();
+
+    // His line is read by a separate model chain (3.1 → Gemma, never the chat
+    // model), started now so it runs alongside the reply (bổ sung 2, 08/12/2026).
+    const appraisalService = require('./services/appraisalService.cjs');
+    const appraisalPromise = payload.isGreeting
+      ? null
+      : appraisalService.appraiseTurn({
+          cfg,
+          userText: payload.text || '',
+          history: memoryStore.loadMemory().recentMessages || []
+        });
 
     // One automatic retry when the model servers are overloaded or slow, but
     // only if nothing was shown or done yet (no text streamed, no tool run).
@@ -1483,7 +1495,8 @@ function registerIpcHandlers() {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
           }
-        }
+        },
+        appraisalPromise
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         onRetry: (kind) => {
@@ -1495,7 +1508,23 @@ function registerIpcHandlers() {
       });
       // The model read a crisis in his line that the keyword net missed.
       if (result.supportCardNow) showSupportCard();
-      if (!payload.isGreeting) applyProactiveSignals(result.appraisal, cfg);
+      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg);
+      if (result.appraisalPending) {
+        // The chain answered after the reply: apply what it read now.
+        appraisalPromise.then((res) => {
+          const late = appraisalService.lateAppraisalEffects({
+            appraisal: res?.appraisal || null,
+            crisisShown: cardShownBefore || Boolean(result.crisis)
+          });
+          if (late.cardNow) {
+            telemetry.recordEvent('llm', 'safety: crisis (AI đọc ra, về muộn)', 'warn');
+            showSupportCard();
+          }
+          if (late.state) moodService.noteUserState(result.targetCharId, cfg.personality, late.state);
+          telemetry.recordEvent('llm', `anh (về muộn): ${res?.appraisal ? `${res.appraisal.state}|${res.appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+          applyProactiveSignals(res?.appraisal || null, cfg);
+        }, () => applyProactiveSignals(null, cfg));
+      }
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
@@ -1951,6 +1980,8 @@ function registerIpcHandlers() {
       if (evt?.type === 'support_card') showSupportCard();
       // He spoke in Live: it counts as answering Lym's proactive message.
       if (evt?.type === 'user_turn') noteUserTurn();
+      // The separate chain read his spoken line: hẹn sau, rủ nói chuyện… update the proactive loop.
+      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig());
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {

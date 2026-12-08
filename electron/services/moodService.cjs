@@ -598,6 +598,15 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     return enrichMoodState({ ...next, absenceHours: 0, absenceNote: '' }, personality, nowTs);
   }
 
+  // The separate appraisal chain (appraisalService.cjs) can answer after the
+  // turn is saved. Its reading of his line still counts for the next turn.
+  function noteUserState(charId = 'char_default', personality = 'tsundere', state = '', nowTs = Date.now()) {
+    if (!userAppraisal.STATES.includes(state)) return false;
+    const current = readRaw(charId, personality);
+    writeRaw(charId, { ...current, session: { ...current.session, lastUserState: state } });
+    return true;
+  }
+
   function resetMood(charId = 'char_default', personality = 'tsundere', nowTs = Date.now()) {
     const fresh = defaultRawState(personality, nowTs);
     writeRaw(charId, fresh);
@@ -849,6 +858,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     setMood,
     resetMood,
     updateAfterTurn,
+    noteUserState,
     applyTimeDecay,
     formatMoodPromptBlock
   };

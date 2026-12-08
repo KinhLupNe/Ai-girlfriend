@@ -66,3 +66,25 @@ test('đợi kết quả chấm có giới hạn: kịp thì lấy, không kịp
   assert.equal(await a.waitForAppraisal(Promise.reject(new Error('x')), 20), null);
   assert.equal(await a.waitForAppraisal(null, 20), null);
 });
+
+test('nhãn cho lượt chat: nhãn trong câu trả lời (nếu model chat lỡ ghi) ưu tiên; không có thì đợi luồng chấm; lượt chào thì không có', async () => {
+  const { appraisalForTurn } = require('../electron/services/appraisalService.cjs');
+  const fromChain = { state: 'buon', cues: ['ru_noi_chuyen'], params: {} };
+  const inReply = { state: 'vui', cues: [], params: {} };
+  const ready = Promise.resolve({ appraisal: fromChain, model: 'gemini-3.1-flash-lite' });
+  assert.deepEqual(await appraisalForTurn({ parsedAppraisal: inReply, appraisalPromise: ready, waitMs: 50 }), { appraisal: inReply, pending: false });
+  assert.deepEqual(await appraisalForTurn({ parsedAppraisal: null, appraisalPromise: ready, waitMs: 50 }), { appraisal: fromChain, pending: false });
+  const slow = new Promise(() => {});
+  assert.deepEqual(await appraisalForTurn({ parsedAppraisal: null, appraisalPromise: slow, waitMs: 20 }), { appraisal: null, pending: true });
+  assert.deepEqual(await appraisalForTurn({ parsedAppraisal: null, appraisalPromise: null, waitMs: 20 }), { appraisal: null, pending: false });
+  assert.deepEqual(await appraisalForTurn({ isGreeting: true, parsedAppraisal: inReply, appraisalPromise: ready, waitMs: 20 }), { appraisal: null, pending: false });
+});
+
+test('nhãn về muộn: khủng hoảng thì hiện thẻ (nếu lượt đó chưa hiện); trạng thái thì ghi cho lượt sau', () => {
+  const { lateAppraisalEffects } = require('../electron/services/appraisalService.cjs');
+  const crisis = { state: 'khung_hoang', cues: [], params: {} };
+  assert.deepEqual(lateAppraisalEffects({ appraisal: crisis, crisisShown: false }), { cardNow: true, state: 'khung_hoang' });
+  assert.deepEqual(lateAppraisalEffects({ appraisal: crisis, crisisShown: true }), { cardNow: false, state: 'khung_hoang' });
+  assert.deepEqual(lateAppraisalEffects({ appraisal: { state: 'buon', cues: ['ru_noi_chuyen'], params: {} } }), { cardNow: false, state: 'buon' });
+  assert.deepEqual(lateAppraisalEffects({ appraisal: null }), { cardNow: false, state: '' });
+});

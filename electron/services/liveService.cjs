@@ -8,6 +8,7 @@ const toolRegistry = require('./toolRegistry.cjs');
 const telemetry = require('./telemetry.cjs');
 const safety = require('./safety.cjs');
 const wellbeingStore = require('./wellbeingStore.cjs');
+const appraisalService = require('./appraisalService.cjs');
 
 // His finished Live line: a self-harm signal shows the fixed support card
 // (2.2I-AT). Returns whether it did.
@@ -259,6 +260,41 @@ function normalizeToolResultForLive(resultJson = '') {
   } catch {
     return { result: String(resultJson || '') };
   }
+}
+
+// Live has no tag in its spoken reply: his line is read by the separate
+// appraisal chain (3.1 → Gemma) after the turn (bổ sung 2, 08/12/2026). The
+// result sets his state for the next turn, may show the crisis card, and is
+// passed on so main can update the proactive loop. Never throws.
+async function appraiseLiveTurn({
+  cfg = {},
+  userText = '',
+  history = [],
+  crisisShown = false,
+  appraise = appraisalService.appraiseTurn,
+  emit = () => {},
+  noteState = () => {}
+} = {}) {
+  let res = null;
+  try {
+    res = await appraise({ cfg, userText, history });
+  } catch {
+    res = null;
+  }
+  const appraisal = res?.appraisal || null;
+  const late = appraisalService.lateAppraisalEffects({ appraisal, crisisShown });
+  try {
+    if (late.cardNow) {
+      telemetry.recordEvent('live', 'safety: crisis (AI đọc ra)', 'warn');
+      emit({ type: 'support_card', card: safety.SUPPORT_CARD });
+    }
+    if (late.state) noteState(late.state);
+    telemetry.recordEvent('live', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+    emit({ type: 'user_appraisal', appraisal });
+  } catch {
+    // a late reading must never break the live session
+  }
+  return late;
 }
 
 class LiveSessionManager {
@@ -551,13 +587,26 @@ class LiveSessionManager {
         rows.push({ role: 'assistant', content: assistantText, time: now.time, date: now.date });
       }
       if (rows.length > 0) {
+        // Context for the appraisal: the turns before this one.
+        const history = userText ? (memoryStore.loadMemory().recentMessages || []).slice(-6) : [];
         memoryStore.appendMessages(rows, this.activeCharId, this.activeConvId);
         if (userText) {
           this._emit({ type: 'user_turn' });
           wellbeingStore.defaultStore().recordTurn(Date.now());
-          if (handleInputTranscript(userText, (evt) => this._emit(evt))) {
+          const crisisShown = handleInputTranscript(userText, (evt) => this._emit(evt));
+          if (crisisShown) {
             telemetry.recordEvent('live', 'safety: crisis', 'warn');
           }
+          const charId = this.activeCharId;
+          const cfg = this.activeCfg;
+          appraiseLiveTurn({
+            cfg,
+            userText,
+            history,
+            crisisShown,
+            emit: (evt) => this._emit(evt),
+            noteState: (state) => moodService.noteUserState(charId, cfg.personality, state)
+          });
         }
         const updatedMood = moodService.updateAfterTurn({
           charId: this.activeCharId,
@@ -848,6 +897,7 @@ module.exports = {
   handleInputTranscript,
   liveToolSchemas,
   handleSafetyToolCall,
+  appraiseLiveTurn,
   buildLiveConnectConfig,
   configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
   connect: (cfg, opts) => liveSession.connect(cfg, opts),

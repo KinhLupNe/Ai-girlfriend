@@ -36,3 +36,36 @@ test('Live: model gọi show_support_card thì phát thẻ hỗ trợ, công c�
   assert.equal(live.handleSafetyToolCall('vrm_action', (e) => events.push(e)), false);
   assert.equal(events.length, 1);
 });
+
+test('bổ sung 2: Live chấm câu của anh bằng luồng riêng sau mỗi lượt: ghi trạng thái, báo nhãn cho vòng chủ động, khủng hoảng thì hiện thẻ', async () => {
+  const live = require('../electron/services/liveService.cjs');
+  const events = [];
+  const noted = [];
+  const asked = [];
+  const appraise = async (args) => {
+    asked.push(args.userText);
+    return { appraisal: { state: 'khung_hoang', cues: [], params: {} }, model: 'gemini-3.1-flash-lite' };
+  };
+  const res = await live.appraiseLiveTurn({
+    cfg: { personality: 'sweet' },
+    userText: 'anh muốn biến mất',
+    history: [],
+    crisisShown: false,
+    appraise,
+    emit: (e) => events.push(e),
+    noteState: (s) => noted.push(s)
+  });
+  assert.deepEqual(asked, ['anh muốn biến mất']);
+  assert.equal(res.state, 'khung_hoang');
+  assert.deepEqual(noted, ['khung_hoang']);
+  assert.deepEqual(events.map((e) => e.type), ['support_card', 'user_appraisal']);
+  assert.equal(events[1].appraisal.state, 'khung_hoang');
+
+  // Thẻ đã hiện ở lượt này (lưới từ khóa) thì không hiện lần hai; chấm hỏng thì vẫn báo để vòng chủ động hẹn lại.
+  const ev2 = [];
+  await live.appraiseLiveTurn({ cfg: {}, userText: 'x', crisisShown: true, appraise, emit: (e) => ev2.push(e), noteState: () => {} });
+  assert.deepEqual(ev2.map((e) => e.type), ['user_appraisal']);
+  const ev3 = [];
+  await live.appraiseLiveTurn({ cfg: {}, userText: 'x', appraise: async () => null, emit: (e) => ev3.push(e), noteState: () => assert.fail('không ghi gì') });
+  assert.deepEqual(ev3, [{ type: 'user_appraisal', appraisal: null }]);
+});

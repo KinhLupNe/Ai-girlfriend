@@ -86,4 +86,43 @@ async function waitForAppraisal(promise, ms) {
   }
 }
 
-module.exports = { DEFAULT_APPRAISAL_CHAIN, resolveAppraisalChain, buildAppraisalMessages, appraiseTurn, waitForAppraisal };
+// The appraisal for one chat turn. A tag the chat model still wrote wins;
+// otherwise the parallel chain, if it answers within waitMs. pending says the
+// chain is still running: main applies its result when it lands.
+async function appraisalForTurn({ isGreeting = false, parsedAppraisal = null, appraisalPromise = null, waitMs = 1500 } = {}) {
+  if (isGreeting) return { appraisal: null, pending: false };
+  if (parsedAppraisal) return { appraisal: parsedAppraisal, pending: false };
+  if (!appraisalPromise || typeof appraisalPromise.then !== 'function') return { appraisal: null, pending: false };
+  const TIMEOUT = Symbol('timeout');
+  let timer = null;
+  try {
+    const res = await Promise.race([
+      appraisalPromise.then((r) => r || null, () => null),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(TIMEOUT), Math.max(0, Number(waitMs) || 0));
+      })
+    ]);
+    if (res === TIMEOUT) return { appraisal: null, pending: true };
+    return { appraisal: res?.appraisal || null, pending: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// What a late appraisal (landed after the turn was saved) still does: the
+// crisis card if that turn showed none, and his state for the next turn.
+function lateAppraisalEffects({ appraisal = null, crisisShown = false } = {}) {
+  if (!appraisal) return { cardNow: false, state: '' };
+  const sig = userAppraisal.signalsOf(appraisal);
+  return { cardNow: Boolean(sig?.crisis) && !crisisShown, state: appraisal.state || '' };
+}
+
+module.exports = {
+  DEFAULT_APPRAISAL_CHAIN,
+  resolveAppraisalChain,
+  buildAppraisalMessages,
+  appraiseTurn,
+  waitForAppraisal,
+  appraisalForTurn,
+  lateAppraisalEffects
+};

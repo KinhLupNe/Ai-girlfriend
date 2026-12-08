@@ -24,6 +24,11 @@ const toolRegistry = require('./toolRegistry.cjs');
 const userAppraisal = require('./userAppraisal.cjs');
 const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
+const appraisalService = require('./appraisalService.cjs');
+
+// How long the end of a chat turn waits for the parallel appraisal (3.1 → Gemma).
+// The reply is already streamed; only the saved state waits.
+const APPRAISAL_WAIT_MS = 1500;
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -653,7 +658,9 @@ async function streamChatTurn({
   signal,
   onDelta,
   onToolEvent,
-  onVrmAction
+  onVrmAction,
+  // His line read by the separate chain (appraisalService.appraiseTurn), started by main.
+  appraisalPromise = null
 }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
@@ -1173,9 +1180,14 @@ async function streamChatTurn({
     characterStore.queueMemoryHint(targetCharId, targetConvId, parsed.newMemory);
   }
 
-  // The model's own reading of his line ([anh:...] tag) decides what this turn
-  // leaves behind (revised 08/12/2026); none on the greeting turn.
-  const appraisal = payload.isGreeting ? null : parsed.appraisal;
+  // His line is read by a separate chain running in parallel (bổ sung 2,
+  // 08/12/2026); that reading decides what this turn leaves behind. None on the greeting.
+  const { appraisal, pending: appraisalPending } = await appraisalService.appraisalForTurn({
+    isGreeting: Boolean(payload.isGreeting),
+    parsedAppraisal: parsed.appraisal,
+    appraisalPromise,
+    waitMs: APPRAISAL_WAIT_MS
+  });
   const after = userAppraisal.afterTurn({ persona, appraisal });
   const updatedMood = moodService.updateAfterTurn({
     charId: targetCharId,
@@ -1201,7 +1213,7 @@ async function streamChatTurn({
   else if (after.cardNow) telemetry.recordEvent('llm', 'safety: crisis (AI đọc ra)', 'warn');
   else if (persona.safetyNudge) telemetry.recordEvent('llm', `safety: nudge ${persona.safetyNudge}`, 'info');
   if (!payload.isGreeting) {
-    telemetry.recordEvent('llm', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+    telemetry.recordEvent('llm', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : appraisalPending ? 'đang chấm' : 'không có nhãn'}`, 'info');
   }
   recordRelationshipEvents({
     charId: targetCharId,
@@ -1226,6 +1238,8 @@ async function streamChatTurn({
     supportCardNow: after.cardNow,
     // The model's reading of his line, for the proactive loop (hẹn sau, rủ nói chuyện…).
     appraisal,
+    // The chain had not answered yet: main applies its result when it lands.
+    appraisalPending,
     toolsUsed,
     attachedScreen,
     firstTokenMs,
