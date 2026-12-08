@@ -30,7 +30,7 @@
 | 1 | Tổ chức lại tài liệu bộ não thành cây này, gộp ba kế hoạch | — | ✅ | Chỉ tài liệu, không đụng code |
 | 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) — giai đoạn 1 | K1, K6 | ✅ xong cho sweet, đã merge 08/12/2026 | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](tom-tat/GD1-lym-la-ai.md) |
 | 3 | **Đợt 4 thu gọn:** Lym chủ động nhắn + tự ngẫm, viết lại trên lõi mới; tự ngẫm có bước anh duyệt | K9 | 📝 sẽ viết lại | Bản đợt 4 cũ bị thay (xem bên dưới) |
-| — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | 📝 | Độc lập, đi kèm bất kỳ bước nào. Nội dung lấy từ phần C của bản đợt 4 cũ |
+| — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | ⏳ code xong (giai đoạn 1b), chờ merge | [thiết kế](10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](tom-tat/GD1b-goi-an-toan.md) |
 | 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) | K2–K8 | 📝 làm sau cùng | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 5 | Sau đó: cam kết (V7), bản kể cho người ngoài (V8), tiến hoá có duyệt (V9), nhớ theo nghĩa (khuyến nghị 7) | K4, K9, K1 | ⬜ | |
 | 6 | Để xa: hiểu người kia đang thế nào (V10), Live Mode cho mọi khối (V11) | K6, K7, K8 | ⬜ | Bằng chứng còn yếu |
@@ -51,7 +51,7 @@
 | Khối | Đã có | Kế hoạch | Tài liệu |
 |---|---|---|---|
 | **K1. Lõi nhân cách** | ✅ Đợt 2: thẻ nhắc vai, bảng thể hiện theo mức thân, thanh trượt mở lòng/trêu chọc, lịch sử 10 phiên bản, `eval:persona` | 📝 V2: lõi 6 lớp (ranh giới, nét tính cách, giá trị/mong muốn, câu chuyện, luật nếu–thì, câu mẫu) | [thiết kế đợt 2](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch đợt 2](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo 2.2G](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) · [thiết kế lõi dày](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
-| **K2. Chuẩn mực và ranh giới** | ✅ Quy tắc tạm biệt không níu kéo (đợt 1); dỗi có giới hạn, không dỗi khi anh buồn (đợt 3) | 📝 Gói an toàn nhỏ; khung quan hệ, xưng hô, lễ phép (V5, giai đoạn C) | `10-tang-ben/chuan-muc-ranh-gioi/` (chưa có tài liệu riêng; nội dung an toàn đang ở phần C bản đợt 4 cũ) |
+| **K2. Chuẩn mực và ranh giới** | ✅ Quy tắc tạm biệt không níu kéo (đợt 1); dỗi có giới hạn, không dỗi khi anh buồn (đợt 3); ⏳ gói an toàn nhỏ (giai đoạn 1b, chờ merge): nhắc ngủ, nghỉ mắt, thống kê, thẻ hỗ trợ | 📝 Khung quan hệ, xưng hô, lễ phép (V5, giai đoạn C) | `10-tang-ben/chuan-muc-ranh-gioi/` (thiết kế, kế hoạch, báo cáo gói an toàn) |
 
 **Tầng trung** (đổi theo ngày, theo buổi) → `20-tang-trung/`
 
@@ -154,7 +154,7 @@ docs/bo-nao/
     nhan-cach-nhieu-vai/            nhân cách nhiều vai xã hội + ghi-chu/
   10-tang-ben/
     loi-nhan-cach/                  K1: thiet-ke/ ke-hoach/ bao-cao/
-    chuan-muc-ranh-gioi/            K2 (chưa có tài liệu riêng)
+    chuan-muc-ranh-gioi/            K2 (gói an toàn nhỏ)
   20-tang-trung/
     nguoi-va-quan-he/               K3: thiet-ke/
     tri-nho/                        K4: thiet-ke/ ke-hoach/ bao-cao/

@@ -14,15 +14,15 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **2.2K xong và đã merge** (08/12/2026): lõi nhân cách sweet, bộ nhận diện tình huống, dỗi đùa và giận thật. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD1-lym-la-ai.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Tiếp theo** | **Giai đoạn 1b — gói an toàn nhỏ (2.2I-AT):** [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) và [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) chờ anh duyệt. Nhánh `feat/goi-an-toan` |
+| **Vừa xong** | **2.2I-AT gói an toàn nhỏ (giai đoạn 1b), code xong trên nhánh `feat/goi-an-toan`, chưa merge** (08/12/2026): nhắc ngủ, nghỉ mắt, thống kê sức khỏe, thẻ hỗ trợ khi có dấu hiệu tự hại. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD1b-goi-an-toan.md) · [báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md). Trước đó 2.2K đã merge ([tóm tắt](bo-nao/tom-tat/GD1-lym-la-ai.md)) |
+| **Tiếp theo** | Sửa lỗi trí nhớ (model trí nhớ trả 0 mẩu mà vẫn đánh dấu đã đọc), rồi viết kế hoạch giai đoạn 2 (2.2I, chủ động và nhìn lại) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `main` (đã merge `feat/lym-dot-4` và `feat/loi-nhan-cach`) |
 
 **Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
-2. Lõi nhân cách dày cho sweet (giai đoạn 1) ⏳
+2. Lõi nhân cách dày cho sweet (giai đoạn 1) ✅, gói an toàn nhỏ (giai đoạn 1b) ⏳ chờ merge
 3. Lym chủ động và biết nhìn lại (giai đoạn 2, mã 2.2I)
 4. "Một Lym, nhiều người nghe" (giai đoạn 3, mã 2.2L)
 5. Lớn lên theo thời gian, để xa (giai đoạn 4, 5)
@@ -31,7 +31,7 @@
 Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
 **Đang chờ anh quyết hoặc làm:**
-- Duyệt kế hoạch giai đoạn 1b (gói an toàn nhỏ).
+- Thử gói an toàn bằng app thật (`HUONG_DAN_TEST.md` mục 7), rồi đồng ý merge và push `feat/goi-an-toan`.
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 
 ---
@@ -52,7 +52,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
 | 2.2K — Lõi nhân cách dày (K1 + K6) | | ✅ Đã merge | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](bo-nao/tom-tat/GD1-lym-la-ai.md) |
 | 2.2I — Bộ não đợt 4 thu gọn: chủ động nhắn + tự ngẫm có duyệt (K9) | | 📝 Sẽ viết lại sau 2.2K | [bản cũ, bị thay](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
-| 2.2I-AT — Gói an toàn nhỏ (K2) | | 📝 Kế hoạch chờ duyệt | [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) |
+| 2.2I-AT — Gói an toàn nhỏ (K2) | | ⏳ Code xong, chờ merge | [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](bo-nao/tom-tat/GD1b-goi-an-toan.md) |
 | 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 📝 Thiết kế xong, làm sau cùng | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 2.2J — Nhớ theo nghĩa (K4) | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
@@ -317,10 +317,12 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [ ] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ ("hôm qua anh đi phỏng vấn sao rồi?"); im khi anh bận; có công tắc và thanh tần suất
 - [ ] Tự ngẫm: rút ra nhận định về mối quan hệ từ nhật ký, **anh duyệt** trước khi đưa vào prompt
 
-#### 2.2I-AT — Gói an toàn nhỏ 📝 (K2, độc lập)
-- [ ] Gợi ý đi ngủ khi chat khuya dài, thống kê giờ dùng mỗi ngày
-- [ ] Thẻ hỗ trợ (115 + đường dây đã xác minh) khi có dấu hiệu tự hại; Lym gác vai dỗi/trêu
-- [ ] Lym được phép không đồng ý, không chiều theo mọi thứ, không ghen khi anh đi chơi với bạn bè
+#### 2.2I-AT — Gói an toàn nhỏ ⏳ (K2, code xong trên `feat/goi-an-toan`, chờ merge)
+> [Báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](bo-nao/tom-tat/GD1b-goi-an-toan.md) · test: `HUONG_DAN_TEST.md` mục 7
+- [x] Gợi ý đi ngủ khi chat khuya (mỗi đêm một lần, mọi nhân vật), nói lo khi thức khuya 2 đêm liền, nhắc nghỉ mắt sau 2 giờ, hỏi nhẹ khi dùng 4 giờ/ngày
+- [x] Thống kê giờ dùng mỗi ngày, thẻ "Sức khỏe" trong Cài đặt
+- [x] Thẻ hỗ trợ (115 + đường dây Ngày Mai đã xác minh) khi có dấu hiệu tự hại; Lym gác vai dỗi/trêu; cả Live
+- [ ] Lym được phép không đồng ý, không chiều theo mọi thứ, không ghen khi anh đi chơi với bạn bè *(không nằm trong thiết kế 1b; lõi sweet đã có phần "có chính kiến"; xét lại ở giai đoạn 2)*
 
 #### 2.2L — Một Lym, nhiều người nghe 📝 (K2–K8, làm sau cùng)
 > [Thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md).
@@ -423,6 +425,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: 2.2I-AT (gói an toàn nhỏ, giai đoạn 1b) code xong trên `feat/goi-an-toan`. Anh chốt: nghỉ mắt sau 2 giờ, nói lo khi thức khuya 2 đêm liền, thống kê trong Cài đặt. Nhắc ngủ chuyển từ tình huống `thuc_khuya` của sweet sang gói an toàn cho mọi nhân vật. Rà soát tìm ra 2 lỗi nghiêm trọng (câu nói quá bật thẻ; thẻ phụ thuộc model trả lời), đã sửa. 283/283 test qua. Chờ anh thử và đồng ý merge.
 - 2026-12-08: tổ chức lại tài liệu bộ não thành `docs/bo-nao/` và gộp ba kế hoạch (15 khuyến nghị, "nhiều người nghe" A–E, kiến trúc V1–V11) thành một lộ trình theo 9 khối. Thứ tự mới: lõi nhân cách (2.2K) → đợt 4 thu gọn (2.2I) → nhiều người nghe (2.2L); gói an toàn nhỏ độc lập. Bỏ nhận giọng. Bản đợt 4 cũ bị thay.
 - 2026-12-08: 2.2K merge vào `main` (anh thử thấy ổn). Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
 - 2026-12-08: anh chốt để các tính cách khác (tsundere, lầy lội) và màn sửa lõi sau cùng dự án; bộ não hoàn chỉnh trước. Thêm bản tóm tắt dễ đọc cho anh sau mỗi giai đoạn bộ não (`docs/bo-nao/tom-tat/`).
