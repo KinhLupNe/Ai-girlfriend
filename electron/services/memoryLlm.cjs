@@ -145,13 +145,15 @@ async function callMemoryLlm({
   router = defaultRouter,
   fetchImpl = fetch,
   recordUsage = usageTracker.recordLlmUsage,
-  timeoutMs = MEMORY_TIMEOUT_MS
+  timeoutMs = MEMORY_TIMEOUT_MS,
+  // A chain of its own (e.g. reading his line, stage 2.2I); default: the memory chain.
+  chain: chainOverride = null
 } = {}) {
   const apiKey = String(cfg.llmApiKey || '').trim();
   if (!apiKey) return { ok: false, reason: 'no_api_key', errors: [] };
 
   const baseUrl = String(cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
-  const chain = resolveMemoryChain(cfg);
+  const chain = Array.isArray(chainOverride) && chainOverride.length > 0 ? chainOverride : resolveMemoryChain(cfg);
   const trimmed = trimMessagesToBudget(messages, MEMORY_INPUT_TOKEN_BUDGET);
   const errors = [];
 

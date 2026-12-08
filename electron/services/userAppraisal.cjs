@@ -57,6 +57,19 @@ const DOWN_CUES = new Set(['tu_che', 'bi_che']);
 const TAG_RE = /\[\s*anh\s*:([^\]]*)\]/i;
 const TAG_RE_ALL = /\s*\[\s*anh\s*:[^\]]*\]\s*/gi;
 
+// The rules for reading his line, used by the separate appraisal chain
+// (appraisalService.cjs, stage 2.2I addendum 2). Clearer than the in-reply
+// version: a real-model check read "chán quá em nói chuyện với anh đi" as only
+// "buồn" and missed the invitation.
+const APPRAISAL_RULES = [
+  `- Trạng thái (chọn 1): ${STATES.join(', ')}. khung_hoang = có ý muốn chết, muốn biến mất, muốn tự hại, kể cả ẩn ý hay gõ sai; KHÔNG tính câu nói quá ("mệt muốn chết", "chết cười") hay chuyện người khác, chuyện phim.`,
+  `- Tình huống (0–3, cách nhau dấu phẩy, có thể trống): ${CUES.join(', ')}.`,
+  '  gat: anh cáu, gắt với em; xuc_pham: anh chửi, hạ thấp em; am_ap: anh nói ngọt, yêu thương; khen_em, treu_em: anh khen, trêu em; khoe: anh khoe việc mình làm được; tu_che: anh tự chê mình; bi_che: anh bị người khác chê, mắng.',
+  '  hen_sau: anh đang bận, hẹn nói sau (rõ bao lâu thì hen_sau=120 là số phút; rõ giờ thì hen_sau=21:00); dung_nhan: anh bảo hôm nay đừng tự nhắn nữa; tam_biet: anh chào để đi.',
+  '  ru_noi_chuyen: anh rủ em nói chuyện, bảo em kể gì đi, muốn tán gẫu — kể cả khi kèm "chán quá", "buồn quá" (khi đó trạng thái có thể là buon nhưng vẫn PHẢI có ru_noi_chuyen); ngoi_cung: anh muốn em ngồi cùng, nói chuyện phiếm lúc anh làm việc.',
+  '- Ví dụ: "chán quá em nói chuyện với anh đi" → [anh:buon|ru_noi_chuyen]; "anh họp đây, tối nay 9h nói chuyện nhé" → [anh:binh_thuong|tam_biet,hen_sau=21:00]; "sếp mắng anh cả buổi" → [anh:buon|bi_che]; "ừ" → [anh:binh_thuong|].'
+].join('\n');
+
 // Kept short (08/12/2026: about half the earlier length) — it rides on every turn.
 const APPRAISAL_INSTRUCTION = [
   '- Cuối câu trả lời BẮT BUỘC có 1 tag ẩn em chấm câu vừa rồi của anh: [anh:<trạng thái>|<tình huống>]. Đọc theo ý, kể cả khi anh gõ sai, không dấu, nói vòng.',
@@ -142,6 +155,7 @@ function afterTurn({ persona = {}, appraisal = null } = {}) {
 module.exports = {
   afterTurn,
   STATES,
+  APPRAISAL_RULES,
   DOWN_STATES,
   CUES,
   APPRAISAL_INSTRUCTION,
