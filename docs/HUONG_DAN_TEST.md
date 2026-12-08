@@ -165,6 +165,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Dòng vàng "chủ động: …" cho biết lần kiểm gần nhất, ví dụ "bị chặn (anh đang gõ)".
   - Lym tự nhắn thì có một lượt "Lym tự nhắn", khối chủ động ghi "followup lần 1/3".
 - **Sai khi:** cửa sổ trống dù đã gõ; khối quay mãi không xong khi Lym đã trả lời xong; lượt lỗi mà không có khối đỏ.
+- **Thêm (09/12):** bấm khối "model chat" thì ô chi tiết có mục "diễn biến": mỗi dòng một mốc tính từ lúc anh gửi, ví dụ "+9.2s  3.5 Flash Lite im 8 giây → chuyển sang 3.1 Flash Lite", "+31.0s  3.1 Flash Lite bắt đầu có chữ"; mục này vẫn hiện khi bật "Ẩn nội dung". Nói qua Live thì có lượt "anh nói (Live)": câu anh nói → model Live (có tiếng sau bao lâu từ lúc anh ngừng nói) → giọng → chấm câu → tâm trạng/chủ động. Khối đang chạy phát sáng, mũi tên có chấm sáng chạy vào khối đang chạy, khối vừa xong loé xanh, khối lỗi rung và có quầng đỏ, nhánh song song màu tím.
 
 ### 2.6 Ẩn nội dung, sao chép, xem lại
 

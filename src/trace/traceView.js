@@ -107,7 +107,8 @@ export function stageLine(stage, nowTs = Date.now(), stageId = '') {
   if (stage.state === 'error') {
     return { icon: '✘', color: 'red', text: `${stage.error || 'lỗi'}${tail}` };
   }
-  if (!DURATION_STAGES.has(stageId)) return { icon: '✔', color: 'green', text: stage.summary || 'xong' };
+  const took = (stage.endedAt || 0) - (stage.startedAt || 0);
+  if (!DURATION_STAGES.has(stageId) || took <= 0) return { icon: '✔', color: 'green', text: stage.summary || 'xong' };
   return { icon: '✔', color: 'green', text: `mất ${fmtMs((stage.endedAt || 0) - (stage.startedAt || 0))}${tail}` };
 }
 

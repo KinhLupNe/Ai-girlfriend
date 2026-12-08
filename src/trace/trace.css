@@ -9,6 +9,7 @@
   --green: #3fb950;
   --red: #f85149;
   --amber: #d29922;
+  --purple: #bc8cff;
   font-family: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
   font-size: 12.5px;
 }
@@ -37,13 +38,26 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, var(--green), var(--blue), var(--purple), #ff7eb6) 1;
   padding-bottom: 8px;
 }
 
+/* Title in moving colours, a thin gradient line under the bar. */
 .title {
-  color: var(--green);
   font-weight: bold;
+  background: linear-gradient(90deg, var(--green), var(--blue), var(--purple), #ff7eb6, var(--green));
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: title-hue 6s linear infinite;
+}
+
+@keyframes title-hue {
+  to {
+    background-position: 300% 0;
+  }
 }
 
 .turn-head {
@@ -95,8 +109,56 @@ body {
 }
 
 .arrow {
+  position: relative;
   color: var(--grey);
   padding: 0 2px;
+}
+
+/* A light running along the arrow into the step that is working. */
+.arrow .spark {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: #cfe6ff;
+  box-shadow: 0 0 6px 2px var(--blue);
+}
+
+.arrow.flowing {
+  color: var(--blue);
+}
+
+.arrow.flowing .spark {
+  display: block;
+  animation: spark-run 0.9s linear infinite;
+}
+
+@keyframes spark-run {
+  from {
+    left: 0;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    left: calc(100% - 7px);
+    opacity: 0.2;
+  }
+}
+
+/* The parallel lane (appraisal, mood) in purple. */
+.lane.side .lane-tag,
+.lane.side .arrow {
+  color: var(--purple);
+}
+
+.lane.side .box {
+  border-left: 3px solid var(--purple);
 }
 
 .box {
@@ -129,6 +191,17 @@ body {
 .box.blue {
   border-color: var(--blue);
   color: var(--blue);
+  animation: glow-blue 1.4s ease-in-out infinite;
+}
+
+@keyframes glow-blue {
+  0%,
+  100% {
+    box-shadow: 0 0 2px rgba(88, 166, 255, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(88, 166, 255, 0.9), inset 0 0 8px rgba(88, 166, 255, 0.25);
+  }
 }
 
 .box.green {
@@ -139,11 +212,48 @@ body {
 .box.red {
   border-color: var(--red);
   color: var(--red);
+  box-shadow: 0 0 10px rgba(248, 81, 73, 0.5);
+}
+
+/* Just finished: one green flash. Just failed: a short shake. */
+.box.flash-done {
+  animation: flash-green 0.9s ease-out;
+}
+
+@keyframes flash-green {
+  0% {
+    background: rgba(63, 185, 80, 0.35);
+    box-shadow: 0 0 22px rgba(63, 185, 80, 0.9);
+  }
+  100% {
+    background: var(--panel);
+    box-shadow: none;
+  }
+}
+
+.box.flash-error {
+  animation: shake 0.45s ease-in-out;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
 }
 
 .box.amber {
   border-color: var(--amber);
   color: var(--amber);
+  box-shadow: 0 0 8px rgba(210, 153, 34, 0.45);
 }
 
 .box.blue .dot {
@@ -180,6 +290,16 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
   font: inherit;
+}
+
+.detail .sub {
+  color: var(--purple);
+  margin: 4px 0;
+}
+
+.detail pre.timeline {
+  color: var(--text);
+  margin-bottom: 8px;
 }
 
 .detail .muted {

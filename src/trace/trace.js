@@ -47,9 +47,16 @@ function el(tag, cls, text) {
   return n;
 }
 
+// The blocks are rebuilt only when a step changes state; between changes
+// only the counters update, so the glow and the travelling dots keep running.
+let flowSig = '';
+let flowBoxes = new Map();
+let lastStates = { id: null, states: {} };
+
 function renderFlow() {
-  flowEl.innerHTML = '';
   if (!current) {
+    flowEl.innerHTML = '';
+    flowSig = '';
     headEl.textContent = '';
     flowEl.appendChild(el('div', 'empty', 'Chưa có lượt nào. Gõ một câu cho Lym rồi xem ở đây.'));
     return;
@@ -57,30 +64,57 @@ function renderFlow() {
   const now = Date.now();
   headEl.textContent = `${current.title || current.kind} · ${fmtClock(current.startedAt)} · cả lượt ${fmtMs(totalMs(current))}`;
   const shown = stagesFor(current.kind);
+  const lineOf = (s) => stageLine(current.stages?.[s.id], now, s.id);
+  const sig = `${current.id}|${selectedStage}|${shown.map((s) => lineOf(s).color).join(',')}`;
+  if (sig === flowSig) {
+    for (const s of shown) {
+      const ref = flowBoxes.get(s.id);
+      if (ref) ref.info.textContent = lineOf(s).text;
+    }
+    return;
+  }
+  flowSig = sig;
+  // Steps that just finished or failed flash once (only for the same turn).
+  const prev = lastStates.id === current.id ? lastStates.states : null;
+  const states = {};
+  flowEl.innerHTML = '';
+  flowBoxes = new Map();
   for (const lane of ['main', 'side']) {
     const stages = shown.filter((s) => s.lane === lane);
     if (!stages.length) continue;
-    const row = el('div', 'lane');
+    const row = el('div', `lane ${lane}`);
     row.appendChild(el('span', 'lane-tag', lane === 'main' ? 'chính' : '└─ song song'));
     stages.forEach((s, i) => {
-      if (i > 0) row.appendChild(el('span', 'arrow', '──▶'));
       const st = current.stages?.[s.id];
-      const line = stageLine(st, now, s.id);
-      const box = el('div', `box ${line.color}${selectedStage === s.id ? ' selected' : ''}`);
+      const line = lineOf(s);
+      states[s.id] = line.color;
+      if (i > 0) {
+        // A light runs along the arrow into the step that is working now.
+        const arrow = el('span', `arrow${line.color === 'blue' ? ' flowing' : ''}`);
+        arrow.appendChild(el('span', 'track', '──▶'));
+        arrow.appendChild(el('span', 'spark'));
+        row.appendChild(arrow);
+      }
+      const changed = prev && prev[s.id] && prev[s.id] !== line.color;
+      const flash = changed && line.color === 'green' ? ' flash-done' : changed && line.color === 'red' ? ' flash-error' : '';
+      const box = el('div', `box ${line.color}${flash}${selectedStage === s.id ? ' selected' : ''}`);
       const name = el('div', 'name');
       name.appendChild(el('span', 'dot', line.icon));
       name.appendChild(document.createTextNode(` ${s.label}`));
       box.appendChild(name);
-      box.appendChild(el('div', 'info', line.text));
+      const info = el('div', 'info', line.text);
+      box.appendChild(info);
       box.title = 'Bấm để xem khối này nhận vào gì, trả ra gì';
       box.addEventListener('click', () => {
         selectedStage = s.id;
         render();
       });
+      flowBoxes.set(s.id, { box, info });
       row.appendChild(box);
     });
     flowEl.appendChild(row);
   }
+  lastStates = { id: current.id, states };
 }
 
 function renderDetail() {

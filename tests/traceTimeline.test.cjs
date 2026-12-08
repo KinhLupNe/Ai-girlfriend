@@ -118,3 +118,9 @@ test('Live: anh nói chen thì giọng ghi "anh nói chen, Lym dừng"; lượt 
   assert.equal(appr.state, 'done');
   assert.match(appr.summary, /không có câu của anh/);
 });
+
+test('bước có thời gian 0 (như model Live: số thật nằm trong dòng tóm tắt) thì không ghi "mất 0ms"', async () => {
+  const { stageLine } = await import('../src/trace/traceView.js');
+  const line = stageLine({ state: 'done', startedAt: 5, endedAt: 5, summary: '3.8 Live · có tiếng sau 1.2s từ lúc anh ngừng nói' }, 10, 'chat_model');
+  assert.equal(line.text, '3.8 Live · có tiếng sau 1.2s từ lúc anh ngừng nói');
+});
