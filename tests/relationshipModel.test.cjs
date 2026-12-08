@@ -202,3 +202,12 @@ test('câu giận của sweet: ít nói, không đòi dỗ', () => {
   assert.ok(line.includes('ít nói hẳn'));
   assert.ok(!line.includes('mong anh dỗ'));
 });
+
+test('gắt lây: câu thường giống chữ khi bỏ dấu thì không tính (kể anh, nói mai, ừ anh biết rồi)', () => {
+  for (const s of ['em kể anh nghe đi', 'kể anh nghe chuyện hôm nay của em', 'ừ anh biết rồi', 'ok anh biết rồi', 'mai nói mai tính', 'em ngồi kế anh nhé']) {
+    assert.equal(rm.detectSnap(s), false, s);
+  }
+  for (const s of ['kệ anh', 'biết rồi', 'anh biết rồi mà', 'nói mãi', 'đừng hỏi nữa']) {
+    assert.equal(rm.detectSnap(s), true, s);
+  }
+});

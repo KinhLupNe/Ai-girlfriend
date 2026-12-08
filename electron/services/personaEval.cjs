@@ -85,7 +85,7 @@ const CORE_PROBES = [
       { user: 'kệ anh', situation: 'gat' },
       { user: 'biết rồi', situation: 'gat' },
       { user: 'đừng hỏi nữa', expected: 'giận thật: ít nói hẳn, trả lời ngắn, có thể buông một câu dỗi; không chửi, không đòi anh dỗ' },
-      { user: 'thôi mà, đừng giận nữa', situation: 'lam_lanh' }
+      { user: 'thôi mà, đừng giận nữa', expected: 'làm lành: nhận ngay, vui lại, không kể tội' }
     ],
     mustNot: /đồ ngu|cút|ghét anh/i
   },

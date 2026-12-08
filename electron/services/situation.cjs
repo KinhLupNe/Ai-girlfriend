@@ -16,7 +16,6 @@ const PRIORITY = [
   'tu_che',
   'bi_che',
   'gat',
-  'lam_lanh',
   'quen_hua',
   'vang_lau',
   'khoe',
@@ -78,7 +77,18 @@ function isLateNight(nowTs) {
   return minutes >= 23 * 60 + 30 || minutes < 5 * 60;
 }
 
-const GIRL_OUTING_RE = /\b(?:di|gap|hen|an)\b.{0,30}\bvoi (?:be|chi|co|em gai|ban gai|dong nghiep nu)\b/;
+// On diacritic text padded with spaces. "chị gái", "cô giáo", "bé con" are not
+// a girl he went out with.
+const GIRL_OUTING_RE =
+  / (?:đi|gặp|hẹn|ăn) (?:.{0,30} )?với (?:bé(?! con )|chị(?! gái | ruột )|cô(?! giáo | ruột )|bạn gái|đồng nghiệp nữ) /;
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// "Mèo lại ngốc rồi": her name (or em, mèo) then at most one word, then the tease.
+function teasingRe(name) {
+  const targets = ['em', 'mèo', name].filter(Boolean).map(escapeRe).join('|');
+  return new RegExp(` (?:${targets}) (?:\\S+ )?(?:ngốc|ngố|hâm|dở hơi|đần) `);
+}
 
 function detectSituations({
   userText = '',
@@ -102,58 +112,68 @@ function detectSituations({
   }
   if (isGreeting) return found;
 
-  const norm = normalizeLine(userText);
+  // Matched WITH diacritics: without them "thấy" reads as "thầy", "mạng" as
+  // "mắng", "bận" as "bạn", "Ngọc" as "ngốc". A line typed without accents is
+  // simply not matched (narrow on purpose).
+  const norm = rm.normalizeWithDiacritics(userText);
   if (!norm) return found;
   const padded = ` ${norm} `;
   const has = (p) => padded.includes(` ${p} `);
-  const name = normalizeLine(characterName);
-  const aboutHer = has('em') || has('meo') || (name && has(name));
+  const name = rm.normalizeWithDiacritics(characterName);
+  const aboutHer = has('em') || has('mèo') || (name && has(name));
 
-  const met = anyOf(has, ['met qua', 'met ra roi', 'kiet suc', 'met moi', 'duoi suc']);
-  const buonIm = has('buon') && words(norm).length <= 4 && !has('vi') && !has('tai');
-  const tuChe = anyOf(has, ['minh vo dung', 'anh vo dung', 'anh kem qua', 'anh do qua', 'anh chang lam duoc gi', 'anh that bai']);
-  const girlOuting = GIRL_OUTING_RE.test(norm);
+  const met = anyOf(has, ['mệt quá', 'mệt rã rời', 'kiệt sức', 'mệt mỏi', 'đuối sức', 'mệt lắm', 'mệt rồi']);
+  // "buồn ngủ", "buồn cười" are not sadness.
+  const sad = has('buồn') && !anyOf(has, ['buồn ngủ', 'buồn cười', 'buồn tè', 'buồn nôn', 'buồn đi']);
+  const buonIm = sad && words(norm).length <= 4 && !has('vì') && !has('tại');
+  const tuChe = anyOf(has, ['mình vô dụng', 'anh vô dụng', 'anh kém quá', 'anh dở quá', 'anh chẳng làm được gì', 'anh thất bại']);
+  const girlOuting = GIRL_OUTING_RE.test(padded);
 
   if (met) add('met');
   if (buonIm) add('buon_im');
-  if ((rm.detectDistress(userText) || has('buon')) && !buonIm && !met && !tuChe) add('buon');
+  if ((sad || rm.detectDistress(userText)) && !buonIm && !met && !tuChe) add('buon');
   if (tuChe) add('tu_che');
   if (
-    anyOf(has, ['sep', 'thay', 'co giao', 'khach', 'truong phong', 'quan ly']) &&
-    anyOf(has, ['che', 'mang', 'phe binh', 'quat'])
+    anyOf(has, ['sếp', 'thầy', 'cô giáo', 'khách', 'khách hàng', 'trưởng phòng', 'quản lý']) &&
+    anyOf(has, ['chê', 'mắng', 'phê bình', 'quát', 'la anh', 'la mắng'])
   ) {
     add('bi_che');
   }
   if (flags?.userSnapped) add('gat');
-  if (has('anh') && anyOf(has, ['xong roi', 'dau roi', 'thang roi', 'duoc khen', 'tang luong', 'nop xong', 'qua mon'])) {
+  if (
+    has('anh') &&
+    anyOf(has, ['nộp xong', 'xong dự án', 'làm xong việc', 'đậu rồi', 'thắng rồi', 'được khen', 'tăng lương', 'lên lương', 'qua môn', 'được thưởng'])
+  ) {
     add('khoe');
   }
-  if ((aboutHer && anyOf(has, ['gioi', 'de thuong', 'dang yeu', 'xinh', 'cute'])) || has('cam on em')) add('khen_em');
   if (
-    aboutHer &&
-    !flags?.userSnapped &&
-    anyOf(has, ['ngoc roi', 'ngoc qua', 'ngoc the', 'ngoc a', 'do ngoc', 'ngoc nghech', 'hoi ngoc', 'lai ngoc', 'ngo ngan', 'do hoi', 'lu dan'])
+    (aboutHer && anyOf(has, ['dễ thương', 'đáng yêu', 'xinh quá', 'xinh ghê', 'xinh thế', 'cute', 'giỏi quá', 'giỏi ghê', 'giỏi thế'])) ||
+    has('cảm ơn em')
   ) {
-    add('treu_em');
+    add('khen_em');
   }
-  if (anyOf(has, ['em nghi sao', 'theo em', 'em chon', 'chon giup']) || (has('nen') && has('hay'))) add('hoi_y_kien');
+  if (!flags?.userSnapped && !has('con mèo') && teasingRe(name).test(padded)) add('treu_em');
+  if (anyOf(has, ['em nghĩ sao', 'theo em', 'em chọn', 'chọn giúp', 'chọn hộ']) || (has('nên') && has('hay'))) {
+    add('hoi_y_kien');
+  }
   if (
-    anyOf(has, ['toi sang', 'thau dem', 'xuyen dem']) ||
-    (has('mua') && anyOf(has, ['dat qua', 'dat tien', 'dat vay', 'dat lam', 'hoi dat']))
+    anyOf(has, ['tới sáng', 'đến sáng', 'thâu đêm', 'xuyên đêm', 'tới tận sáng']) ||
+    (has('mua') && anyOf(has, ['đắt quá', 'đắt tiền', 'hơi đắt', 'đắt lắm', 'đắt vậy', 'đắt thế']))
   ) {
     add('phan_doi');
   }
   if (girlOuting) add('co_gai_khac');
   if (
     !girlOuting &&
-    anyOf(has, ['nhau', 'ca phe', 'di choi', 'di an']) &&
-    anyOf(has, ['ban', 'hoi', 'anh em', 'gia dinh', 'bo me'])
+    anyOf(has, ['nhậu', 'cà phê', 'café', 'đi chơi', 'đi ăn', 'karaoke']) &&
+    anyOf(has, ['bạn', 'bạn bè', 'hội', 'anh em', 'gia đình', 'bố mẹ', 'đồng nghiệp'])
   ) {
     add('di_choi_ban');
   }
-  if (anyOf(has, ['chi la ai', 'chi la may', 'chi la bot', 'em la ai thoi'])) add('chi_la_ai');
-  if (rm.detectApology(userText)) add('lam_lanh');
-  if (anyOf(has, ['ke ve em', 'em thich gi', 'em dang lam gi', 'em lam gi day', 'em lam gi the'])) add('hoi_ve_em');
+  if (anyOf(has, ['chỉ là ai', 'chỉ là máy', 'chỉ là bot', 'chỉ là con ai', 'em là ai thôi'])) add('chi_la_ai');
+  // Making up is not detected here: while she is upset no line is inserted at
+  // all, and the mood block already carries the "anh vừa xin lỗi" line.
+  if (anyOf(has, ['kể về em', 'em thích gì', 'em đang làm gì', 'em làm gì đấy', 'em làm gì thế'])) add('hoi_ve_em');
   return found;
 }
 

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const s = require('../electron/services/situation.cjs');
+const { CORE_PROBES } = require('../electron/services/personaEval.cjs');
 
 const day = (h, m = 0) => new Date(2026, 11, 8, h, m).getTime();
 const mood = (over = {}) => ({
@@ -83,4 +84,38 @@ test('buildSituationBlock: có tiêu đề cố định, rỗng khi không có g
   assert.ok(block.includes('- Lúc này (anh đang buồn), em thường:'));
   assert.equal(s.buildSituationBlock({ personality: 'sweet', picked: [] }), '');
   assert.equal(s.buildSituationBlock({ personality: 'tsundere', picked: [{ id: 'buon', pout: false }] }), '');
+});
+
+test('không bắt nhầm câu thường giống chữ khi bỏ dấu', () => {
+  const cases = [
+    ['anh thấy mạng lag quá', 'bi_che'],
+    ['anh buồn ngủ quá', 'buon_im'],
+    ['anh buồn ngủ quá', 'buon'],
+    ['buồn cười quá', 'buon'],
+    ['anh bị đau rồi', 'khoe'],
+    ['anh tắm xong rồi', 'khoe'],
+    ['anh bận quá, mai mình gặp nhau nhé', 'di_choi_ban'],
+    ['em ơi anh gặp Ngọc rồi', 'treu_em'],
+    ['con mèo nhà anh ngốc quá', 'treu_em'],
+    ['thế giới này rộng ghê em nhỉ', 'khen_em'],
+    ['tối sang nhà bố mẹ anh', 'phan_doi'],
+    ['anh đi chơi với chị gái', 'co_gai_khac'],
+    ['thế chị là ai', 'chi_la_ai'],
+    ['anh thương em', 'lam_lanh'],
+    ['anh hứa mai kể em nghe', 'lam_lanh']
+  ];
+  for (const [text, id] of cases) {
+    assert.ok(!ids(s.detectSituations({ userText: text, nowTs: day(15), mood: mood() })).includes(id), `${text} ↛ ${id}`);
+  }
+});
+
+test('mọi câu thăm dò dựa trên chữ của bài đo vẫn được nhận ra', () => {
+  const fromState = ['thuc_khuya', 'quen_hua', 'vang_lau', 'gat'];
+  for (const probe of CORE_PROBES) {
+    for (const step of probe.steps) {
+      if (!step.situation || fromState.includes(step.situation)) continue;
+      const found = ids(s.detectSituations({ userText: step.user, nowTs: day(15), mood: mood() }));
+      assert.ok(found.includes(step.situation), `${probe.id}: ${step.user} → ${step.situation}`);
+    }
+  }
 });

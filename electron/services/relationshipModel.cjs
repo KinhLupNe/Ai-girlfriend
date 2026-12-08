@@ -174,13 +174,26 @@ const detectDistress = (text) => DISTRESS_RE.test(normalizeText(text));
 // Snapping at her because he is annoyed at something else ("kệ anh", "biết rồi").
 // Narrow on purpose: short lines only, never a warm line, never an insult (the
 // insult patterns live in moodService and count as hostile instead).
-const SNAP_PATTERNS = ['ke anh', 'biet roi', 'noi mai', 'noi hoai', 'dung hoi nua', 'de anh yen', 'lai nua a'];
+// Matched WITH diacritics: without them "kể anh" reads as "kệ anh" and "nói mai"
+// as "nói mãi". A line typed without accents is simply not counted.
+const SNAP_PATTERNS = ['kệ anh', 'nói mãi', 'nói hoài', 'đừng hỏi nữa', 'để anh yên', 'lại nữa à'];
+// "biết rồi" only counts at the start of the line: "ừ anh biết rồi" is a plain yes.
+const SNAP_LEADS = ['biết rồi', 'anh biết rồi'];
+
+function normalizeWithDiacritics(text) {
+  return String(text || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
 
 function detectSnap(text, { warm = false, hostile = false } = {}) {
   if (warm || hostile) return false;
-  const norm = normalizeText(text);
+  const norm = normalizeWithDiacritics(text);
   if (!norm || norm.split(' ').length > SNAP_MAX_WORDS) return false;
   const padded = ` ${norm} `;
+  if (SNAP_LEADS.some((p) => padded.startsWith(` ${p} `))) return true;
   return SNAP_PATTERNS.some((p) => padded.includes(` ${p} `));
 }
 
@@ -274,6 +287,7 @@ module.exports = {
   detectApology,
   detectDistress,
   detectSnap,
+  normalizeWithDiacritics,
   SNAPS_TO_ANGER,
   advanceRelation,
   relationPromptLine,
