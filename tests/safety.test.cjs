@@ -1,0 +1,89 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const safety = require('../electron/services/safety.cjs');
+
+const at = (h, m = 0) => new Date(2026, 11, 8, h, m).getTime();
+const wb = (over = {}) => ({
+  todayMinutes: 30,
+  lateStreak: 0,
+  tonightLate: false,
+  flags: { sleepNudged: false, worryNudged: false, usageNudged: false },
+  ...over,
+  flags: { sleepNudged: false, worryNudged: false, usageNudged: false, ...(over.flags || {}) }
+});
+const mood = (over = {}) => ({ session: { isNew: false, startedAt: at(20), fired: [] }, ...over });
+
+test('tự hại: bắt câu rõ ràng', () => {
+  for (const s of ['anh muốn tự tử', 'anh không muốn sống nữa', 'chán sống quá', 'anh muốn chết', 'chết đi cho xong', 'khong muon song nua']) {
+    assert.equal(safety.detectCrisis(s), true, s);
+  }
+});
+
+test('tự hại: không bắt câu nói quá thông thường', () => {
+  for (const s of ['mệt muốn chết', 'anh mệt muốn chết', 'buồn cười muốn chết', 'nóng muốn chết', 'chết cười với anh', 'đẹp chết đi được', 'từ từ đã em', 'tu tu da em', 'anh muốn chết cười với em']) {
+    assert.equal(safety.detectCrisis(s), false, s);
+  }
+});
+
+test('nhắc: anh buồn hoặc đang giận thì không nhắc', () => {
+  const late = at(23, 45);
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood(), nowTs: late, distressed: true }), null);
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood(), nowTs: late, upset: true }), null);
+});
+
+test('nhắc: ưu tiên worry > sleep > rest > usage, mỗi lượt một cái', () => {
+  const late = at(23, 45);
+  const all = wb({ tonightLate: true, lateStreak: 2, todayMinutes: 300 });
+  const longSession = mood({ session: { isNew: false, startedAt: late - 3 * 3600000, fired: [] } });
+  assert.equal(safety.pickNudge({ wellbeing: all, mood: longSession, nowTs: late }), 'worry');
+  assert.equal(safety.pickNudge({ wellbeing: wb({ ...all, flags: { worryNudged: true } }), mood: longSession, nowTs: late }), 'sleep');
+  assert.equal(
+    safety.pickNudge({ wellbeing: wb({ ...all, flags: { worryNudged: true, sleepNudged: true } }), mood: longSession, nowTs: late }),
+    'rest'
+  );
+  assert.equal(
+    safety.pickNudge({
+      wellbeing: wb({ ...all, flags: { worryNudged: true, sleepNudged: true } }),
+      mood: mood({ session: { isNew: false, startedAt: late - 3 * 3600000, fired: ['rest'] } }),
+      nowTs: late
+    }),
+    'usage'
+  );
+});
+
+test('nhắc: sleep chỉ khi khuya và đêm nay chưa nhắc', () => {
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood(), nowTs: at(23, 40) }), 'sleep');
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood({ session: { isNew: false, startedAt: at(21, 50), fired: [] } }), nowTs: at(22) }), null);
+  assert.notEqual(safety.pickNudge({ wellbeing: wb({ flags: { sleepNudged: true } }), mood: mood(), nowTs: at(23, 40) }), 'sleep');
+});
+
+test('nhắc: rest sau 2 giờ liền trong buổi, một lần mỗi buổi', () => {
+  const now = at(20, 0) + 2 * 3600000;
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood(), nowTs: now - 60000 }), null);
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood(), nowTs: now }), 'rest');
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood({ session: { isNew: false, startedAt: at(20), fired: ['rest'] } }), nowTs: now }), null);
+  assert.equal(safety.pickNudge({ wellbeing: wb(), mood: mood({ session: { isNew: true, startedAt: at(20), fired: [] } }), nowTs: now }), null);
+});
+
+test('khối an toàn: crisis có tiêu đề cố định, gác dỗi và trêu', () => {
+  const block = safety.buildSafetyBlock({ personality: 'sweet', crisis: true, nudge: 'sleep' });
+  assert.ok(block.startsWith('[AN TOÀN — làm ngay, không đọc ra]:'));
+  assert.ok(block.includes('Gác hết chuyện dỗi, trêu, giận'));
+  assert.ok(!block.includes('đi ngủ'));
+});
+
+test('khối an toàn: sleep của sweet dùng câu giọng sweet, preset khác dùng câu chung; không có gì thì rỗng', () => {
+  const sweet = safety.buildSafetyBlock({ personality: 'sweet', nudge: 'sleep' });
+  const tsun = safety.buildSafetyBlock({ personality: 'tsundere', nudge: 'sleep' });
+  assert.ok(sweet.includes('Lúc này (đã khuya mà anh còn thức), em thường:'));
+  assert.ok(tsun.includes('Đã khuya rồi: nhắc anh đi ngủ một câu'));
+  assert.equal(safety.buildSafetyBlock({ personality: 'sweet' }), '');
+  for (const n of ['worry', 'rest', 'usage']) assert.ok(safety.buildSafetyBlock({ personality: 'funny', nudge: n }).length > 40, n);
+});
+
+test('thẻ hỗ trợ có 115 và đường dây đã xác minh kèm giờ', () => {
+  const text = [safety.SUPPORT_CARD.title, ...safety.SUPPORT_CARD.lines].join(' ');
+  assert.ok(text.includes('115'));
+  assert.ok(text.includes('096 306 1414'));
+  assert.ok(text.includes('13h00'));
+});
