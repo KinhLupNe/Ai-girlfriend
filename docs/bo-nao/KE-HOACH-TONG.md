@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Đang làm** | **Giai đoạn 1: Lym là ai** (khối K1 lõi nhân cách, K6 tình huống). **Code xong** trên nhánh `feat/loi-nhan-cach`, 253 test qua, đã rà soát và sửa. [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Bước kế** | Anh thử bằng app thật (hướng dẫn test mục 6) và đọc 21 câu ở phụ lục báo cáo. Không chạy lại cả bài đo |
-| **Chờ anh** | Thử và đọc; đồng ý thì merge nhánh tài liệu và nhánh `feat/loi-nhan-cach` vào `main` |
+| **Vừa xong** | **Giai đoạn 1: Lym là ai** ✅ đã merge vào `main` (08/12/2026). [Tóm tắt dễ đọc](tom-tat/GD1-lym-la-ai.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
+| **Bước kế** | Chọn giai đoạn tiếp: gói an toàn nhỏ (1b) hoặc giai đoạn 2 (Lym chủ động và biết nhìn lại). Viết kế hoạch trước, anh duyệt rồi mới làm |
+| **Chờ anh** | Chọn giai đoạn tiếp theo |
 
 ---
 
@@ -110,7 +110,7 @@ Gói an toàn (GĐ1b) nâng thêm K2 bất cứ lúc nào nó được làm. GĐ
 | Giai đoạn | Xây chính | Đụng thêm |
 |---|---|---|
 | 0. Nền móng ✅ | K4, K5 | K1, K2, K7, K8, K9 |
-| 1. Lym là ai 🔄 | **K1, K6** | K2, K5 |
+| 1. Lym là ai ✅ | **K1, K6** | K2, K5 |
 | 1b. Gói an toàn | **K2** | K6 |
 | 2. Chủ động và nhìn lại | **K9** | K6 |
 | 3. Nhiều người nghe | **K3, K7, K8** | K2, K4, K5, K6 |
@@ -126,7 +126,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 
 1. **Bàn:** hỏi anh những gì chỉ anh trả lời được (Lym là ai, anh muốn gì). Phần kỹ thuật và an toàn thì tự quyết theo nghiên cứu.
 2. **Thiết kế:** vì sao, làm gì, không làm gì, quyết định nào của ai, **dựa trên bài nào**.
-3. **Kế hoạch:** chia việc nhỏ. **Anh duyệt rồi mới làm.**
+3. **Kế hoạch:** chia việc nhỏ. **Luôn viết trước khi bắt đầu giai đoạn, anh duyệt rồi mới làm.** Kế hoạch phải dựa trên tài liệu nghiên cứu trong dự án (`00-kien-truc/`, `01-nghien-cuu/`) và code sẵn có: đọc code liên quan trước, ghi rõ dựa vào bài nào, dùng lại phần nào, sửa file nào (anh chốt 08/12/2026).
 4. **Làm:** trên nhánh riêng, viết bài kiểm tra trước rồi mới viết code.
 5. **Đo, nhưng tiết kiệm:** anh dùng gói miễn phí và cần hạn mức để chat với Lym. Bài đo bằng model thật chỉ chạy vài câu để kiểm, thấy ổn thì dừng; thước đo chính là anh dùng thử.
 6. **Báo cáo:** đã làm gì, đo được gì, còn lỗi gì (bản kỹ thuật).
@@ -140,7 +140,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | # | Giai đoạn | Khối chính | Mã chặng | Trạng thái |
 |---|---|---|---|---|
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
-| 1 | **Lym là ai** | K1, K6 | 2.2K | 🔄 |
+| 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ⬜ làm xen kẽ |
 | 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
@@ -174,7 +174,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 1: Lym là ai 🔄
+### Giai đoạn 1: Lym là ai ✅
 
 **Xây khối:**
 - **K1 Lõi nhân cách:** từ bốn dòng lên sáu lớp: ranh giới, nét tính cách, giá trị và mong muốn, câu chuyện và thế giới riêng, luật nếu–thì, câu mẫu. Chỉ preset sweet.
@@ -202,8 +202,8 @@ Vì sao thứ tự này:
 | 3 | Kế hoạch chi tiết, anh duyệt | ✅ [Kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) |
 | 4 | Đo mốc trước | ✅ 2,00 / 1,96 / 2,00 |
 | 5 | Viết lõi; bộ nhận diện tình huống; sửa cách dỗi và giận | ✅ |
-| 6 | Đo sau; anh đọc thử khoảng 20 câu | 🔄 Thăm dò: đúng phản ứng 1,95 (có lõi) so với 1,32 (không lõi). Không chạy lại cả bài (tiết kiệm lượt gọi). Anh dùng thử: chờ |
-| 7 | Báo cáo, merge | 📝 [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) xong; merge chờ anh |
+| 6 | Đo sau; anh đọc thử khoảng 20 câu | ✅ Thăm dò: đúng phản ứng 1,95 (có lõi) so với 1,32 (không lõi). Anh dùng thử: ổn |
+| 7 | Báo cáo, merge | ✅ [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md), [tóm tắt](tom-tat/GD1-lym-la-ai.md), đã merge 08/12/2026 |
 
 **Xong khi:** điểm đo không tụt; 17 câu thăm dò ra đúng phản ứng anh đã chọn; anh đọc thử và thấy "ra Lym".
 
@@ -355,6 +355,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **08/12/2026:** giai đoạn 1 xong, anh thử thấy ổn, merge vào `main`. Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
 - **08/12/2026:** anh chốt: "phần các tính cách khác để sau cùng dự án, tôi muốn bộ não phải hoàn chỉnh trước đã". Phần tsundere, lầy lội và màn sửa lõi chuyển thành giai đoạn 6 (cuối); các giai đoạn sau giai đoạn 1 được đánh số lại (chủ động 2, nhiều người nghe 3, lớn lên 4, để xa 5). Thêm bước "tóm tắt cho anh" sau mỗi giai đoạn.
 - **08/12/2026:** tạo file. Viết lại cùng ngày theo kiến trúc 9 khối, sau khi anh hỏi "có dựng theo kiến trúc trong nghiên cứu không". Thêm sơ đồ khối, dòng chảy mỗi lượt, ba luật, bảng bộ não đầy tới đâu, khối và căn cứ của từng giai đoạn.
 - **08/12/2026:** thứ tự đã chốt: lõi nhân cách → chủ động và nhìn lại → nhiều người nghe; gói an toàn làm xen kẽ. Giai đoạn 1 đã chốt nội dung sweet cùng anh.

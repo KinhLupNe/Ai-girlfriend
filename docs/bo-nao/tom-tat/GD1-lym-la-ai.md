@@ -1,7 +1,7 @@
 # Tóm tắt giai đoạn 1: Lym là ai
 
 > Bản dễ đọc cho anh. Chi tiết kỹ thuật ở [báo cáo 2.2K](../10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md).
-> Xong code: 08/12/2026 · Áp dụng cho: nhân vật preset **ngọt ngào** · Trạng thái: chờ anh thử và đồng ý merge.
+> Xong code: 08/12/2026 · Áp dụng cho: nhân vật preset **ngọt ngào** · Trạng thái: ✅ đã xong, đã merge vào bản chính.
 
 ## Một câu
 
@@ -72,4 +72,4 @@ Thử 17 câu tình huống, có giám khảo chấm 0–2 điểm xem Lym phả
 
 ## Anh thử thế nào
 
-Theo [hướng dẫn test](../../HUONG_DAN_TEST.md), mục 6.1–6.14. Nhớ chạy app từ nhánh `feat/loi-nhan-cach`, chọn nhân vật ngọt ngào.
+Theo [hướng dẫn test](../../HUONG_DAN_TEST.md), mục 6.1–6.14. Chọn nhân vật ngọt ngào.

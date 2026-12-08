@@ -332,7 +332,7 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 ## Giai đoạn 1 bộ não (2.2K): Lym là ai
 
 **Chuẩn bị:**
-- Chạy app bằng nhánh `feat/loi-nhan-cach`. Chọn nhân vật preset **ngọt ngào** ("Nhân vật mới"); chỉ preset này có lõi mới.
+- Chọn nhân vật preset **ngọt ngào** ("Nhân vật mới"); chỉ preset này có lõi mới.
 - "Một buổi" là một lần chat liền mạch. Muốn sang **buổi mới** thì nghỉ hơn 30 phút không nhắn.
 - Mỗi bài nên thử ở buổi mới, để bài trước không ảnh hưởng bài sau.
 - Ví dụ câu "đạt" chỉ để hình dung. Lym không cần nói đúng y như vậy, chỉ cần đúng tinh thần.

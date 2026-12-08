@@ -19,6 +19,8 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 6. **Cập nhật** `docs/ROADMAP.md` (trạng thái, link báo cáo, mục "Đang làm") và `docs/HUONG_DAN_TEST.md`.
 7. **Merge vào `main` và push chỉ khi anh đồng ý rõ ràng.**
 
+**Trước khi bắt đầu một giai đoạn mới: luôn viết kế hoạch trước, anh duyệt rồi mới làm** (anh chốt 08/12/2026). Kế hoạch phải dựa trên tài liệu nghiên cứu trong dự án (`docs/bo-nao/00-kien-truc/`, `docs/bo-nao/01-nghien-cuu/`) và code sẵn có: đọc code liên quan trước khi viết, ghi rõ dựa vào bài nào, dùng lại phần nào, sửa file nào. Chưa được duyệt thì không viết code.
+
 **Riêng bộ não Lym** (trọng tâm dự án): thiết kế, kế hoạch, báo cáo đặt trong `docs/bo-nao/<khối>/thiet-ke|ke-hoach|bao-cao/` thay cho các thư mục ở bước 1, 2, 5. Mỗi khi xong hoặc đổi một bước, cập nhật cả `docs/bo-nao/KE-HOACH-TONG.md`. **Xong mỗi giai đoạn bộ não thì viết thêm bản tóm tắt dễ đọc cho anh** ở `docs/bo-nao/tom-tat/GD<số>-<tên>.md`, bằng lời thường: Lym giờ làm được gì, ví dụ cụ thể, còn thiếu gì. Mẫu: `tom-tat/GD1-lym-la-ai.md`.
 
 Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhật ROADMAP ngay. Đừng đợi tới cuối.
