@@ -110,6 +110,14 @@
                     <button type="button" class="btn-secondary toggle-eye" data-target="cfg-llm-key">Hiện</button>
                   </div>
                 </label>
+                <label class="field">
+                  <span>Danh sách key dự phòng (mỗi dòng một key). Key đang dùng hết lượt hay bị khoá thì app tự chuyển sang key kế và giữ luôn key đó. Chỉ có ích khi các key thuộc dự án Google khác nhau.</span>
+                  <div class="secret-row">
+                    <textarea id="cfg-llm-keys" class="secret-text" rows="3" spellcheck="false" placeholder="AIza...&#10;AIza..."></textarea>
+                    <button type="button" class="btn-secondary" id="btn-toggle-llm-keys">Hiện</button>
+                  </div>
+                  <small id="llm-key-active" class="hint"></small>
+                </label>
               </div>
               <div class="field">
                 <span>Model chat (bấm để chọn)</span>

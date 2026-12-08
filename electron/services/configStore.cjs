@@ -393,6 +393,10 @@ function normalizeConfig(raw = {}) {
     merged.liveThinkingLevel = 'low';
   }
   merged.liveApiKey = String(merged.liveApiKey || '').trim();
+  // 2.3d: list of Gemini keys; llmApiKey is the one in use and is always in the list.
+  merged.llmApiKey = String(merged.llmApiKey || '').trim();
+  merged.llmApiKeys = require('./keyRotation.cjs').normalizeKeyList(merged.llmApiKeys, merged.llmApiKey);
+  if (!merged.llmApiKey && merged.llmApiKeys.length) merged.llmApiKey = merged.llmApiKeys[0];
   if (!['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus'].includes(merged.liveVoice)) {
     merged.liveVoice = 'Aoede';
   }

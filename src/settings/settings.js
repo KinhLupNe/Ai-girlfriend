@@ -297,6 +297,12 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
 });
 
 // Show/hide password
+$('btn-toggle-llm-keys')?.addEventListener('click', (e) => {
+  const box = $('cfg-llm-keys');
+  box.classList.toggle('revealed');
+  e.currentTarget.textContent = box.classList.contains('revealed') ? 'Ẩn' : 'Hiện';
+});
+
 document.querySelectorAll('.toggle-eye').forEach((btn) => {
   btn.addEventListener('click', () => {
     const target = $(btn.dataset.target);
@@ -438,6 +444,12 @@ function populateForm(cfg) {
   const llmUrl = config.llmBaseUrl || '';
   $('cfg-llm-url').value = llmUrl;
   $('cfg-llm-key').value = config.llmApiKey || '';
+  // 2.3d: the key list and which one is in use (only the last 4 characters shown).
+  const keyList = Array.isArray(config.llmApiKeys) ? config.llmApiKeys : [];
+  $('cfg-llm-keys').value = keyList.join('\n');
+  const activeIdx = keyList.indexOf(String(config.llmApiKey || '').trim());
+  $('llm-key-active').textContent =
+    activeIdx >= 0 ? `Đang dùng key số ${activeIdx + 1}/${keyList.length} (…${keyList[activeIdx].slice(-4)})` : '';
   if (llmUrl.includes('generativelanguage.googleapis.com')) $('cfg-llm-preset').value = 'gemini';
   else if (llmUrl.includes('openrouter.ai')) $('cfg-llm-preset').value = 'openrouter';
   else if (llmUrl.includes('api.openai.com')) $('cfg-llm-preset').value = 'openai';
@@ -893,6 +905,10 @@ function gatherForm() {
     ...config,
     llmBaseUrl: $('cfg-llm-url').value.trim(),
     llmApiKey: $('cfg-llm-key').value.trim(),
+    llmApiKeys: $('cfg-llm-keys')
+      .value.split(/\r?\n/)
+      .map((k) => k.trim())
+      .filter(Boolean),
     llmModel: $('cfg-llm-model').value.trim(),
 
     sttProvider: $('cfg-stt-preset').value,
