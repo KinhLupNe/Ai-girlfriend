@@ -17,7 +17,7 @@
 | | |
 |---|---|
 | **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, đã merge vào `main` và push lên GitHub 09/12/2026, cùng chặng 2.2M quyết việc trước khi nói. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
-| **Bước kế** | **Giai đoạn 3: Một Lym, nhiều người nghe** đang bàn trên nhánh `feat/nhieu-nguoi-nghe`: đã có thiết kế, đang hỏi anh các câu còn mở; anh trả lời xong thì viết kế hoạch để anh duyệt |
+| **Bước kế** | **Giai đoạn 3: Một Lym, nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. Anh đã trả lời các câu hỏi 09/12 ([thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) mục 20). [Kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) chờ anh duyệt |
 | **Chờ anh** | Trả lời các câu còn mở của giai đoạn 3; thử giai đoạn 2 và 2.2M bằng app thật (hướng dẫn test mục 8 và 2.7) |
 
 ---

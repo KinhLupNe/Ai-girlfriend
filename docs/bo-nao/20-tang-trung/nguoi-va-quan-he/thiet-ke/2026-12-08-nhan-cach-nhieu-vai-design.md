@@ -1,6 +1,6 @@
 # Một Lym, nhiều người nghe: nhân cách cố định, cư xử theo từng người (thiết kế)
 
-Ngày: 2026-12-08 · Trạng thái: bản thiết kế, đang bàn lại với anh (09/12/2026, giai đoạn 3, nhánh `feat/nhieu-nguoi-nghe`). Chưa có kế hoạch task, chưa có code.
+Ngày: 2026-12-08 · Trạng thái: bản thiết kế, anh đã trả lời các câu hỏi 09/12/2026, xem **mục 20** (sửa đè các mục trên). Giai đoạn 3, nhánh `feat/nhieu-nguoi-nghe`. Chưa có code.
 
 Nguồn đã có (xây tiếp, không làm lại):
 - `docs/bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/Nhân cách nhiều vai xã hội.md` và `docs/bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/ghi-chu/`
@@ -734,3 +734,56 @@ Trong thẻ của mỗi người thêm dòng **"Là [mẹ / bố / vợ / chồn
 - **Q10.** Anh định khai bao nhiêu người? Nếu chỉ bố, mẹ, em gái thì giai đoạn A–B chỉ cần bảng luật 1–2 bước, phần chú bác cô dì để sau.
 - **Q11.** Cách Lym nhắc tới bố mẹ anh khi nói với em gái anh: "bác trai, bác gái" (theo vai của Lym) hay "bố em, mẹ em" (theo vai của người nghe)?
 - **Q12.** Lym có được tự ghi gợi ý quan hệ khi nghe anh kể ("thằng Hùng là anh họ anh") để anh duyệt sau, hay chỉ nhận quan hệ anh nhập tay?
+
+
+---
+
+## 20. Anh chốt 09/12/2026 (sửa đè các mục trên khi khác nhau)
+
+Anh trả lời các câu Q1–Q12 ngày 09/12/2026. Mục này là bản chốt; chỗ nào các mục 8–19 nói khác thì theo mục này.
+
+| Câu | Anh chốt | Sửa mục nào |
+|---|---|---|
+| Tình huống chính | Người nhà **ngồi cạnh máy, nói vào micro**. Gọi điện bật loa vẫn để sau | Mục 2, 15: bỏ phần thử giọng qua loa điện thoại ở giai đoạn A |
+| Q1 | Lym giới thiệu là **"bạn gái ảo của anh {tên}"** (vẫn nói rõ mình là AI qua chữ "ảo") | 8.1 `consent.introAs`, 10.4 `no_ai_intro` chấp nhận chữ "ảo" |
+| Q2 | **Nhớ hết**: Lym được nhớ chuyện người nhà kể. `rememberFacts` mặc định **bật**, anh tắt được từng người | 8.1, 10.5, 13 |
+| Q3 | Lym không giữ bí mật với anh (đã chốt 08/12) | |
+| Q4 | **Mở lại bằng ngữ cảnh**: ví dụ anh bảo "em chào mẹ anh đi", mẹ chào xong thì tới lượt anh; hoặc anh xưng "anh" với Lym là Lym biết. Xem 20.1 | 9.2, 9.4, 17 (bỏ "lời nói không mở khoá được"), 6 |
+| Q5 | Mẹ mời "gọi mẹ đi con" mà anh chưa cho phép: Lym giữ cách gọi cũ, báo anh duyệt | 9.5 (giữ nguyên đề xuất) |
+| Q6 | Danh sách người **dùng chung cho mọi nhân vật**: `data/people.json`. Độ thân, số buổi là quan hệ riêng của từng nhân vật nên nằm trong `states[charId]` của mỗi người | 8.1 |
+| Q7 | Bảng xưng hô ở 20.2 | 8.2, 19.5 |
+| Q8 | Live: có khách thì Lym tạm chuyển về chat thường (đúng "giai đoạn đầu" của mục 14) | 14 |
+| Q9 | Không cần hỏi nữa: model chat chính đã là `gemini-3.5-flash-lite` | 7 |
+| Q10 | **Cả họ hàng và bạn bè**: bảng luật `kinGraph` phủ tới 3 bước ngay từ đầu, có khung riêng cho bạn bè | 19.4, 19.8 |
+| Q11 | Người làm tự quyết (anh duyệt cả bảng): nói với người nhà về người thứ ba thì gọi **theo vai người nghe**, ví dụ với em gái anh: "bố mẹ em"; với mẹ anh: "anh {tên}", "bác trai". Sửa được | 19.5 mục 3 |
+| Q12 | Lym **tự ghi gợi ý quan hệ** khi nghe kể ("thằng Hùng là anh họ anh"), anh duyệt trong Cài đặt | 19.3, 19.5 mục 7 |
+
+### 20.1 Nhận ra anh quay lại bằng ngữ cảnh
+
+Không nhận giọng, nên Lym đoán người đang nói bằng **cách xưng hô trong câu** và **lượt nói**:
+
+- Câu xưng "anh" và gọi Lym là "em" ("anh hỏi em cái này", "em ơi") → giống anh. Câu xưng "bác/cô/chú/mẹ" và gọi Lym là "cháu/con" → giống người lớn. Câu xưng "em" và gọi Lym là "chị" → giống em của anh.
+- Anh bảo Lym chào hay nói chuyện với ai, người đó chào lại, thì câu kế tiếp mặc định của người đó; khi người đó chào tạm biệt thì câu kế tiếp mặc định là của anh.
+- Đoán ra là anh **và** trong số người đang có mặt **không ai** cũng xưng "anh" với Lym (anh trai, anh họ, bạn nam của anh…) → Lym quay về em–anh và **mở lại chuyện riêng ngay**.
+- Đoán ra là anh nhưng đang có mặt một người cũng xưng "anh" với Lym → Lym xưng em–anh lại, nhưng chuyện riêng **vẫn khoá** (chế độ `shared`) tới khi anh bấm "Chỉ còn anh" hoặc im đủ 10 phút.
+- Không chắc → giữ chế độ đang có (phía kín).
+
+Đánh đổi anh chấp nhận: người có mặt mà xưng "anh" giả làm anh thì mở được chuyện riêng, trừ khi người đó có trong danh sách với cách gọi "anh". Rủi ro ghi ở mục 15.
+
+### 20.2 Bảng xưng hô (anh duyệt 09/12)
+
+Lym là bạn gái của anh, gọi theo vai của anh:
+
+| Người | Lym gọi | Lym xưng | Khung |
+|---|---|---|---|
+| Bố mẹ anh | bác (bác trai, bác gái) | cháu | `elder` |
+| Ông bà anh | ông, bà | cháu | `elder` |
+| Chú, bác, cô, dì, cậu, thím, mợ, dượng của anh | gọi giống anh gọi | cháu | `elder` |
+| Anh chị của anh (cả anh chị họ, anh rể, chị dâu) | anh, chị | em | `senior` |
+| Em của anh (cả em họ, em rể, em dâu) | em | chị | `younger` |
+| Bạn, đồng nghiệp của anh | anh, chị | em | `friend` (mới) |
+| Người lạ | anh, chị | em | `stranger` |
+
+Khung `friend` mới: lễ phép vừa, trêu ít, tối đa 2 câu, chỉ dùng `publicNotes.anyone` và fact `anyone` (như `stranger`), nhưng có hồ sơ và được nhớ như người nhà.
+
+Khi nói **với anh** về người nhà, Lym dùng đúng chữ anh dùng ("mẹ anh", "bố anh"), lấy từ tên gọi anh khai.
