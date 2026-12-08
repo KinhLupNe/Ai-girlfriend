@@ -34,6 +34,19 @@ test('đổi key khi hết lượt (429) hay key sai/bị khoá (401, 403); khô
   assert.equal(kr.shouldRotate('fetch failed ENOTFOUND'), false);
 });
 
+test('lỗi key dài của Google (400 "API key not valid" nằm sau 80 ký tự): vẫn báo đúng là key sai, kèm lời dễ hiểu', () => {
+  const r = rig();
+  const longMsg =
+    'LLM HTTP 400: [{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]';
+  r.rot.noteKeyError(longMsg, K1);
+  assert.equal(r.events.length, 1);
+  assert.equal(r.events[0].kind, 'auth');
+  assert.equal(r.events[0].why, 'key sai hoặc bị khoá');
+  r.rot.noteKeyError('LLM HTTP 429: RESOURCE_EXHAUSTED', K2);
+  assert.equal(r.events[1].kind, 'quota');
+  assert.equal(r.events[1].why, 'hết lượt (429)');
+});
+
 test('danh sách key: bỏ dòng trống và key trùng; key đang dùng mà chưa có thì đứng đầu', () => {
   assert.deepEqual(kr.normalizeKeyList([K2, ` ${K3} `, K2, ''], K1), [K1, K2, K3]);
   assert.deepEqual(kr.normalizeKeyList([K1, K2], K2), [K1, K2]);

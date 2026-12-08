@@ -271,10 +271,10 @@ require('./services/keyRotation.cjs').setRotationHooks({
   resetRouter: () => require('./services/modelRouter.cjs').defaultRouter.resetAll(),
   onRotated: (e) => {
     try {
-      telemetry.recordEvent('llm', `Đổi key: ${e.from} → ${e.to} (key số ${e.index}/${e.total}; ${shortError(e.reason)})`, 'warn');
-      if (lastChatTraceTurn != null) turnTraces.note(lastChatTraceTurn, 'chat_model', `key ${e.from} ${shortError(e.reason)} → đổi sang key số ${e.index} (${e.to})`);
+      telemetry.recordEvent('llm', `Đổi key: ${e.from} → ${e.to} (key số ${e.index}/${e.total}; ${e.why})`, 'warn');
+      if (lastChatTraceTurn != null) turnTraces.note(lastChatTraceTurn, 'chat_model', `key ${e.from} ${e.why} → đổi sang key số ${e.index} (${e.to})`);
       if (hudWindow && !hudWindow.isDestroyed()) {
-        hudWindow.webContents.send('hud:event', { type: 'toast', text: `🔑 Key đang dùng lỗi (${shortError(e.reason)}), em chuyển sang key số ${e.index}`, ms: 6000 });
+        hudWindow.webContents.send('hud:event', { type: 'toast', text: `🔑 Key đang dùng ${e.why}, em chuyển sang key số ${e.index}`, ms: 6000 });
       }
       broadcastToWindows('config:updated', loadEffectiveConfig());
     } catch {

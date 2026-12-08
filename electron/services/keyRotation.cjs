@@ -70,7 +70,10 @@ function createKeyRotator({ loadConfig, saveConfig, now = () => Date.now(), rese
         // counters are only a hint
       }
       const index = list.indexOf(next) + 1;
-      const event = { from: maskKey(active), to: maskKey(next), index, total: list.length, reason: String(reason || '').slice(0, 80) };
+      // Classify the whole message: Google puts "API key not valid" far into a 400 body.
+      const kind = classifyLlmError(reason);
+      const why = kind === 'quota' ? 'hết lượt (429)' : kind === 'auth' ? 'key sai hoặc bị khoá' : 'lỗi';
+      const event = { from: maskKey(active), to: maskKey(next), index, total: list.length, kind, why, reason: String(reason || '').slice(0, 80) };
       try {
         onRotated(event);
       } catch {
