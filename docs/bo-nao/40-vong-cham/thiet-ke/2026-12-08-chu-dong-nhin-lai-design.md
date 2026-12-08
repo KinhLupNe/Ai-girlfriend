@@ -174,3 +174,29 @@ Dựa trên:
 - Sửa lỗi: đoạn kể đầy đủ về Lym không còn hiện sau khi bỏ bộ từ khóa.
 
 **Để giai đoạn 4:** sở thích đổi theo thời gian; Lym nhớ đã giới thiệu gì; kể chuyện sâu dần theo độ thân, gồm mốc "bí mật".
+
+---
+
+## Bổ sung 2 (08/12/2026, anh chốt): tách việc chấm câu ra luồng model riêng
+
+**Vì sao.**
+- Model chat 3.5 đang gánh cùng lúc: đóng vai, viết câu trả lời, nhãn cảm xúc, nhãn tâm trạng, gợi ý ghi nhớ và chấm câu của anh.
+- Nghiên cứu Sentipolis cảnh báo model nhỏ gánh nhiều tầng thì kém đi.
+- Thử thật: câu "chán quá em nói chuyện với anh đi" bị chấm là "buồn", bỏ sót ý rủ nói chuyện.
+- Anh muốn ưu tiên tối đa 3.5 cho chat.
+
+**Cách làm:**
+- **Luồng chấm câu riêng:** chuỗi \`appraisalModelChain\`, mặc định \`gemini-3.1-flash-lite\` → \`gemma-4-26b-a4b-it\` → \`gemma-4-31b-it\`. Không bao giờ dùng model chat. Lỗi thì chuyển model sau trong chuỗi, như luồng trí nhớ.
+- **Chạy song song với chat:** việc chấm bắt đầu cùng lúc với lượt chat. Câu trả lời của 3.5 không chờ việc chấm.
+  - Sau khi chat xong, app đợi kết quả chấm thêm tối đa khoảng 1,5 giây.
+  - Có kết quả thì dùng ngay cho dỗi, làm lành, nhắc nghỉ, thẻ hỗ trợ.
+  - Kết quả về muộn (Gemma chậm) thì vẫn áp: hẹn lại, rủ nói chuyện, thẻ hỗ trợ, trạng thái của anh cho lượt sau.
+- **Bỏ dòng hướng dẫn chấm câu khỏi prompt của 3.5,** cho chat nhẹ hơn.
+- **Live cũng được chấm:** hết mỗi lượt Live, câu anh nói (đã chép thành chữ) được gửi đi chấm. Giọng Live không bị ảnh hưởng.
+- **Hướng dẫn chấm rõ hơn:** "rủ nói chuyện" gồm cả câu kèm "chán quá"; có ví dụ.
+
+**Cái giá:**
+- Mỗi lượt chat hay Live tốn thêm một lượt gọi ở 3.1. Hạn mức 500/ngày, dùng chung với trí nhớ; hết thì sang Gemma.
+- Kết quả chấm có thể về muộn một lượt khi Gemma chậm.
+
+**Phần kế tiếp (chờ mẫu trò chuyện anh gửi):** trò chuyện tự nhiên như người. Anh rủ thì Lym dẫn chuyện, kể chuyện mình, hỏi cụ thể, không hỏi "anh muốn nói gì"; có thể nói 2–3 câu liền.

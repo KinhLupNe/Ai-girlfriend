@@ -223,3 +223,30 @@ Chốt nội dung theo báo cáo `01-nghien-cuu/ca-tinh-rieng/`.
 - [ ] Thử model thật tối đa 3 lượt: câu "anh bận, 2 tiếng nữa rảnh"; câu rủ nói chuyện; một câu bầu bạn.
 - [ ] Rà soát toàn nhánh bằng agent riêng.
 - [ ] Cập nhật báo cáo, tóm tắt, hướng dẫn test mục 8, kế hoạch tổng (thêm phần đời riêng của Lym vào giai đoạn 4).
+
+---
+
+## Bổ sung 2 (anh chốt): tách chấm câu ra luồng riêng
+
+### Task 14: Luồng chấm câu riêng
+
+**File:**
+- Tạo: `electron/services/appraisalService.cjs` (`buildAppraisalMessages`, `appraiseTurn`, `resolveAppraisalChain`).
+- Sửa: `memoryLlm.cjs` (`callMemoryLlm` nhận `chain` riêng), `userAppraisal.cjs` (tách phần luật dùng chung và ví dụ "chán quá… nói chuyện đi").
+- Test: `tests/appraisalService.test.cjs`.
+
+- [ ] Test hỏng:
+  - chuỗi mặc định 3.1 → Gemma, bỏ model chat;
+  - lời nhờ có câu anh và vài lượt trước, có luật chấm;
+  - đọc ra nhãn; model lỗi hết hay trả rác thì `null`.
+- [ ] Làm; `npm test`; commit.
+
+### Task 15: Nối vào chat và Live
+
+**File:** `llmService.cjs` (nhận `appraisalPromise`, đợi tối đa 1,5 giây sau khi chat xong, trả `appraisalPending`), `contextAssembler.cjs` (bỏ dòng chấm khỏi prompt chat), `main.cjs` (bắt đầu chấm cùng lúc lượt chat; áp kết quả muộn), `moodService.cjs` (`noteUserState` cho kết quả muộn), `liveService.cjs` (chấm sau mỗi lượt Live, áp vào tâm trạng và chủ động).
+
+- [ ] Test hỏng:
+  - đợi kết quả chấm có giới hạn giờ;
+  - prompt chat không còn dòng chấm;
+  - kết quả muộn ghi được trạng thái của anh.
+- [ ] Làm; `npm test`; `npm run build`; thử thật tối đa 2 câu; commit.
