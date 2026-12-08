@@ -137,7 +137,9 @@ function buildLiveSystemInstruction({
   selfMemory = null,
   mood = null
 } = {}) {
-  const persona = personaExpression.personaForTurn({ cfg, mood });
+  // Live loads the prompt once per connection: the core plus fixed rules
+  // instead of per-turn situation lines (stage 2.2K, spec 8.6).
+  const persona = personaExpression.personaForTurn({ cfg, mood, live: true });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
     memory,
@@ -147,6 +149,7 @@ function buildLiveSystemInstruction({
     selfMemory,
     moodBlock,
     expressionBlock: persona.expressionBlock,
+    coreBlock: persona.coreBlock,
     toolsHint
   });
 
@@ -163,7 +166,8 @@ function buildLiveSystemInstruction({
   ].join('\n');
 
   // Live loads the brain once per connection, so the persona card goes last.
-  return `${baseText}\n\n${liveRules}\n\n${persona.personaCard}`;
+  const fixedRules = persona.liveRules ? `\n\n${persona.liveRules}` : '';
+  return `${baseText}\n\n${liveRules}${fixedRules}\n\n${persona.personaCard}`;
 }
 
 function buildLiveConnectConfig({
