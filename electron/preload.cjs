@@ -164,6 +164,13 @@ contextBridge.exposeInMainWorld('lymAPI', {
   liveSendAudioStreamEnd: () => ipcRenderer.send('live:audio-stream-end'),
   onLiveEvent: (handler) => subscribe('live:event', handler),
 
+  // "Luồng xử lý" window (2.3c)
+  getTraces: () => ipcRenderer.invoke('trace:list'),
+  getTrace: (id, opts) => ipcRenderer.invoke('trace:get', id, opts),
+  getProactiveStatus: () => ipcRenderer.invoke('trace:proactive-status'),
+  onTraceUpdated: (handler) => subscribe('trace:updated', handler),
+  openTraceWindow: () => ipcRenderer.invoke('trace:open-window'),
+
   // Cursor Tracking
   onCursorPosition: (handler) => subscribe('cursor:position', handler)
 });

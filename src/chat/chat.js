@@ -667,6 +667,7 @@ btnPinChat.addEventListener('click', async () => {
 });
 
 btnCloseChat.addEventListener('click', () => api.closeChatWindow());
+document.getElementById('btn-open-trace')?.addEventListener('click', () => api.openTraceWindow?.());
 
 btnOpenConvList.addEventListener('click', () => showView('conversations'));
 btnBackToChat.addEventListener('click', () => showView('chat'));

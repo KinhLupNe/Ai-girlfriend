@@ -1770,6 +1770,7 @@ $('btn-open-log-dir').addEventListener('click', async () => {
     setStatus($('diag-status'), false, res?.error || 'Không mở được thư mục log');
   }
 });
+$('btn-open-trace')?.addEventListener('click', () => api.openTraceWindow?.());
 $('btn-export-diag').addEventListener('click', async () => {
   const st = $('diag-status');
   const res = await api.exportDiagnostics();

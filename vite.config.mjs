@@ -14,7 +14,8 @@ export default defineConfig({
         index: path.resolve(__dirname, 'index.html'),
         settings: path.resolve(__dirname, 'settings.html'),
         chat: path.resolve(__dirname, 'chat.html'),
-        hud: path.resolve(__dirname, 'hud.html')
+        hud: path.resolve(__dirname, 'hud.html'),
+        trace: path.resolve(__dirname, 'trace.html')
       }
     }
   }

@@ -760,6 +760,37 @@ function toggleChatWindow() {
   return { open: true };
 }
 
+// The "luồng xử lý" window (2.3c): one at a time; opening again brings it forward.
+function openTraceWindow() {
+  if (traceWindow && !traceWindow.isDestroyed()) {
+    if (traceWindow.isMinimized()) traceWindow.restore();
+    traceWindow.show();
+    traceWindow.focus();
+    return { open: true };
+  }
+  traceWindow = new BrowserWindow({
+    width: 1000,
+    height: 660,
+    minWidth: 640,
+    minHeight: 420,
+    backgroundColor: '#0d1117',
+    autoHideMenuBar: true,
+    show: false,
+    title: 'Lym · Luồng xử lý',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  traceWindow.loadFile(path.join(APP_ROOT, 'dist', 'trace.html'));
+  traceWindow.once('ready-to-show', () => traceWindow?.show());
+  traceWindow.on('closed', () => {
+    traceWindow = null;
+  });
+  return { open: true };
+}
+
 function openSettingsWindow(options = null) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     if (settingsWindow.isMinimized()) settingsWindow.restore();
@@ -1921,6 +1952,15 @@ function registerIpcHandlers() {
     telemetry.clear({ clearFiles: true });
     return telemetry.getSnapshot();
   });
+  // "Luồng xử lý" window (2.3c). Content only when the window asks for it
+  // with "Ẩn nội dung" off; the list never carries content.
+  ipcMain.handle('trace:list', () => turnTraces.list());
+  ipcMain.handle('trace:get', (_event, id, opts = {}) => {
+    const t = turnTraces.get(id);
+    return opts?.hideContent === false ? t : redactTrace(t);
+  });
+  ipcMain.handle('trace:proactive-status', () => turnTraces.proactiveStatus());
+  ipcMain.handle('trace:open-window', () => openTraceWindow());
   ipcMain.on('telemetry:record-latency', (_event, entry) => {
     telemetry.recordLatency(entry);
     traceLatency(entry);
@@ -2232,6 +2272,7 @@ app.on('before-quit', () => {
 });
 
 app.on('will-quit', () => {
+  turnTraces.flush();
   try {
     globalShortcut.unregisterAll();
   } catch {

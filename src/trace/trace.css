@@ -1,0 +1,221 @@
+/* "Luồng xử lý" window (2.3c): terminal look, colour by step state. */
+:root {
+  --bg: #0d1117;
+  --panel: #11161d;
+  --line: #30363d;
+  --text: #c9d1d9;
+  --grey: #6e7681;
+  --blue: #58a6ff;
+  --green: #3fb950;
+  --red: #f85149;
+  --amber: #d29922;
+  font-family: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+  font-size: 12.5px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 8px;
+}
+
+.title {
+  color: var(--green);
+  font-weight: bold;
+}
+
+.turn-head {
+  color: var(--text);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--blue);
+}
+
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.lane-tag {
+  color: var(--grey);
+  min-width: 64px;
+}
+
+.arrow {
+  color: var(--grey);
+  padding: 0 2px;
+}
+
+.box {
+  border: 1px solid var(--grey);
+  color: var(--grey);
+  background: var(--panel);
+  padding: 5px 8px;
+  min-width: 140px;
+  max-width: 280px;
+  cursor: pointer;
+}
+
+.box .name {
+  font-weight: bold;
+}
+
+.box .info {
+  margin-top: 3px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+.box.selected {
+  outline: 1px dashed var(--text);
+  outline-offset: 2px;
+}
+
+.box.blue {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.box.green {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.box.red {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.box.blue .dot {
+  animation: blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.empty {
+  color: var(--grey);
+  padding: 12px 0;
+}
+
+.detail {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 8px 10px;
+}
+
+.detail .head {
+  color: var(--blue);
+  margin-bottom: 6px;
+}
+
+.detail pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: inherit;
+}
+
+.detail .muted {
+  color: var(--grey);
+}
+
+.status {
+  color: var(--amber);
+}
+
+.history {
+  max-height: 32%;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-head {
+  color: var(--grey);
+  margin-bottom: 4px;
+}
+
+.history-list {
+  overflow: auto;
+}
+
+.history-list .row {
+  padding: 2px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-list .row:hover {
+  background: var(--panel);
+}
+
+.history-list .row.selected {
+  background: #1f2937;
+}
+
+.history-list .row.error {
+  color: var(--red);
+}
+
+.history-list .row.running {
+  color: var(--blue);
+}
