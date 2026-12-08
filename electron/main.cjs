@@ -172,7 +172,7 @@ function applyProactiveSignals(appraisal, cfg) {
     const mode = proactive.modeOf(state, nowTs, cfg);
     if (appraisal?.cues?.length) telemetry.recordEvent('proactive', `kiểu: ${mode}`, 'info');
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs) });
+      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs), mode });
     }
   } catch {
     // the proactive loop must never break a chat turn
@@ -1859,7 +1859,7 @@ function registerIpcHandlers() {
         nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
       }
       telemetry.recordEvent('proactive', `bỏ qua: ${check.reason}`, 'info');
-      return { spoke: false, reason: check.reason, nextDelayMs };
+      return { spoke: false, reason: check.reason, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
     }
     const mem = memoryStore.loadMemory();
     const topics = mem.shareLongTermMemory === false
@@ -1893,7 +1893,14 @@ function registerIpcHandlers() {
       }
       if (result.proactiveSilent) {
         telemetry.recordEvent('proactive', 'model chọn im', 'info');
-        return { spoke: false, reason: 'model_silent', nextDelayMs };
+        // A silent company line or follow-up still uses its slot: it costs a
+        // model call, and the follow-up must not be retried every minute.
+        if (check.mode === 'buddy' || check.mode === 'followup') {
+          state = proactive.afterProactive(store.read(), { nowTs, topicKeys: [], mode: check.mode });
+          store.write(state);
+          nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+        }
+        return { spoke: false, reason: 'model_silent', nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
       }
       state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key), mode: check.mode });
       store.write(state);
@@ -1901,7 +1908,7 @@ function registerIpcHandlers() {
       telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
-      return { spoke: true, turn: result, nextDelayMs };
+      return { spoke: true, turn: result, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
     } catch (err) {
       if (controller.signal.aborted || err?.name === 'AbortError') return { spoke: false, reason: 'user_spoke', nextDelayMs };
       telemetry.recordError({ module: 'proactive', message: err.message });

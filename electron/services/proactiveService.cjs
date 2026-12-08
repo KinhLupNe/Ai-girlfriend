@@ -44,9 +44,14 @@ const BUDDY_MAX_MS = 10 * MIN;
 const BUDDY_MAX_PER_HOUR = 10;
 const IGNORED_AFTER_MS = 3 * 60 * MIN;
 const ENGAGEMENT_DEFAULT = 0.5;
+const ACK_WINDOW_MS = 10 * MIN;
+const CALLBACK_EXPIRE_MS = 2 * 60 * MIN;
+const STOP_MIN_MS = 8 * 60 * MIN;
 
 const frequencyOf = (id) => FREQUENCIES[id] || FREQUENCIES[DEFAULT_FREQUENCY];
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+// 0 is a real score (he dislikes proactive messages), not "missing".
+const engOf = (x) => (x !== null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : ENGAGEMENT_DEFAULT);
 
 function dayKey(ts) {
   const d = new Date(ts);
@@ -90,8 +95,10 @@ function emptyState() {
     awaitingReply: false,
     usedTopics: [],
     snoozeUntil: 0,
+    snoozeSetAt: 0,
     callbackAt: 0,
     stopDay: '',
+    stopUntil: 0,
     chatUntil: 0,
     followUpAt: 0,
     buddyUntil: 0,
@@ -123,24 +130,30 @@ function applyUserSignals(state = emptyState(), { appraisal = null, nowTs = Date
     let delta = 0.05;
     if (appraisal.state === 'vui' || has('am_ap') || has('ru_noi_chuyen') || has('ngoi_cung')) delta = 0.15;
     if (appraisal.state === 'buc_boi' || has('gat') || has('hen_sau') || has('dung_nhan')) delta = -0.2;
-    s.engagement = clamp01((Number(s.engagement) || ENGAGEMENT_DEFAULT) + delta);
+    s.engagement = clamp01(engOf(s.engagement) + delta);
   }
   s.awaitingReply = false;
-  // He came back on his own: any pending "talk later" is moot.
-  s.snoozeUntil = 0;
-  s.callbackAt = 0;
+  // He came back on his own: any pending "talk later" is moot. Not when this
+  // is just "ok em" right after setting it, or a goodbye (review 2.2I addendum).
+  const justSet = Number(s.snoozeSetAt) > 0 && nowTs - Number(s.snoozeSetAt) < ACK_WINDOW_MS;
+  if (!justSet && !has('tam_biet')) {
+    s.snoozeUntil = 0;
+    s.callbackAt = 0;
+  }
   // Talking during a chat keeps it going; each line of his starts a new silence.
   if (s.chatUntil > nowTs) s.chatUntil = nowTs + CHAT_WINDOW_MS;
 
   if (has('ru_noi_chuyen')) {
     s.chatUntil = nowTs + CHAT_WINDOW_MS;
     s.stopDay = '';
+    s.stopUntil = 0;
   }
   if (has('ngoi_cung')) {
     s.buddyUntil = nowTs + BUDDY_WINDOW_MS;
     s.buddyGapMs = BUDDY_MIN_MS + Math.round(Number(rand()) * (BUDDY_MAX_MS - BUDDY_MIN_MS));
     s.lastProactiveAt = nowTs;
     s.stopDay = '';
+    s.stopUntil = 0;
   }
   if (has('tam_biet')) {
     s.chatUntil = 0;
@@ -151,11 +164,23 @@ function applyUserSignals(state = emptyState(), { appraisal = null, nowTs = Date
     const when = later?.at ? nextClockTs(later.at, nowTs) : later?.minutes ? nowTs + later.minutes * MIN : 0;
     s.snoozeUntil = when || nowTs + SNOOZE_DEFAULT_MS;
     s.callbackAt = when || 0;
+    s.snoozeSetAt = nowTs;
+    // A clear time to talk later overrides an earlier "đừng nhắn" today.
+    if (when) {
+      s.stopDay = '';
+      s.stopUntil = 0;
+    }
     s.chatUntil = 0;
     s.buddyUntil = 0;
   }
   if (has('dung_nhan')) {
-    s.stopDay = dayKey(nowTs);
+    // Quiet for the rest of today, and at least 8 hours (said at 23:50 it
+    // must not wear off at midnight).
+    const midnight = new Date(nowTs);
+    midnight.setHours(24, 0, 0, 0);
+    s.stopUntil = Math.max(midnight.getTime(), nowTs + STOP_MIN_MS);
+    s.stopDay = '';
+    s.snoozeSetAt = 0;
     s.chatUntil = 0;
     s.buddyUntil = 0;
     s.snoozeUntil = 0;
@@ -167,15 +192,17 @@ function applyUserSignals(state = emptyState(), { appraisal = null, nowTs = Date
 // Her last proactive message went unanswered for hours: count it as ignored.
 function expireIgnored(state = emptyState(), nowTs = Date.now()) {
   if (!state.awaitingReply || nowTs - (Number(state.lastProactiveAt) || 0) < IGNORED_AFTER_MS) return state;
-  return { ...state, awaitingReply: false, engagement: clamp01((Number(state.engagement) || ENGAGEMENT_DEFAULT) - 0.15) };
+  return { ...state, awaitingReply: false, engagement: clamp01(engOf(state.engagement) - 0.15) };
 }
 
 function modeOf(state = emptyState(), nowTs = Date.now(), cfg = {}) {
-  if (state.stopDay && state.stopDay === dayKey(nowTs)) return 'stopped';
-  if (state.callbackAt && nowTs >= state.callbackAt) return 'callback';
+  if (Number(state.stopUntil) > nowTs || (state.stopDay && state.stopDay === dayKey(nowTs))) return 'stopped';
+  // A callback he could not take within 2 hours (he was away) is dropped.
+  if (state.callbackAt && nowTs >= state.callbackAt && nowTs <= state.callbackAt + CALLBACK_EXPIRE_MS) return 'callback';
   if (state.snoozeUntil && nowTs < state.snoozeUntil) return 'snoozed';
   if (state.chatUntil > nowTs) return 'chat';
-  if (cfg.proactiveBuddy === true || state.buddyUntil > nowTs) return 'buddy';
+  // The Settings switch for company counts only while proactive talk is on.
+  if ((cfg.proactiveBuddy === true && cfg.proactiveEnabled !== false) || state.buddyUntil > nowTs) return 'buddy';
   return 'normal';
 }
 
@@ -247,7 +274,7 @@ function nextDelayFor(state = emptyState(), cfg = {}, nowTs = Date.now(), rand =
     const base = nextDelayMs(cfg.proactiveFrequency, rand);
     if (cfg.proactiveAdaptive === false) return base;
     // Welcome messages (high score) come a bit sooner, ignored ones later.
-    const scale = 1.4 - 0.8 * clamp01(Number(s.engagement) || ENGAGEMENT_DEFAULT);
+    const scale = 1.4 - 0.8 * clamp01(engOf(s.engagement));
     return Math.round(base * scale);
   };
   if (mode === 'chat') return MIN;
@@ -256,7 +283,8 @@ function nextDelayFor(state = emptyState(), cfg = {}, nowTs = Date.now(), rand =
   if (mode === 'stopped') {
     const midnight = new Date(nowTs);
     midnight.setHours(24, 1, 0, 0);
-    return Math.max(MIN, midnight.getTime() - nowTs);
+    const until = Number(s.stopUntil) > nowTs ? Number(s.stopUntil) + MIN : midnight.getTime();
+    return Math.max(MIN, until - nowTs);
   }
   if (s.callbackAt > nowTs) return Math.max(MIN, Math.min(normal(), s.callbackAt - nowTs + 5000));
   return normal();
@@ -369,11 +397,13 @@ function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = 
 }
 
 // A line for Lym's normal replies while a chat or company mode is on.
-function conversationHint(mode) {
+function conversationHint(mode, state = null, nowTs = Date.now()) {
   if (mode === 'chat') {
     return '[ANH ĐANG MUỐN TRÒ CHUYỆN — làm theo, không đọc ra]: giữ mạch như hai người đang tán gẫu: có lúc hỏi chuyện anh, có lúc kể chuyện của em, nêu ý em; kết bằng một ý mở để anh dễ nói tiếp (không phải lúc nào cũng là câu hỏi).';
   }
-  if (mode === 'buddy') {
+  // Only when he asked for company in words; the Settings switch alone must not
+  // make every reply short (review 2.2I addendum).
+  if (mode === 'buddy' && Number(state?.buddyUntil) > nowTs) {
     return '[ANH ĐANG LÀM VIỆC, EM NGỒI CÙNG — làm theo, không đọc ra]: anh đang làm việc nên trả lời ngắn, nhẹ, không kéo anh vào chuyện dài.';
   }
   return '';

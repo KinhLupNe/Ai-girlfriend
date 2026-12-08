@@ -94,3 +94,8 @@ test('thử thật: mẩu của Lym không được chứa chữ giọng Nam (nh
   const pick = core.pickSnippet({ personality: 'sweet', userText: 'anh họp xong rồi nói chuyện với em nhé', opinions: [], recentIds: [], turnIndex: 1 });
   assert.notEqual(pick?.id, 'nghi_nhe_nha');
 });
+
+test('rà soát: anh chào tạm biệt thì không hỏi thêm, không góp chuyện của em (chống níu kéo)', () => {
+  assert.match(core.TURN_RHYTHM, /chào tạm biệt/);
+  assert.match(core.snippetBlock(core.ownSnippets('sweet')[0]), /tạm biệt/);
+});

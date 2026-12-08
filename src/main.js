@@ -1216,7 +1216,7 @@ async function init() {
   });
   idleLoop.start();
   // Main says when to ask next (he invited a chat, set a time, asked for company).
-  api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0));
+  api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0, data.mode));
 }
 
 init();

@@ -17,6 +17,8 @@ function createProactiveStore({ dataDir } = {}) {
       return {
         ...emptyState(),
         snoozeUntil: num('snoozeUntil'),
+        snoozeSetAt: num('snoozeSetAt'),
+        stopUntil: num('stopUntil'),
         callbackAt: num('callbackAt'),
         stopDay: typeof raw.stopDay === 'string' ? raw.stopDay : '',
         chatUntil: num('chatUntil'),

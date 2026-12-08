@@ -27,6 +27,7 @@ export class IdleLoop {
     this.stopped = false;
     this.timer = null;
     this.lastDelayMs = FIRST_DELAY_MS;
+    this.lastMode = 'normal';
   }
 
   start() {
@@ -42,9 +43,10 @@ export class IdleLoop {
   }
 
   // Main says when to ask next (he invited a chat, set a time, asked for company).
-  reschedule(ms) {
+  reschedule(ms, mode = 'normal') {
     if (this.stopped || !(Number(ms) > 0)) return;
     this.lastDelayMs = Number(ms);
+    this.lastMode = mode || 'normal';
     this._schedule(Number(ms));
   }
 
@@ -58,7 +60,9 @@ export class IdleLoop {
 
   async tick() {
     if (this.stopped) return;
-    if (Number(this.rand()) < SKIP_CHANCE) {
+    // The random skip is only for her own unprompted messages: a callback he
+    // asked for, a chat follow-up or company must not be delayed by it.
+    if (this.lastMode === 'normal' && Number(this.rand()) < SKIP_CHANCE) {
       this._schedule(this.lastDelayMs);
       return;
     }
@@ -84,6 +88,7 @@ export class IdleLoop {
       });
     }
     if (Number(res?.nextDelayMs) > 0) this.lastDelayMs = Number(res.nextDelayMs);
+    if (res?.mode) this.lastMode = res.mode;
     if (!this.stopped) this._schedule(this.lastDelayMs);
   }
 

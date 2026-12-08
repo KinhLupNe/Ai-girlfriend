@@ -133,6 +133,56 @@ test('khối prompt theo kiểu: hẹn lại, nối mạch, bầu bạn đều c
 test('lời dặn trong câu trả lời: đang trò chuyện thì giữ mạch, cân bằng chuyện anh và chuyện em; bầu bạn thì trả lời ngắn; thường thì không có', () => {
   assert.match(p.conversationHint('chat'), /giữ mạch/);
   assert.match(p.conversationHint('chat'), /chuyện của em/);
-  assert.match(p.conversationHint('buddy'), /làm việc/);
+  assert.match(p.conversationHint('buddy', { buddyUntil: at(18) }, at(15)), /làm việc/);
   assert.equal(p.conversationHint('normal'), '');
+});
+
+// ---- Rà soát phần bổ sung ----
+test('rà soát: "ok em" ngay sau khi hẹn (trong 10 phút) hay câu tạm biệt không làm mất hẹn', () => {
+  let s = p.applyUserSignals(p.emptyState(), { appraisal: ap('binh_thuong', ['hen_sau'], { hen_sau: { at: '21:00' } }), nowTs: at(15) });
+  s = p.applyUserSignals(s, { appraisal: ap('vui', []), nowTs: at(15, 2) });
+  assert.equal(s.callbackAt, at(21));
+  s = p.applyUserSignals(s, { appraisal: ap('binh_thuong', ['tam_biet']), nowTs: at(15, 30) });
+  assert.equal(s.callbackAt, at(21));
+  s = p.applyUserSignals(s, { appraisal: ap('vui', []), nowTs: at(16) });
+  assert.equal(s.callbackAt, 0, 'quay lại thật sự sau đó thì bỏ hẹn');
+});
+
+test('rà soát: hẹn quá 2 giờ mà chưa nhắn được (anh đi vắng) thì bỏ, không hỏi sáng hôm sau', () => {
+  const s = p.applyUserSignals(p.emptyState(), { appraisal: ap('binh_thuong', ['hen_sau'], { hen_sau: { minutes: 60 } }), nowTs: at(15) });
+  assert.equal(p.modeOf(s, at(16, 30), cfg()), 'callback');
+  assert.equal(p.modeOf(s, at(18, 30), cfg()), 'normal');
+});
+
+test('rà soát: đã bảo "đừng nhắn" rồi sau đó hẹn giờ cụ thể thì hẹn vẫn có hiệu lực', () => {
+  let s = p.applyUserSignals(p.emptyState(), { appraisal: ap('buc_boi', ['dung_nhan']), nowTs: at(9) });
+  s = p.applyUserSignals(s, { appraisal: ap('binh_thuong', ['hen_sau'], { hen_sau: { minutes: 120 } }), nowTs: at(19) });
+  assert.equal(p.modeOf(s, at(21, 5), cfg()), 'callback');
+});
+
+test('rà soát: "đừng nhắn" lúc 23:50 vẫn im ít nhất 8 tiếng, không chỉ tới nửa đêm', () => {
+  const s = p.applyUserSignals(p.emptyState(), { appraisal: ap('buc_boi', ['dung_nhan']), nowTs: at(23, 50) });
+  assert.equal(p.modeOf(s, at(0, 30, 9), cfg()), 'stopped');
+  assert.equal(p.modeOf(s, at(8, 0, 9), cfg()), 'normal');
+});
+
+test('rà soát: tắt "tự bắt chuyện" thì công tắc bầu bạn trong Cài đặt cũng không chạy', () => {
+  assert.equal(p.modeOf(p.emptyState(), at(15), cfg({ proactiveEnabled: false, proactiveBuddy: true })), 'normal');
+  const r = check(p.emptyState(), at(15, 30), at(15), { cfg: cfg({ proactiveEnabled: false, proactiveBuddy: true }), idleSec: 3 });
+  assert.equal(r.reason, 'off');
+});
+
+test('rà soát: lời dặn "trả lời ngắn" chỉ khi anh bảo ngồi cùng bằng lời, không phải lúc nào bật công tắc cũng dặn', () => {
+  assert.equal(p.conversationHint(p.modeOf(p.emptyState(), at(20), cfg({ proactiveBuddy: true })), p.emptyState(), at(20)), '');
+  const voice = p.applyUserSignals(p.emptyState(), { appraisal: ap('vui', ['ngoi_cung']), nowTs: at(15) });
+  assert.match(p.conversationHint('buddy', voice, at(15, 5)), /làm việc/);
+});
+
+test('rà soát: điểm nhịp về 0 vẫn là 0, không bị đặt lại 0.5', () => {
+  let s = { ...p.emptyState(), engagement: 0.1, awaitingReply: true };
+  s = p.applyUserSignals(s, { appraisal: ap('buc_boi', ['gat']), nowTs: at(15) });
+  assert.equal(s.engagement, 0);
+  const again = p.applyUserSignals({ ...s, awaitingReply: true }, { appraisal: ap('binh_thuong', []), nowTs: at(16) });
+  assert.ok(Math.abs(again.engagement - 0.05) < 1e-9);
+  assert.ok(p.nextDelayFor(s, cfg(), at(15), () => 0.5) > p.nextDelayFor({ ...s, engagement: 0.5 }, cfg(), at(15), () => 0.5));
 });

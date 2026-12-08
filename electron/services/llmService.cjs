@@ -811,9 +811,11 @@ async function streamChatTurn({
       persona.situationBlock,
       payload.isGreeting
         ? ''
-        : proactiveService.conversationHint(
-            proactiveService.modeOf(require('./proactiveStore.cjs').defaultStore().read(), Date.now(), cfg)
-          )
+        : (() => {
+            const pState = require('./proactiveStore.cjs').defaultStore().read();
+            const pNow = Date.now();
+            return proactiveService.conversationHint(proactiveService.modeOf(pState, pNow, cfg), pState, pNow);
+          })()
     ]
       .filter(Boolean)
       .join('\n\n'),

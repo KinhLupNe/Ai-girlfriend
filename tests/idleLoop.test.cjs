@@ -73,3 +73,10 @@ test('main bảo hẹn lại (anh rủ nói chuyện, hẹn giờ…) thì vòng
   loop.reschedule(5000);
   assert.equal(timers.at(-1).ms, 60000, 'đã dừng thì không hẹn');
 });
+
+test('rà soát: chỉ bỏ qua ngẫu nhiên ở kiểu thường; tới giờ hẹn hay đang bầu bạn thì không bỏ', async () => {
+  const { loop, calls } = await makeLoop({ rand: () => 0.1 });
+  loop.reschedule(3 * 3600000, 'callback');
+  await loop.tick();
+  assert.equal(calls.tries.length, 1);
+});

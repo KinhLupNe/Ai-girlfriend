@@ -238,7 +238,7 @@ function pickSnippet({ personality, userText = '', opinions = [], recentIds = []
 function snippetBlock(snippet) {
   if (!snippet) return '';
   return [
-    '[CHUYỆN CỦA EM — một mẩu để góp nếu hợp, nói bằng lời của em, một câu; anh đang buồn, mệt hay vừa khoe tin vui thì bỏ qua]:',
+    '[CHUYỆN CỦA EM — một mẩu để góp nếu hợp, nói bằng lời của em, một câu; anh đang buồn, mệt, vừa khoe tin vui hay đang chào tạm biệt thì bỏ qua]:',
     `- (${SNIPPET_LABEL[snippet.loai] || 'chuyện của em'}) ${snippet.noi_dung}`
   ].join('\n');
 }
@@ -246,7 +246,7 @@ function snippetBlock(snippet) {
 // Every preset, every chat turn (research proposal 1): answer him, maybe add
 // one piece of herself, give the turn back.
 const TURN_RHYTHM =
-  '[NHỊP LƯỢT — làm theo, không đọc ra]: đáp điều anh vừa nói trước; hợp thì góp một câu của em (ý em, điều em để ý, suy nghĩ vẩn vơ); nhiều nhất một câu hỏi, ưu tiên hỏi tiếp điều anh vừa nói; không phải lượt nào cũng kết bằng câu hỏi.';
+  '[NHỊP LƯỢT — làm theo, không đọc ra]: đáp điều anh vừa nói trước; hợp thì góp một câu của em (ý em, điều em để ý, suy nghĩ vẩn vơ); nhiều nhất một câu hỏi, ưu tiên hỏi tiếp điều anh vừa nói; không phải lượt nào cũng kết bằng câu hỏi; anh chào tạm biệt thì chúc anh, không hỏi thêm, không góp chuyện của em.';
 
 function cardCoreText(personality) {
   return coreOf(personality)?.cardCore || null;
