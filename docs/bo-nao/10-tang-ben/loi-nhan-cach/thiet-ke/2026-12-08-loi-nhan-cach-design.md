@@ -1,6 +1,6 @@
 # Làm dày lõi nhân cách của Lym (thiết kế và nội dung nháp)
 
-Ngày: 2026-12-08 · Trạng thái: **preset sweet đã chốt nội dung cùng anh** (mục 7.3 và 7.5). Tsundere và funny vẫn là bản nháp, làm sau khi sweet đo thấy ổn. Chưa có code.
+Ngày: 2026-12-08 · Trạng thái: **preset sweet đã chốt nội dung cùng anh** (mục 7.3 và 7.5). Tsundere và funny vẫn là bản nháp, để giai đoạn 6 (sau cùng). ✅ Phần sweet đã làm, đã merge 08/12/2026 ([báo cáo](../bao-cao/2026-12-08-2.2K-loi-nhan-cach.md)).
 
 Cách đọc nhanh: mục 7.3 là Lym của anh, mục 7.5 là luật dỗi mới, mục 12 là các quyết định, mục 13 là câu trả lời của anh.
 

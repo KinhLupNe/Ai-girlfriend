@@ -1,11 +1,11 @@
 # Một Lym, nhiều người nghe: nhân cách cố định, cư xử theo từng người (thiết kế)
 
-Ngày: 2026-12-08 · Trạng thái: bản thiết kế, chờ anh duyệt. Chưa có kế hoạch task, chưa có code.
+Ngày: 2026-12-08 · Trạng thái: bản thiết kế, đang bàn lại với anh (09/12/2026, giai đoạn 3, nhánh `feat/nhieu-nguoi-nghe`). Chưa có kế hoạch task, chưa có code.
 
 Nguồn đã có (xây tiếp, không làm lại):
 - `docs/bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/Nhân cách nhiều vai xã hội.md` và `docs/bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/ghi-chu/`
 - `docs/bo-nao/01-nghien-cuu/nhan-giong-xung-ho/Nhận giọng và xưng hô.md` (phần máy trạng thái, sổ xưng hô, `about`/`said_by`)
-- `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, đợt 3 đang làm ở nhánh `feat/lym-dot-3`
+- `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, đợt 3 (2.2H) đã merge
 - Code hiện tại: `contextAssembler.cjs`, `personaExpression.cjs`, `moodService.cjs`, `relationshipModel.cjs`, `characterStore.cjs`, `factExtractor.cjs`, `llmService.cjs`, `liveService.cjs`
 
 Phạm vi đã chốt với anh: **không nhận giọng**. Việc đổi người nghe do anh nói rõ ("em nói chuyện với mẹ anh nhé") hoặc bấm tay.
@@ -121,9 +121,9 @@ Cách đọc bảng: **Đã kiểm** nghĩa là mình mở lại nguồn trong p
 - Không thêm thư viện. Dịch vụ viết CommonJS trong `electron/services/`. Test bằng `node --test tests/`, không gọi mạng, không ghi vào `data/` thật.
 - Dữ liệu người thân nằm trong `data/`, không commit. Log chỉ ghi số lượng.
 - File cũ (`memory.json`, hội thoại, `brain_state.json`) phải đọc được nguyên vẹn. Thiếu trường mới thì hiểu theo mặc định **kín nhất**.
-- Hạn mức Gemini miễn phí: 15 lượt/phút, 500 lượt/ngày mỗi model. Sinh lại câu tối đa một lần mỗi lượt.
+- Hạn mức Gemini miễn phí: 3.5 và 3.1 Flash Lite mỗi model 15 lượt/phút, 500 lượt/ngày; Gemini Decision 1 200/phút, 10.000/ngày; Gemma 4 30/phút, 14.400/ngày; Embedding 1.000/ngày. Sinh lại câu tối đa một lần mỗi lượt.
 - Tên trường trong JSON theo kiểu camelCase sẵn có của repo: `about`, `saidBy`, `knownBy`, `audience`, `sensitivity` (tương ứng `said_by`, `known_by` trong các báo cáo).
-- Đợt 3 chưa merge. Tính năng này làm sau khi đợt 3 vào `main`, trên nhánh `feat/nhieu-vai`.
+- Đợt 3 đã merge vào `main`. Tính năng này làm trên nhánh `feat/nhieu-nguoi-nghe`.
 
 ---
 
@@ -578,6 +578,7 @@ Sau mỗi giai đoạn: rà soát nhánh, báo cáo vào `docs/bao-cao/`, cập 
 - **Q7. Miền:** nhà anh gọi "mẹ" hay "má", "bố" hay "ba"? Mẹ anh nên được gọi "bác" hay "cô"?
 - **Q8. Live Mode:** chấp nhận giai đoạn đầu là tự chuyển về đường thường khi có khách chứ?
 - **Q9. Model cho lượt có khách:** nếu eval cho thấy `gemini-3.1-flash-lite` sai xưng hô nhiều, có chấp nhận lượt có khách luôn dùng `gemini-3.5-flash-lite` (tốn hạn mức của model chính) không?
+  *(Cập nhật 09/12: model chat thường giờ đã là `gemini-3.5-flash-lite`; `gemini-3.1-flash-lite` là dự phòng, trí nhớ và chấm câu. Câu này cần hỏi lại anh theo cách chọn model mới.)*
 
 ---
 

@@ -1,6 +1,6 @@
 # Đổi key tự động (2.3d): thiết kế ngắn và kế hoạch
 
-> Chờ anh duyệt. Anh yêu cầu ngày 09/12/2026.
+> ✅ Đã làm, đã merge và push 09/12/2026 ([báo cáo](../../bao-cao/2026-12-09-2.3d-doi-key-tu-dong.md)). Anh yêu cầu ngày 09/12/2026.
 
 ## Anh muốn gì
 

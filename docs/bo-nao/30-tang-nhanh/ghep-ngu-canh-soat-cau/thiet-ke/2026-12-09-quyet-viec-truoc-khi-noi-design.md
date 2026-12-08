@@ -1,6 +1,6 @@
 # Quyết việc trước khi nói (2.2M, khối K8, ý số 8): thiết kế
 
-> Chờ anh duyệt. Anh giao ngày 09/12/2026 sau các lần đo trên prompt thật.
+> ✅ Đã làm, đã merge và push 09/12/2026 ([báo cáo](../bao-cao/2026-12-09-2.2M-quyet-viec.md)). Anh giao ngày 09/12/2026 sau các lần đo trên prompt thật.
 
 ## Vì sao
 

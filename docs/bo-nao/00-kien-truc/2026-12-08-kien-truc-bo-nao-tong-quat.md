@@ -147,7 +147,7 @@ Mình mở từng bài qua công cụ đọc trang tự động. "HTML" nghĩa l
 | 5. Người và quan hệ | Thiết kế nhiều vai: bảng người, khung, độ thân riêng, đồ thị gia đình nhỏ | Đi xa hơn các bài (chúng để quan hệ là văn bản tự do). Thiếu: ước lượng **tâm trạng của người kia** ngoài vài mẫu câu cho anh |
 | 6. Luật ngoài model | Luật tạm biệt, bộ kiểm sau khi sinh câu, cổng lọc trí nhớ, lời hứa trong ký ức của Lym | Khớp. Thiếu: lời hứa với người khác ngoài anh; cam kết chưa được soát lại trước khi nói |
 | 7. Ghép ngữ cảnh | System prompt, thẻ nhắc vai sát cuối, lịch sử | Đã là ba lớp, chỉ chưa gọi tên như vậy |
-| 8. Làm gì rồi nói gì | Gần như chưa: model vừa chọn vừa nói. Riêng vài việc đã do code quyết (chào khách, né, im lặng) | Thiếu, và không nên làm đầy đủ (mục 6) |
+| 8. Làm gì rồi nói gì | Gần như chưa: model vừa chọn vừa nói. Riêng vài việc đã do code quyết (chào khách, né, im lặng). *Cập nhật 09/12: đã có lọc lệnh công cụ giả (2.1b) và quyết việc trước khi nói bằng Gemini Decision 1 (2.2M).* | Thiếu, và không nên làm đầy đủ (mục 6) |
 | 9. Vòng chậm | Lượt nền viết lại "em hiện tại"; lịch sử tính cách khôi phục được | Thiếu bước **đề xuất – duyệt**: hiện lượt nền viết thẳng, không qua xét |
 
 Tóm lại: bản thiết kế nhiều vai phủ khối 4, 5, 6 và một phần khối 2, 3, 7. Đợt 3 phủ khối 3. Ba chỗ hổng thật sự là **khối 1 (lõi mỏng)**, **khối 2 (tình huống chưa thống nhất)** và **khối 9 (tiến hoá chưa có duyệt)**.
@@ -158,19 +158,21 @@ Tóm lại: bản thiết kế nhiều vai phủ khối 4, 5, 6 và một phần
 
 **Được, theo kiểu "CAPS bằng code".** Ràng buộc quyết định là hạn mức: 15 lượt/phút, 500 lượt/ngày mỗi model, và model nhỏ. Các bài trong nhóm A dùng 3 lượt gọi trở lên cho mỗi câu trả lời; Lym chỉ có một.
 
+> **Cập nhật 09/12/2026:** hạn mức 15/500 chỉ đúng với 3.5 và 3.1 Flash Lite. Gemini Decision 1 có 200/phút, 10.000/ngày; Gemma 4 có 30/phút, 14.400/ngày; Embedding 1.000/ngày. Mỗi câu giờ có một lần gọi model chat, cộng hai lần gọi nhỏ chạy song song, không làm chậm câu trả lời: chấm câu (chuỗi 3.1 Flash Lite → Gemma 26B → Gemma 31B → model chat sau cùng, `appraisalService`) và quyết việc (Decision 1, chặng 2.2M).
+
 | Phần | Đánh giá | Lý do |
 |---|---|---|
 | Lõi ba lớp, viết kỹ, có phiên bản | **Làm được, đáng làm nhất** | Chỉ là nội dung và cách tổ chức; không tốn lượt gọi. Là chỗ có bằng chứng mạnh nhất |
 | Tình huống do code nhận diện | **Làm được** | Phần lớn tín hiệu đã có, chỉ cần gom lại |
-| Trạng thái tính bằng bảng luật | **Làm được** (đang làm ở đợt 3) | Không tốn lượt gọi |
+| Trạng thái tính bằng bảng luật | **Làm được** (đã làm ở đợt 3) | Không tốn lượt gọi |
 | Trí nhớ có địa chỉ và quyền nghe | **Làm được** | Đã thiết kế |
 | Người, quan hệ, đồ thị gia đình nhỏ | **Làm được** | Vài chục người, file JSON là đủ |
 | Soát câu trước khi nói bằng luật | **Làm được** | Đã thiết kế; chỉ sinh lại tối đa một lần |
 | Vòng chậm có duyệt | **Làm được ở mức nhẹ** | Chạy nền, thưa (theo buổi hoặc theo ngày). Người duyệt là anh, trong Cài đặt |
 | Hồ sơ từng người dạng văn bản | **Làm được** | Một đoạn tóm tắt mỗi người, lượt nền viết |
-| Suy trạng thái bằng model mỗi lượt (PersonaOS, SPIN) | **Không đáng** | Gấp 2–3 lần hạn mức, chậm tiếng nói, lợi ích đo được rất nhỏ |
+| Suy trạng thái bằng model mỗi lượt (PersonaOS, SPIN) | **Không đáng** | Gấp 2–3 lần hạn mức, chậm tiếng nói, lợi ích đo được rất nhỏ. *Cập nhật 09/12: vẫn không suy nhiều bước; nhưng có một lần gọi chấm câu nhỏ chạy song song (Bổ sung 2 của 2.2I), không làm chậm câu trả lời* |
 | Soát câu bằng model trước khi nói | **Không đáng** | Thêm một lượt gọi và độ trễ; luật bắt được phần quan trọng |
-| Tách hẳn "chọn hành động" thành một bước model | **Không đáng** | Như trên. Chỉ giữ ý: vài việc quan trọng do code quyết |
+| Tách hẳn "chọn hành động" thành một bước model | **Không đáng** | Như trên. Chỉ giữ ý: vài việc quan trọng do code quyết. *Cập nhật 09/12: đưa lại vào kế hoạch và đã làm thành chặng 2.2M (Gemini Decision 1 chạy song song, hạn mức riêng, câu thường không chậm hơn)* |
 | Trọng số kiểu Jung, điểm Big Five dạng số | **Không cần** | Lym có ba preset và hai thanh trượt; thêm số không thêm giá trị |
 | Thử đề xuất sửa lõi trên bản sao đóng băng | **Quá sức** | Cần nhiều lượt gọi. Thay bằng: anh xem và duyệt, luôn khôi phục được |
 | Cây mức riêng tư nhiều tầng, tự tiến hoá chính sách | **Quá sức, không cần** | Ba mức (chỉ anh, người nhà, ai cũng được) cộng ngoại lệ từng fact là đủ |
@@ -178,6 +180,8 @@ Tóm lại: bản thiết kế nhiều vai phủ khối 4, 5, 6 và một phần
 | Ước lượng tâm trí người kia đầy đủ | **Để sau, làm hẹp** | Bằng chứng yếu. Chỉ giữ vài tín hiệu rõ về anh (buồn, mệt, vui) |
 
 > **Sửa 08/12/2026:** nguyên tắc dưới đây đã lệch nghiên cứu. Nghiên cứu nói **LLM đọc hiểu và chấm câu nói của anh, code giữ trạng thái**. Điều "không đáng" chỉ là *gọi thêm model* để suy trạng thái. Nay model chat tự chấm câu của anh trong chính lượt trả lời (nhãn `[anh:...]`), code giữ số và máy trạng thái. Xem mục "Bổ sung" trong thiết kế gói an toàn.
+>
+> Đã đổi (09/12, Bổ sung 2 của 2.2I): việc chấm câu tách sang chuỗi model riêng (appraisalService), model chat không còn ghi nhãn này.
 
 Nguyên tắc rút ra: **model chỉ làm một việc là nói thành lời**. Mọi thứ khác (ai đang nghe, được nhớ gì, phải lễ phép tới đâu, đang giận hay không, lõi có đổi không) do code và dữ liệu quyết, rồi đưa cho model dưới dạng lời văn ngắn.
 
@@ -222,9 +226,9 @@ Mỗi vấn đề sẽ có thiết kế và kế hoạch riêng theo quy trình 
 
 | # | Vấn đề lớn | Khối | Tình trạng | Câu hỏi phải trả lời khi bẻ nhỏ |
 |---|---|---|---|---|
-| V1 | Cảm xúc và quan hệ với anh | K5 | Đang làm (đợt 3, còn Task 6) | — |
-| V2 | **Làm dày lõi nhân cách** | K1 | Mới | Ba lớp viết gì cho từng preset? Luật "nếu–thì" gồm những dòng nào? Bao nhiêu chữ thì model nhỏ còn giữ được? Đo bằng `eval:persona` |
-| V3 | **Tình huống thống nhất** | K6 | Mới, nhỏ | Danh sách loại tình huống; gom các bộ phát hiện đang rải rác về một chỗ; tình huống chọn phần nào của lõi và trí nhớ |
+| V1 | Cảm xúc và quan hệ với anh | K5 | ✅ Xong ở đợt 3 (2.2H) | — |
+| V2 | **Làm dày lõi nhân cách** | K1 | ✅ Xong cho sweet (giai đoạn 1, 2.2K) | Ba lớp viết gì cho từng preset? Luật "nếu–thì" gồm những dòng nào? Bao nhiêu chữ thì model nhỏ còn giữ được? Đo bằng `eval:persona` |
+| V3 | **Tình huống thống nhất** | K6 | ✅ Xong ở giai đoạn 1 (2.2K) | Danh sách loại tình huống; gom các bộ phát hiện đang rải rác về một chỗ; tình huống chọn phần nào của lõi và trí nhớ |
 | V4 | Người nghe và cổng lọc | K3, K6, K7 | Đã thiết kế (giai đoạn A–B của bản nhiều vai) | Các câu Q1–Q12 trong bản đó |
 | V5 | Xưng hô, chuẩn mực, soát câu | K2, K8 | Đã thiết kế (giai đoạn C) | Bảng khung và ngưỡng, chỉnh bằng eval |
 | V6 | Trí nhớ theo người và đồ thị gia đình | K3, K4 | Đã thiết kế (giai đoạn D, mục 19) | Mức chi tiết của bảng họ hàng |
