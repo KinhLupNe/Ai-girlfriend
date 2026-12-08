@@ -17,8 +17,8 @@
 | | |
 |---|---|
 | **Đang làm** | **Giai đoạn 1: Lym là ai** (khối K1 lõi nhân cách, K6 tình huống). Đã bàn xong với anh và chốt nội dung cho preset sweet |
-| **Bước kế** | Viết kế hoạch chi tiết giai đoạn 1, anh duyệt rồi mới code |
-| **Chờ anh** | Duyệt kế hoạch giai đoạn 1 khi viết xong; merge các commit tài liệu vào `main` |
+| **Bước kế** | Anh duyệt [kế hoạch chi tiết giai đoạn 1](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) rồi mới code |
+| **Chờ anh** | Duyệt kế hoạch giai đoạn 1; merge các commit tài liệu vào `main` |
 
 ---
 
@@ -197,7 +197,7 @@ Vì sao thứ tự này:
 |---|---|---|
 | 1 | Bàn với anh: Lym là ai | ✅ |
 | 2 | Ghi vào thiết kế | ✅ |
-| 3 | Kế hoạch chi tiết, anh duyệt | ⬜ Tiếp theo |
+| 3 | Kế hoạch chi tiết, anh duyệt | 📝 [Đã viết](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md), chờ anh duyệt |
 | 4 | Đo mốc trước | ⬜ |
 | 5 | Viết lõi; bộ nhận diện tình huống; sửa cách dỗi và giận | ⬜ |
 | 6 | Đo sau; anh đọc thử khoảng 20 câu | ⬜ |
@@ -207,7 +207,7 @@ Vì sao thứ tự này:
 
 **Không làm:** tsundere, funny, màn sửa lõi trong Cài đặt.
 
-**Tài liệu:** [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md). Kế hoạch và báo cáo sẽ nằm cùng thư mục `10-tang-ben/loi-nhan-cach/`.
+**Tài liệu:** [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) (10 task). Báo cáo sẽ nằm ở `10-tang-ben/loi-nhan-cach/bao-cao/`.
 
 ---
 

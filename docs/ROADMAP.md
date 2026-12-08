@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Vừa xong** | Bàn với anh về Lym: chốt nội dung lõi cho preset sweet (08/12/2026, chỉ tài liệu) |
-| **Tiếp theo** | **2.2K — Lõi nhân cách dày** (khối K1 + K6). Nội dung preset sweet **đã chốt cùng anh** (mục 7.3, 7.5, 12, 13 của thiết kế). Bước kế: viết kế hoạch, anh duyệt rồi mới code |
+| **Tiếp theo** | **2.2K — Lõi nhân cách dày** (khối K1 + K6). Nội dung preset sweet **đã chốt cùng anh** (mục 7.3, 7.5, 12, 13 của thiết kế). [Kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) đã viết (10 task), **chờ anh duyệt** rồi mới code |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `feat/lym-dot-4` đang chứa các commit tài liệu này. Sẽ merge khi anh đồng ý; code lõi nhân cách sẽ làm ở nhánh riêng |
@@ -29,7 +29,7 @@
 Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
 **Đang chờ anh quyết hoặc làm:**
-- Duyệt kế hoạch 2.2K khi viết xong.
+- Duyệt [kế hoạch 2.2K](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md).
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 - Merge các commit tài liệu này vào `main` và push.
 
@@ -49,7 +49,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
 | 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
 | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
-| 2.2K — Lõi nhân cách dày (K1 + K6) | | 📝 Sweet đã chốt nội dung, chờ kế hoạch | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
+| 2.2K — Lõi nhân cách dày (K1 + K6) | | 📝 Kế hoạch đã viết, chờ anh duyệt | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | 2.2I — Bộ não đợt 4 thu gọn: chủ động nhắn + tự ngẫm có duyệt (K9) | | 📝 Sẽ viết lại sau 2.2K | [bản cũ, bị thay](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
 | 2.2I-AT — Gói an toàn nhỏ (K2) | | 📝 Độc lập | phần C của [bản đợt 4 cũ](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
 | 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 📝 Thiết kế xong, làm sau cùng | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
@@ -303,7 +303,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 #### 2.2K — Lõi nhân cách dày 📝 (K1 + K6)
 > [Thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md): sweet đã chốt, tsundere và funny làm sau. 9 task dự kiến
 - [x] Bàn với anh về Lym, chốt nội dung sweet (C1–C7 đã có câu trả lời)
-- [ ] Viết kế hoạch, anh duyệt
+- [ ] Viết kế hoạch ✅, anh duyệt
 - [ ] Lõi 6 lớp cho sweet: ranh giới, nét tính cách, giá trị và mong muốn, câu chuyện, luật nếu–thì, câu mẫu
 - [ ] Dỗi đùa (tối đa một lần mỗi buổi) và giận thật (giữ tới khi anh làm lành, trần 12 giờ)
 - [ ] Bộ nhận diện tình huống thống nhất (gom các cờ rải rác)
