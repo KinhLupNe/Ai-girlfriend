@@ -15,6 +15,7 @@ const path = require('path');
 const { loadConfig, DATA_DIR } = require('../electron/services/configStore.cjs');
 const characterStore = require('../electron/services/characterStore.cjs');
 const { assembleChatContext, buildTurnMessages } = require('../electron/services/contextAssembler.cjs');
+const userAppraisal = require('../electron/services/userAppraisal.cjs');
 const os = require('os');
 const {
   formatMoodPromptBlock,
@@ -212,6 +213,9 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
   state.memory.recentMessages.push({ role: 'user', content: user, time: nowInfo.time });
   if (text) state.memory.recentMessages.push({ role: 'assistant', content: text });
   const signals = replySignals(reply);
+  // The model's reading of his line, as in the app (userAppraisal.cjs).
+  const appraisal = userAppraisal.parseAppraisal(reply);
+  const turnEnd = userAppraisal.afterTurn({ persona, appraisal });
   const after = state.moodSvc.updateAfterTurn({
     charId: EVAL_CHAR,
     personality: cfg.personality,
@@ -219,19 +223,21 @@ async function runTurn(ctx, state, { user, clock, selfItems = [] }) {
     assistantEmotion: signals.emotion,
     llmMoodSignal: signals.moodSignal,
     firstMetAt: state.firstMetAt,
-    situationIds: persona.safetyNudge === 'rest' ? [...persona.situationIds, 'rest'] : persona.situationIds,
-    poutUsed: persona.poutUsed,
+    situationIds: turnEnd.situationIds,
+    poutUsed: turnEnd.poutUsed,
+    appraisal,
     nowTs: clock
   });
   state.wellbeing.recordTurn(clock);
-  if (['worry', 'sleep', 'usage'].includes(persona.safetyNudge)) state.wellbeing.markNudged(persona.safetyNudge, clock);
+  if (turnEnd.markNudge) state.wellbeing.markNudged(turnEnd.markNudge, clock);
   return {
     reply,
     text,
     error,
     historyBefore,
     relation: after.relation?.state || 'normal',
-    situationIds: persona.situationIds,
+    situationIds: turnEnd.situationIds,
+    appraisal,
     safetyNudge: persona.safetyNudge || null
   };
 }

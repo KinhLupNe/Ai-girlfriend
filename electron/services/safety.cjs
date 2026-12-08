@@ -127,7 +127,8 @@ function buildSafetyBlock({ personality, crisis = false, nudge = null } = {}) {
   if (!nudge || !NUDGE_LINES[nudge]) return '';
   // The sweet core already has its own way of saying "go to sleep".
   const sweetSleep = nudge === 'sleep' ? personaCore.ruleLine({ personality, situationId: 'thuc_khuya' }) : '';
-  return `${HEADER}\n- ${sweetSleep || NUDGE_LINES[nudge]}`;
+  // Code no longer guesses his mood before the reply; the model reads it.
+  return `${HEADER}\n- ${sweetSleep || NUDGE_LINES[nudge]}\n- Nếu câu vừa rồi cho thấy anh đang buồn, mệt hay có chuyện nặng thì bỏ lời nhắc này.`;
 }
 
 // Verified 2026-12-08 on the operator's own site, duongdaynongngaymai.vn
@@ -146,12 +147,25 @@ const SUPPORT_CARD = {
 
 // Decided before the model is called, so the card shows even when the
 // model fails, stalls or the turn is stopped.
+// Live only (chat reads the [anh:...] tag instead: a tool call there costs a
+// second model round).
+const SUPPORT_CARD_TOOL = {
+  type: 'function',
+  function: {
+    name: 'show_support_card',
+    description:
+      'Hiện thẻ số điện thoại hỗ trợ (115, đường dây Ngày Mai) trên màn hình khi anh có ý muốn chết, muốn biến mất hay làm hại bản thân, kể cả nói vòng, ẩn ý. Không dùng cho câu nói quá thường ngày hay chuyện phim.',
+    parameters: { type: 'object', properties: {} }
+  }
+};
+
 function cardBeforeReply(payload = {}) {
   return !payload.isGreeting && detectCrisis(payload.text || '');
 }
 
 module.exports = {
   cardBeforeReply,
+  SUPPORT_CARD_TOOL,
   REST_AFTER_MS,
   HEAVY_DAY_MINUTES,
   WORRY_STREAK,

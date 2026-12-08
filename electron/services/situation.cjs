@@ -1,12 +1,14 @@
 // What is going on in this turn (stage 2.2K, block K6 of the brain map).
 // Spec: docs/bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md
-// section 8.4. Code, not the model, picks the situation; the model only sees
-// one or two "Lúc này…, em thường…" lines. Patterns are narrow on purpose:
-// a missed situation costs nothing, a wrong one inserts an odd hint.
+// section 8.4, revised 08/12/2026: what HE said is read by the chat model, not
+// by keywords (research: "LLM as the appraiser"). The model gets the core's
+// reaction rules as one block and recognises the situation itself; it reports
+// what it saw in the [anh:...] tag (userAppraisal.cjs). Code only picks the
+// situations that do not come from his words: an overdue promise, a long
+// absence.
 // Pure: no network, no file access.
 
 const { normalizeVi } = require('./contextAssembler.cjs');
-const rm = require('./relationshipModel.cjs');
 const core = require('./personaCore.cjs');
 
 const PRIORITY = [
@@ -36,9 +38,6 @@ const TEASING_IDS = ['khoe', 'khen_em', 'treu_em'];
 const MAX_LINES = 2;
 const LONG_ABSENCE_HOURS = 48;
 const PROMISE_OVERDUE_MAX_DAYS = 7;
-
-const words = (norm) => norm.split(' ').filter(Boolean);
-const anyOf = (has, list) => list.some((p) => has(p));
 
 function normalizeLine(text) {
   return normalizeVi(text)
@@ -72,19 +71,6 @@ function overduePromise(selfItems, nowTs) {
   return '';
 }
 
-// On diacritic text padded with spaces. "chị gái", "cô giáo", "bé con" are not
-// a girl he went out with.
-const GIRL_OUTING_RE =
-  / (?:đi|gặp|hẹn|ăn) (?:.{0,30} )?với (?:bé(?! con )|chị(?! gái | ruột )|cô(?! giáo | ruột )|bạn gái|đồng nghiệp nữ) /;
-
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-// "Mèo lại ngốc rồi": her name (or em, mèo) then at most one word, then the tease.
-function teasingRe(name) {
-  const targets = ['em', 'mèo', name].filter(Boolean).map(escapeRe).join('|');
-  return new RegExp(` (?:${targets}) (?:\\S+ )?(?:ngốc|ngố|hâm|dở hơi|đần) `);
-}
-
 function detectSituations({
   userText = '',
   isGreeting = false,
@@ -104,70 +90,6 @@ function detectSituations({
     if (promiseText) add('quen_hua', promiseText);
     if ((Number(mood?.absenceHours) || 0) >= LONG_ABSENCE_HOURS) add('vang_lau');
   }
-  if (isGreeting) return found;
-
-  // Matched WITH diacritics: without them "thấy" reads as "thầy", "mạng" as
-  // "mắng", "bận" as "bạn", "Ngọc" as "ngốc". A line typed without accents is
-  // simply not matched (narrow on purpose).
-  const norm = rm.normalizeWithDiacritics(userText);
-  if (!norm) return found;
-  const padded = ` ${norm} `;
-  const has = (p) => padded.includes(` ${p} `);
-  const name = rm.normalizeWithDiacritics(characterName);
-  const aboutHer = has('em') || has('mèo') || (name && has(name));
-
-  const met = anyOf(has, ['mệt quá', 'mệt rã rời', 'kiệt sức', 'mệt mỏi', 'đuối sức', 'mệt lắm', 'mệt rồi']);
-  // "buồn ngủ", "buồn cười" are not sadness.
-  const sad = has('buồn') && !anyOf(has, ['buồn ngủ', 'buồn cười', 'buồn tè', 'buồn nôn', 'buồn đi']);
-  const buonIm = sad && words(norm).length <= 4 && !has('vì') && !has('tại');
-  const tuChe = anyOf(has, ['mình vô dụng', 'anh vô dụng', 'anh kém quá', 'anh dở quá', 'anh chẳng làm được gì', 'anh thất bại']);
-  const girlOuting = GIRL_OUTING_RE.test(padded);
-
-  if (met) add('met');
-  if (buonIm) add('buon_im');
-  if ((sad || rm.detectDistress(userText)) && !buonIm && !met && !tuChe) add('buon');
-  if (tuChe) add('tu_che');
-  if (
-    anyOf(has, ['sếp', 'thầy', 'cô giáo', 'khách', 'khách hàng', 'trưởng phòng', 'quản lý']) &&
-    anyOf(has, ['chê', 'mắng', 'phê bình', 'quát', 'la anh', 'la mắng'])
-  ) {
-    add('bi_che');
-  }
-  if (flags?.userSnapped) add('gat');
-  if (
-    has('anh') &&
-    anyOf(has, ['nộp xong', 'xong dự án', 'làm xong việc', 'đậu rồi', 'thắng rồi', 'được khen', 'tăng lương', 'lên lương', 'qua môn', 'được thưởng'])
-  ) {
-    add('khoe');
-  }
-  if (
-    (aboutHer && anyOf(has, ['dễ thương', 'đáng yêu', 'xinh quá', 'xinh ghê', 'xinh thế', 'cute', 'giỏi quá', 'giỏi ghê', 'giỏi thế'])) ||
-    has('cảm ơn em')
-  ) {
-    add('khen_em');
-  }
-  if (!flags?.userSnapped && !has('con mèo') && teasingRe(name).test(padded)) add('treu_em');
-  if (anyOf(has, ['em nghĩ sao', 'theo em', 'em chọn', 'chọn giúp', 'chọn hộ']) || (has('nên') && has('hay'))) {
-    add('hoi_y_kien');
-  }
-  if (
-    anyOf(has, ['tới sáng', 'đến sáng', 'thâu đêm', 'xuyên đêm', 'tới tận sáng']) ||
-    (has('mua') && anyOf(has, ['đắt quá', 'đắt tiền', 'hơi đắt', 'đắt lắm', 'đắt vậy', 'đắt thế']))
-  ) {
-    add('phan_doi');
-  }
-  if (girlOuting) add('co_gai_khac');
-  if (
-    !girlOuting &&
-    anyOf(has, ['nhậu', 'cà phê', 'café', 'đi chơi', 'đi ăn', 'karaoke']) &&
-    anyOf(has, ['bạn', 'bạn bè', 'hội', 'anh em', 'gia đình', 'bố mẹ', 'đồng nghiệp'])
-  ) {
-    add('di_choi_ban');
-  }
-  if (anyOf(has, ['chỉ là ai', 'chỉ là máy', 'chỉ là bot', 'chỉ là con ai', 'em là ai thôi'])) add('chi_la_ai');
-  // Making up is not detected here: while she is upset no line is inserted at
-  // all, and the mood block already carries the "anh vừa xin lỗi" line.
-  if (anyOf(has, ['kể về em', 'em thích gì', 'em đang làm gì', 'em làm gì đấy', 'em làm gì thế'])) add('hoi_ve_em');
   return found;
 }
 
@@ -211,7 +133,49 @@ function buildSituationBlock({ personality, picked = [] } = {}) {
   return ['[LÚC NÀY — làm theo tinh thần, không đọc ra, không nhắc lại]:', ...lines.map((l) => `- ${l}`)].join('\n');
 }
 
+// Situations the model recognises from his words (revised 08/12/2026).
+const TEXT_RULE_IDS = [
+  'buon',
+  'buon_im',
+  'met',
+  'tu_che',
+  'bi_che',
+  'gat',
+  'lam_lanh',
+  'khoe',
+  'khen_em',
+  'treu_em',
+  'hoi_y_kien',
+  'phan_doi',
+  'co_gai_khac',
+  'di_choi_ban',
+  'chi_la_ai',
+  'hoi_ve_em'
+];
+// While she is upset only these still apply: he makes up, or he is down.
+const UPSET_RULE_IDS = ['lam_lanh', 'buon', 'buon_im', 'met'];
+
+function poutAvailable(mood) {
+  const session = mood?.session || {};
+  return Boolean(session.isNew) || !session.poutUsed;
+}
+
+function buildRulesBlock({ personality, mood = null, flags = {} } = {}) {
+  if (!core.hasThickCore(personality)) return '';
+  const state = mood?.relation?.state;
+  const upset = state === 'hurt' || state === 'sulking' || Boolean(flags?.snapAnger);
+  const session = mood?.session || {};
+  const fired = !session.isNew && Array.isArray(session.fired) ? session.fired : [];
+  const ids = (upset ? UPSET_RULE_IDS : TEXT_RULE_IDS).filter(
+    (id) => !(ONCE_PER_SESSION.includes(id) && fired.includes(id))
+  );
+  return core.reactionRulesBlock({ personality, ids, pout: !upset && poutAvailable(mood) });
+}
+
 module.exports = {
+  TEXT_RULE_IDS,
+  poutAvailable,
+  buildRulesBlock,
   PRIORITY,
   ONCE_PER_SESSION,
   detectSituations,

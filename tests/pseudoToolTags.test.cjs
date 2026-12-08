@@ -28,3 +28,24 @@ test('khung chat và giọng đọc cũng bỏ lệnh công cụ giả', async (
   assert.ok(!/vrm_action/.test(shown), shown);
   assert.ok(/Mèo của anh/.test(shown));
 });
+
+test('AI chấm câu: nhãn [anh:...] cuối câu được tách ra, không hiện, không đọc', () => {
+  const out = parseStreamingCompleteText('[emotion:sad] Anh ơi, anh có đang an toàn không? [anh:khung_hoang|]');
+  assert.equal(out.reply, 'Anh ơi, anh có đang an toàn không?');
+  assert.deepEqual(out.appraisal, { state: 'khung_hoang', cues: [] });
+  assert.equal(parseStreamingCompleteText('[emotion:happy] Vâng ạ.').appraisal, null);
+});
+
+test('AI chấm câu: bộ cắt câu ở giao diện không hiện, không đọc nhãn [anh:...]', async () => {
+  const { SentenceChunker } = await import('../src/voice/sentenceChunker.js');
+  const said = [];
+  const c = new SentenceChunker({ onSentence: (s) => said.push(s) });
+  for (const piece of ['[emotion:happy] Em vui lắm khi anh kể đấy. ', '[an', 'h:vui|am_', 'ap]']) c.push(piece);
+  c.finish();
+  assert.equal(c.visibleText.includes('[anh'), false, c.visibleText);
+  assert.equal(said.join(' ').includes('anh:'), false);
+  const d = new SentenceChunker();
+  d.push('[emotion:sad] Em ở đây. [anh:buon|]');
+  d.finish();
+  assert.equal(d.visibleText.trim(), 'Em ở đây.');
+});

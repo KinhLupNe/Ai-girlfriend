@@ -173,7 +173,24 @@ function liveRulesBlock(personality) {
   return ['[CÁCH EM THƯỜNG PHẢN ỨNG — làm theo tinh thần, không đọc ra]:', ...lines].join('\n');
 }
 
+// Chat (revised 08/12/2026): the model reads his line itself, so it gets the
+// reaction rules for every situation that comes from his words and picks the
+// one that fits. `pout` chooses the teasing-pout reaction where a rule has one.
+function reactionRulesBlock({ personality, ids = [], pout = false } = {}) {
+  if (!hasThickCore(personality)) return '';
+  const lines = ids
+    .map((id) => ruleParts(personality, id, pout, ''))
+    .filter(Boolean)
+    .map((p) => `- Khi ${p.context}: ${p.reaction}.`);
+  if (!lines.length) return '';
+  return [
+    '[CÁCH EM THƯỜNG PHẢN ỨNG — em tự nhận ra tình huống trong câu của anh, kể cả khi anh gõ sai hay nói vòng; chỉ theo 1–2 dòng hợp nhất; làm theo tinh thần, không đọc ra; anh buồn hay mệt thì thôi trêu, thôi dỗi]:',
+    ...lines
+  ].join('\n');
+}
+
 module.exports = {
+  reactionRulesBlock,
   CORE_TOKEN_CAP,
   BOUNDARIES,
   RULE_IDS,

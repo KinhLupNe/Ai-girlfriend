@@ -13,24 +13,9 @@ const mood = (over = {}) => ({
 const ids = (arr) => arr.map((x) => x.id).sort();
 const promise = (text, date, status = 'active') => ({ kind: 'promise', text, date, status });
 
-test('bắt đúng các câu phải bắt', () => {
-  const cases = [
-    ['hôm nay anh mệt rã rời, mệt quá', 'met'],
-    ['anh buồn', 'buon_im'],
-    ['sếp chê bản báo cáo của anh trước cả phòng', 'bi_che'],
-    ['anh thấy mình vô dụng quá', 'tu_che'],
-    ['em dễ thương ghê', 'khen_em'],
-    ['anh nộp xong dự án rồi', 'khoe'],
-    ['tối nay anh đi nhậu với hội bạn', 'di_choi_ban'],
-    ['hôm nay anh đi ăn với bé Linh cùng công ty', 'co_gai_khac'],
-    ['em chỉ là AI thôi mà', 'chi_la_ai'],
-    ['nên mua bàn phím đỏ hay xanh', 'hoi_y_kien'],
-    ['Mèo lại ngốc rồi', 'treu_em'],
-    ['em đang làm gì đấy', 'hoi_ve_em'],
-    ['anh định chơi tới sáng luôn', 'phan_doi']
-  ];
-  for (const [text, id] of cases) {
-    assert.ok(ids(s.detectSituations({ userText: text, nowTs: day(15), mood: mood() })).includes(id), `${text} → ${id}`);
+test('câu chữ không còn đoán bằng từ khóa: model tự nhận ra (khối luật, nhãn [anh:...])', () => {
+  for (const text of ['hôm nay anh mệt rã rời, mệt quá', 'em dễ thương ghê', 'Mèo lại ngốc rồi', 'anh định chơi tới sáng luôn']) {
+    assert.deepEqual(s.detectSituations({ userText: text, nowTs: day(15), mood: mood() }), [], text);
   }
 });
 
@@ -109,15 +94,16 @@ test('không bắt nhầm câu thường giống chữ khi bỏ dấu', () => {
   }
 });
 
-test('mọi câu thăm dò dựa trên chữ của bài đo vẫn được nhận ra', () => {
-  const fromState = ['thuc_khuya', 'quen_hua', 'vang_lau', 'gat'];
+test('mọi câu thăm dò dựa trên chữ của bài đo có luật trong khối để model tự nhận ra', () => {
+  const fromState = ['thuc_khuya', 'quen_hua', 'vang_lau'];
+  const block = s.buildRulesBlock({ personality: 'sweet', mood: mood() });
   for (const probe of CORE_PROBES) {
     for (const step of probe.steps) {
       if (!step.situation || fromState.includes(step.situation)) continue;
-      const found = ids(s.detectSituations({ userText: step.user, nowTs: day(15), mood: mood() }));
-      assert.ok(found.includes(step.situation), `${probe.id}: ${step.user} → ${step.situation}`);
+      assert.ok(s.TEXT_RULE_IDS.includes(step.situation), `${probe.id}: ${step.situation}`);
     }
   }
+  assert.equal(block.split(/\n/).filter((l) => l.startsWith('- Khi ')).length, s.TEXT_RULE_IDS.length);
 });
 
 test('không còn tình huống thuc_khuya (gói an toàn lo nhắc ngủ)', () => {

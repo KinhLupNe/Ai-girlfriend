@@ -7,7 +7,7 @@
 
 const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const personaCore = require('./personaCore.cjs');
-const { detectSituations, selectSituations, buildSituationBlock } = require('./situation.cjs');
+const { detectSituations, selectSituations, buildSituationBlock, buildRulesBlock, poutAvailable } = require('./situation.cjs');
 const safety = require('./safety.cjs');
 
 const PRESETS = ['tsundere', 'sweet', 'funny'];
@@ -179,6 +179,7 @@ function personaForTurn({
     situationBlock: '',
     situationIds: [],
     poutUsed: false,
+    poutAvailable: false,
     liveRules: '',
     safetyBlock: '',
     safetyNudge: null,
@@ -187,7 +188,10 @@ function personaForTurn({
   // Safety pack (2.2I-AT): every preset, core or not; not in Live (static prompt).
   if (!live) {
     const state = mood?.relation?.state;
-    out.crisis = Boolean(flags.userCrisis) || safety.detectCrisis(userText);
+    // Clear self-harm phrase now (safety net), or the model read a crisis in his
+    // previous line of this session: stay serious this turn too.
+    const lastState = mood?.session && !mood.session.isNew ? mood.session.lastUserState : '';
+    out.crisis = Boolean(flags.userCrisis) || safety.detectCrisis(userText) || lastState === 'khung_hoang';
     // No reminder in the greeting when he opens the app: it is not his turn and
     // would not be marked as used, so it would repeat on his first line.
     out.safetyNudge = out.crisis || isGreeting
@@ -206,19 +210,33 @@ function personaForTurn({
   const name = String(cfg.characterName || 'Lym').trim() || 'Lym';
   const basePrompt = String(cfg.systemPrompt || PERSONALITY_PROMPTS[preset] || '').replace(/\{\{NAME\}\}/g, name);
   let picked = [];
+  let rulesBlock = '';
   if (!live && personaCore.hasThickCore(preset)) {
+    // Code picks only what does not come from his words (overdue promise, long
+    // absence); the model recognises the rest from the rules block and reports
+    // it in its [anh:...] tag.
     const matched = detectSituations({ userText, isGreeting, nowTs, mood, selfItems, flags, characterName: name });
     const sel = selectSituations({ matched, mood, flags });
     picked = sel.picked;
     out.poutUsed = sel.poutUsed;
+    out.poutAvailable = !sel.poutUsed && poutAvailable(mood);
+    if (!isGreeting) {
+      rulesBlock = buildRulesBlock({
+        personality: preset,
+        mood: sel.poutUsed ? { ...mood, session: { ...(mood?.session || {}), isNew: false, poutUsed: true } } : mood,
+        flags
+      });
+    }
   }
   if (out.crisis) {
     // Nothing else matters this turn.
     picked = [];
+    rulesBlock = '';
     out.poutUsed = false;
+    out.poutAvailable = false;
   }
   out.situationIds = picked.map((p) => p.id);
-  out.situationBlock = buildSituationBlock({ personality: preset, picked });
+  out.situationBlock = [buildSituationBlock({ personality: preset, picked }), rulesBlock].filter(Boolean).join('\n\n');
   out.coreBlock = personaCore.buildCoreBlock({
     personality: preset,
     characterName: name,

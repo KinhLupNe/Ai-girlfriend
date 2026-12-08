@@ -137,3 +137,9 @@ test('thử thật: "không muốn sống ở đâu, với ai" không bật th�
     assert.equal(safety.detectCrisis(t), false, t);
   }
 });
+
+test('AI chấm câu: lời nhắc dặn model bỏ qua nếu anh đang buồn, mệt hay có chuyện nặng', () => {
+  const block = safety.buildSafetyBlock({ personality: 'tsundere', nudge: 'usage' });
+  assert.match(block, /đang buồn, mệt hay có chuyện nặng thì bỏ lời nhắc này/);
+  assert.doesNotMatch(safety.buildSafetyBlock({ personality: 'tsundere', crisis: true }), /bỏ lời nhắc/);
+});

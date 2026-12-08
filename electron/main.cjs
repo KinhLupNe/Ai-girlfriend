@@ -1381,6 +1381,8 @@ function registerIpcHandlers() {
           }
         }
       });
+      // The model read a crisis in his line that the keyword net missed.
+      if (result.supportCardNow) showSupportCard();
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
@@ -1411,6 +1413,7 @@ function registerIpcHandlers() {
         payload,
         cfg
       });
+      if (res?.supportCardNow) showSupportCard();
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       return res;
     } catch (err) {

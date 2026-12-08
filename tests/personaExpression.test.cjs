@@ -93,7 +93,8 @@ test('personaForTurn sweet: có khối lõi, dòng tình huống, câu mẫu gi�
   const r = personaForTurn({ cfg, mood, userText: 'anh buồn', nowTs: new Date(2026, 11, 8, 15).getTime() });
   assert.ok(r.coreBlock.includes('Điều em coi trọng:'));
   assert.ok(r.situationBlock.includes('anh buồn mà chưa nói vì sao'));
-  assert.deepEqual(r.situationIds, ['buon_im']);
+  // The model recognises it from the rules block; code picks nothing from words.
+  assert.deepEqual(r.situationIds, []);
   assert.ok(r.personaCard.includes('nói giọng Bắc'));
   assert.ok(!/\bnha\b/.test(r.personaCard));
 });

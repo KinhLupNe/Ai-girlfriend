@@ -226,12 +226,10 @@ test('buổi chat: đếm gắt lây, lần thứ ba thành giận; làm lành t
   assert.equal(m.session.snaps, 0);
 });
 
-test('turnFlags: lần gắt thứ ba báo snapAnger ngay lượt đó; anh buồn thì không', () => {
+test('turnFlags: trước lượt không đoán gắt bằng từ khóa nữa (AI đọc sau lượt, xem aiAppraisalFlow)', () => {
   const mood = { relation: { state: 'normal', cooldownUntil: 0 }, session: { isNew: false, snaps: 2 } };
-  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).snapAnger, true);
-  assert.equal(turnFlags('đừng hỏi nữa, anh mệt quá', { mood, nowTs: 1 }).snapAnger, false);
-  assert.equal(turnFlags('đừng hỏi nữa', { mood: { ...mood, session: { isNew: false, snaps: 1 } }, nowTs: 1 }).snapAnger, false);
-  assert.equal(turnFlags('đừng hỏi nữa').snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).snapAnger, false);
+  assert.equal(turnFlags('đừng hỏi nữa', { mood, nowTs: 1 }).userSnapped, false);
 });
 
 test('formatMoodPromptBlock: snapAnger chèn dòng "anh vừa nói làm em buồn"', () => {
