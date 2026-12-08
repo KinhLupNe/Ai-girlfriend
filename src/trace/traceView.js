@@ -15,12 +15,29 @@ export const STAGE_LIST = [
 const HIDDEN_BY_KIND = {
   chat: new Set(['proactive']),
   proactive: new Set(['user_text', 'appraisal', 'mood_proactive']),
-  greeting: new Set(['user_text', 'proactive', 'appraisal', 'mood_proactive'])
+  greeting: new Set(['user_text', 'proactive', 'appraisal', 'mood_proactive']),
+  // A spoken Live turn: his speech → the Live model → its voice (2.3c, 09/12/2026).
+  live: new Set(['proactive', 'context', 'split', 'screen'])
 };
+
+const LABEL_BY_KIND = { live: { user_text: 'câu anh nói', chat_model: 'model Live', voice: 'giọng' } };
+
+export function stageLabel(stageId, kind = 'chat') {
+  return LABEL_BY_KIND[kind]?.[stageId] || STAGE_LIST.find((s) => s.id === stageId)?.label || stageId;
+}
 
 export function stagesFor(kind = 'chat') {
   const hidden = HIDDEN_BY_KIND[kind] || HIDDEN_BY_KIND.chat;
-  return STAGE_LIST.filter((s) => !hidden.has(s.id));
+  return STAGE_LIST.filter((s) => !hidden.has(s.id)).map((s) => ({ ...s, label: stageLabel(s.id, kind) }));
+}
+
+// The step's timeline (model attempts): "+8.0s   3.5 Flash Lite im 8 giây → …".
+// No content of his, so it shows even with "Ẩn nội dung" on.
+export function timelineText(stage, startedAt = 0) {
+  const items = Array.isArray(stage?.timeline) ? stage.timeline : [];
+  return items
+    .map((it) => `${`+${((Number(it.at) - Number(startedAt)) / 1000).toFixed(1)}s`.padEnd(8)}${it.text}`)
+    .join('\n');
 }
 
 const REASONS = {
@@ -139,6 +156,8 @@ export function traceToText(trace, { hideContent = true, nowTs = Date.now() } = 
     const line = stageLine(st, nowTs, s.id);
     const model = st?.model ? ` [${st.model}]` : '';
     lines.push(`${s.lane === 'side' ? '  └ ' : ''}${line.icon} ${s.label}: ${line.text}${model}`);
+    const tl = timelineText(st, trace.startedAt);
+    if (tl) lines.push(tl.replace(/^/gm, '    '));
     if (!hideContent && st?.detail) {
       const d = detailText(st.detail);
       if (d) lines.push(d.replace(/^/gm, '    '));

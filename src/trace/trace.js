@@ -2,7 +2,21 @@
 // comes from main (electron/services/turnTrace.cjs); with "Ẩn nội dung" on, main
 // sends the trace without its content, so nothing private reaches this page.
 import './trace.css';
-import { STAGE_LIST, LEGEND, stagesFor, stageLine, traceToText, historyRow, detailText, fmtClock, fmtMs, totalMs, reasonText, worstState } from './traceView.js';
+import {
+  LEGEND,
+  stagesFor,
+  stageLabel,
+  stageLine,
+  timelineText,
+  traceToText,
+  historyRow,
+  detailText,
+  fmtClock,
+  fmtMs,
+  totalMs,
+  reasonText,
+  worstState
+} from './traceView.js';
 
 const api = window.lymAPI;
 const HIDE_KEY = 'lym.trace.hideContent';
@@ -75,10 +89,16 @@ function renderDetail() {
     detailEl.appendChild(el('div', 'muted', 'Bấm vào một khối để xem nó nhận vào gì, trả ra gì.'));
     return;
   }
-  const meta = STAGE_LIST.find((s) => s.id === selectedStage);
+  const label = stageLabel(selectedStage, current.kind);
   const st = current.stages?.[selectedStage];
   const line = stageLine(st, Date.now(), selectedStage);
-  detailEl.appendChild(el('div', 'head', `▸ ${meta?.label || selectedStage}: ${line.icon} ${line.text}${st?.model ? ` [${st.model}]` : ''}`));
+  detailEl.appendChild(el('div', 'head', `▸ ${label}: ${line.icon} ${line.text}${st?.model ? ` [${st.model}]` : ''}`));
+  // What happened, step by step (model attempts): always shown, no content of his.
+  const tl = timelineText(st, current.startedAt);
+  if (tl) {
+    detailEl.appendChild(el('div', 'sub', '── diễn biến (tính từ lúc anh gửi tin) ──'));
+    detailEl.appendChild(el('pre', 'timeline', tl));
+  }
   if (hideContent) {
     detailEl.appendChild(el('div', 'muted', 'Nội dung đang ẩn. Bỏ chọn "Ẩn nội dung" ở trên để xem (đừng chụp gửi đi khi đang hiện).'));
     return;

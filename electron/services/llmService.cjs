@@ -26,7 +26,7 @@ const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
 const appraisalService = require('./appraisalService.cjs');
 const { splitReplyMessages } = require('./replyMessages.cjs');
-const { contextSections, describeModelOutcome, shortModel, shortError } = require('./turnTrace.cjs');
+const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine } = require('./turnTrace.cjs');
 
 // The end of a chat turn does not wait for the parallel appraisal: Lym's last
 // sentence is spoken only when the turn ends, so any wait delays her voice
@@ -676,6 +676,14 @@ async function streamChatTurn({
       // the trace window never breaks a turn
     }
   };
+  // One line per attempt in the chat model's timeline (anh muốn 09/12/2026).
+  const noteModel = (evt) => {
+    try {
+      trace?.note?.('chat_model', attemptLine(evt));
+    } catch {
+      // trace only
+    }
+  };
   tr('context', { state: 'running' });
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
@@ -871,6 +879,7 @@ async function streamChatTurn({
   const fallbackTarget = resolveLlmFallbackTarget(cfg, baseUrl, modelName);
   const modelEvents = [];
   tr('chat_model', { state: 'running', model: modelName, summary: shortModel(modelName) });
+  noteModel({ type: 'call', model: modelName });
 
   const startedAt = Date.now();
   let firstTokenMs = null;
@@ -891,6 +900,7 @@ async function streamChatTurn({
     canRetry: () => !emittedAnyDelta && toolsUsed.length === 0,
     onEvent: (evt) => {
       modelEvents.push(evt);
+      if (evt.type === 'fallback' || evt.type === 'retry') noteModel(evt);
       if (evt.type === 'fallback') {
         tr('chat_model', { summary: `${shortModel(evt.from)} ${shortError(evt.error)} → thử ${shortModel(evt.to)}` });
       } else if (evt.type === 'retry') {
@@ -922,7 +932,12 @@ async function streamChatTurn({
       const toolResultSummaries = [];
       let allowTools = enabledTools.length > 0;
 
+      let notedFirstText = false;
       const emitDelta = (delta) => {
+        if (!notedFirstText) {
+          notedFirstText = true;
+          noteModel({ type: 'first_text', model: target.model });
+        }
         if (replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk) {
           return;
         }
@@ -956,6 +971,7 @@ async function streamChatTurn({
                   hedgeAfterMs: FALLBACK_HEDGE_MS,
                   signal,
                   onHedge: () => {
+                    noteModel({ type: 'hedge', model: target.model, afterMs: FALLBACK_HEDGE_MS });
                     defaultRouter.record(target.model);
                     telemetry.recordEvent(
                       'llm',
@@ -1185,6 +1201,7 @@ async function streamChatTurn({
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
   try {
     const desc = describeModelOutcome(outcome, modelEvents);
+    noteModel({ type: 'done', model: desc.model });
     // "sau" counts from when he sent the line (the trace start), like the voice step.
     const firstTextSince = Number.isFinite(firstTokenMs)
       ? (Number(trace?.startedAt) ? startedAt + firstTokenMs - Number(trace.startedAt) : firstTokenMs)

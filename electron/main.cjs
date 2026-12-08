@@ -164,7 +164,7 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // idle loop is told when to ask next (stage 2.2I addendum).
 // Turn traces for the "luồng xử lý" window (stage 2.3c): each step of a turn,
 // which model answered, what failed. Kept on this machine only.
-const { createTurnTraceStore, redactTrace, shortModel, shortError, proactiveSummary } = require('./services/turnTrace.cjs');
+const { createTurnTraceStore, redactTrace, shortModel, shortError, proactiveSummary, attemptLine } = require('./services/turnTrace.cjs');
 let traceWindow = null;
 const turnTraces = createTurnTraceStore({
   filePath: path.join(telemetry.getLogDir(), 'turn-traces.json'),
@@ -1623,11 +1623,16 @@ function registerIpcHandlers() {
           }
         },
         appraisalPromise,
-        trace: { startedAt: turnTraces.get(turnId)?.startedAt, stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch) }
+        trace: {
+          startedAt: turnTraces.get(turnId)?.startedAt,
+          stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch),
+          note: (stageId, text) => turnTraces.note(turnId, stageId, text)
+        }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         onRetry: (kind) => {
           telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
+          turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'whole_retry', kind, delayMs: 5000 }));
           if (hudWindow && !hudWindow.isDestroyed()) {
             hudWindow.webContents.send('hud:event', { type: 'toast', text: '⏳ Máy chủ AI đang bận, em thử lại một lần nhé…', ms: 6000 });
           }
@@ -1667,6 +1672,7 @@ function registerIpcHandlers() {
         turnTraces.finish(turnId, { aborted: true });
         return { ok: false, aborted: true, turnId };
       }
+      turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'give_up', error: err.message }));
       turnTraces.finish(turnId, { error: shortError(err.message) });
       telemetry.recordError({ module: 'llm', message: err.message });
       // A sentence he understands; the technical detail stays in the log.
@@ -2104,7 +2110,11 @@ function registerIpcHandlers() {
         payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
         signal: controller.signal,
-        trace: { startedAt: turnTraces.get(nowTs)?.startedAt, stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch) }
+        trace: {
+          startedAt: turnTraces.get(nowTs)?.startedAt,
+          stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch),
+          note: (stageId, text) => turnTraces.note(nowTs, stageId, text)
+        }
       });
       if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
         telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
@@ -2165,7 +2175,7 @@ function registerIpcHandlers() {
       // He spoke in Live: it counts as answering Lym's proactive message.
       if (evt?.type === 'user_turn') noteUserTurn();
       // The separate chain read his spoken line: hẹn sau, rủ nói chuyện… update the proactive loop.
-      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig());
+      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig(), evt.traceKey || null);
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -2178,6 +2188,17 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
     },
     onMoodUpdated: (mood) => broadcastToWindows('mood:updated', mood || loadActiveMood()),
+    // A spoken Live turn in the "luồng xử lý" window (2.3c).
+    onTrace: (evt = {}) => {
+      try {
+        if (evt.op === 'start') turnTraces.start({ kind: 'live', turnId: evt.key, title: 'anh nói (Live)' });
+        else if (evt.op === 'stage') turnTraces.stage(evt.key, evt.stageId, evt.patch);
+        else if (evt.op === 'finish') turnTraces.finish(evt.key, evt.opts || {});
+        else if (evt.op === 'appraisal') traceAppraisal(evt.key, evt.info);
+      } catch {
+        // trace only
+      }
+    },
     onConsolidate: (charId, convId, opts = {}) => {
       maybeRunBackgroundExtraction(charId, convId, opts);
       maybeRunBackgroundConsolidation(charId, convId);

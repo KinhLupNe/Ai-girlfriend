@@ -55,6 +55,8 @@ function shortModel(model) {
   const m = String(model || '').trim();
   const gem = m.match(/gemini-(\d+(?:\.\d+)?)-(flash|pro)(-lite)?/i);
   if (gem) return `${gem[1]} ${gem[2][0].toUpperCase()}${gem[2].slice(1)}${gem[3] ? ' Lite' : ''}`;
+  const live = m.match(/gemini-(\d+(?:\.\d+)?)-live/i);
+  if (live) return `${live[1]} Live`;
   const gemma = m.match(/gemma-\d+-(\d+)b/i);
   if (gemma) return `Gemma ${gemma[1]}B`;
   return m;
@@ -113,6 +115,49 @@ function proactiveSummary({ mode = 'normal', followUpIndex = 0, topics = [] } = 
   const head = mode === 'followup' ? `followup lần ${followUpIndex || 1}/3` : PROACTIVE_KIND[mode] || mode;
   const n = Array.isArray(topics) ? topics.length : 0;
   return n ? `${head} · ${n} chuyện ứng viên` : head;
+}
+
+// Why an attempt failed, in plain words: "im 8 giây", "báo lỗi 503 quá tải"…
+function whyFailed(error) {
+  const m = String(error || '');
+  const stall = m.match(/không phản hồi sau (\d+)\s*s/i);
+  if (stall) return `im ${stall[1]} giây`;
+  if (/tạm nghỉ|cooldown/i.test(m)) return 'đang bị cho nghỉ vì vừa lỗi';
+  return `báo lỗi ${shortError(m)}`;
+}
+
+// One line of the chat model's timeline (anh muốn 09/12/2026): each call,
+// each wait, each switch, written so he can follow what happened.
+function attemptLine(evt = {}) {
+  const modelOf = (x) => shortModel(x?.model || x?.label || x || '');
+  const secs = (ms) => Math.round((Number(ms) || 0) / 1000);
+  switch (evt.type) {
+    case 'call':
+      return `gọi ${shortModel(evt.model)}`;
+    case 'fallback':
+      return `${shortModel(evt.from)} ${whyFailed(evt.error)} → chuyển sang ${shortModel(evt.to)}`;
+    case 'retry': {
+      const m = modelOf(evt.target);
+      return `${m} ${whyFailed(evt.error)} → thử lại ${m} lần nữa`;
+    }
+    case 'hedge': {
+      const m = shortModel(evt.model);
+      return `${m} im ${secs(evt.afterMs)} giây → gửi thêm 1 yêu cầu ${m} song song`;
+    }
+    case 'first_text':
+      return `${shortModel(evt.model)} bắt đầu có chữ`;
+    case 'done':
+      return `${shortModel(evt.model)} trả lời xong`;
+    case 'whole_retry': {
+      const KIND = { overload: '503 quá tải', timeout: 'hết giờ', network: 'mất mạng', quota: '429 hết lượt' };
+      const why = evt.kind ? KIND[evt.kind] || evt.kind : shortError(evt.error);
+      return `cả lượt lỗi (${why}) → đợi ${secs(evt.delayMs)} giây rồi thử lại cả lượt`;
+    }
+    case 'give_up':
+      return `hết cách, báo lỗi cho anh (${shortError(evt.error)})`;
+    default:
+      return String(evt.text || '');
+  }
 }
 
 function createTurnTraceStore({
@@ -250,6 +295,21 @@ function createTurnTraceStore({
     }
   }
 
+  // A timeline line on a step (model attempts). No content of his: kept when
+  // the window hides content.
+  function note(ref, stageId, text) {
+    try {
+      const trace = resolve(ref);
+      if (!trace || !STAGE_IDS.has(stageId) || !text) return;
+      const st = { state: 'pending', ...(trace.stages[stageId] || {}) };
+      st.timeline = [...(Array.isArray(st.timeline) ? st.timeline : []), { at: now(), text: cut(String(text), 300) }].slice(-40);
+      trace.stages[stageId] = st;
+      changed(trace.id);
+    } catch {
+      // never break the turn
+    }
+  }
+
   function setProactiveStatus(status = {}) {
     try {
       proactive = { at: now(), ...status };
@@ -272,6 +332,7 @@ function createTurnTraceStore({
     stage,
     finish,
     clear,
+    note,
     get: (id) => resolve(id),
     list: () => traces.slice().reverse().map(redactTrace),
     setProactiveStatus,
@@ -288,5 +349,6 @@ module.exports = {
   shortError,
   contextSections,
   describeModelOutcome,
-  proactiveSummary
+  proactiveSummary,
+  attemptLine
 };
