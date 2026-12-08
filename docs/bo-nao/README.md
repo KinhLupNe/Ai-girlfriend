@@ -28,7 +28,7 @@
 | # | Việc | Khối | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 1 | Tổ chức lại tài liệu bộ não thành cây này, gộp ba kế hoạch | — | ✅ | Chỉ tài liệu, không đụng code |
-| 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) | K1, K6 | 📝 sweet đã chốt nội dung cùng anh; tsundere, funny làm sau | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md). [Kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) đã viết, chờ anh duyệt |
+| 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) | K1, K6 | ⏳ code xong cho sweet, chờ anh thử và merge; tsundere, funny làm sau | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
 | 3 | **Đợt 4 thu gọn:** Lym chủ động nhắn + tự ngẫm, viết lại trên lõi mới; tự ngẫm có bước anh duyệt | K9 | 📝 sẽ viết lại | Bản đợt 4 cũ bị thay (xem bên dưới) |
 | — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | 📝 | Độc lập, đi kèm bất kỳ bước nào. Nội dung lấy từ phần C của bản đợt 4 cũ |
 | 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) | K2–K8 | 📝 làm sau cùng | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |

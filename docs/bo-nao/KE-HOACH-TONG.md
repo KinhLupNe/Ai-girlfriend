@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Đang làm** | **Giai đoạn 1: Lym là ai** (khối K1 lõi nhân cách, K6 tình huống). Đã bàn xong với anh và chốt nội dung cho preset sweet |
-| **Bước kế** | Anh duyệt [kế hoạch chi tiết giai đoạn 1](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) rồi mới code |
-| **Chờ anh** | Duyệt kế hoạch giai đoạn 1; merge các commit tài liệu vào `main` |
+| **Đang làm** | **Giai đoạn 1: Lym là ai** (khối K1 lõi nhân cách, K6 tình huống). **Code xong** trên nhánh `feat/loi-nhan-cach`, 253 test qua, đã rà soát và sửa. [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
+| **Bước kế** | Chạy lại bài đo sau khi hạn mức reset (15h giờ VN); anh thử bằng app thật (hướng dẫn test mục 6) và đọc 21 câu ở phụ lục báo cáo |
+| **Chờ anh** | Thử và đọc; đồng ý thì merge nhánh tài liệu và nhánh `feat/loi-nhan-cach` vào `main` |
 
 ---
 
@@ -197,11 +197,11 @@ Vì sao thứ tự này:
 |---|---|---|
 | 1 | Bàn với anh: Lym là ai | ✅ |
 | 2 | Ghi vào thiết kế | ✅ |
-| 3 | Kế hoạch chi tiết, anh duyệt | 📝 [Đã viết](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md), chờ anh duyệt |
-| 4 | Đo mốc trước | ⬜ |
-| 5 | Viết lõi; bộ nhận diện tình huống; sửa cách dỗi và giận | ⬜ |
-| 6 | Đo sau; anh đọc thử khoảng 20 câu | ⬜ |
-| 7 | Báo cáo, merge | ⬜ |
+| 3 | Kế hoạch chi tiết, anh duyệt | ✅ [Kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) |
+| 4 | Đo mốc trước | ✅ 2,00 / 1,96 / 2,00 |
+| 5 | Viết lõi; bộ nhận diện tình huống; sửa cách dỗi và giận | ✅ |
+| 6 | Đo sau; anh đọc thử khoảng 20 câu | 🔄 Thăm dò: đúng phản ứng 1,95 (có lõi) so với 1,32 (không lõi). Bài 30 lượt và đo lại sau khi chỉnh: chờ hạn mức. Anh đọc thử: chờ |
+| 7 | Báo cáo, merge | 📝 [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) xong; merge chờ anh |
 
 **Xong khi:** điểm đo không tụt; 17 câu thăm dò ra đúng phản ứng anh đã chọn; anh đọc thử và thấy "ra Lym".
 
