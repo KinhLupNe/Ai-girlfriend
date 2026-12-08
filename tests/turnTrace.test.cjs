@@ -153,3 +153,36 @@ test('lượt chủ động: dòng tóm tắt ghi kiểu và lần mấy trên 3
   assert.equal(store.list().length, 0);
   assert.equal(store.proactiveStatus().mode, 'followup');
 });
+
+test('rà soát Q1: mở lại app thì bước còn "đang chờ" của lần chạy trước thành lỗi "app tắt giữa chừng", không quay mãi', () => {
+  const dir = makeTempDir();
+  const filePath = path.join(dir, 'turn-traces.json');
+  const { store } = clockStore({ filePath });
+  const id = store.start({ kind: 'chat', turnId: 1, title: 'anh gõ' });
+  store.stage(id, 'voice', { state: 'running' });
+  store.flush();
+  const again = createTurnTraceStore({ filePath });
+  assert.deepEqual([again.get(id).stages.voice.state, again.get(id).stages.voice.error], ['error', 'app tắt giữa chừng']);
+});
+
+test('rà soát Q3: "Xóa log" xoá luôn nhật ký lượt, cả trong bộ nhớ lẫn file', () => {
+  const dir = makeTempDir();
+  const filePath = path.join(dir, 'turn-traces.json');
+  const { store } = clockStore({ filePath });
+  store.start({ kind: 'chat', turnId: 1, title: 'anh gõ' });
+  store.setProactiveStatus({ ok: false, reason: 'typing' });
+  store.flush();
+  store.clear();
+  assert.deepEqual(store.list(), []);
+  assert.equal(store.proactiveStatus(), null);
+  assert.deepEqual(createTurnTraceStore({ filePath }).list(), []);
+});
+
+test('rà soát N4: bước bị null trong file không làm cửa sổ trống', () => {
+  const dir = makeTempDir();
+  const filePath = path.join(dir, 'turn-traces.json');
+  fs.writeFileSync(filePath, JSON.stringify({ traces: [{ id: 'x', kind: 'chat', startedAt: 1, stages: { voice: null, split: { state: 'done' } } }] }));
+  const store = createTurnTraceStore({ filePath });
+  assert.equal(store.list().length, 1);
+  assert.equal(redactTrace(store.get('x')).stages.split.state, 'done');
+});

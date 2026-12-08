@@ -137,6 +137,11 @@ body {
   color: var(--red);
 }
 
+.box.amber {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
 .box.blue .dot {
   animation: blink 0.9s steps(2, start) infinite;
 }
@@ -218,4 +223,8 @@ body {
 
 .history-list .row.running {
   color: var(--blue);
+}
+
+.history-list .row.stale {
+  color: var(--amber);
 }

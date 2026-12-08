@@ -175,7 +175,8 @@ api.onTraceUpdated?.(({ id } = {}) => {
 
 // Counters of the steps still waiting tick here, without asking main.
 setInterval(() => {
-  if (current && Object.values(current.stages || {}).some((s) => s.state === 'running')) renderFlow();
+  if (current && Object.values(current.stages || {}).some((s) => s?.state === 'running')) renderFlow();
+  if (list.some((t) => Object.values(t.stages || {}).some((s) => s?.state === 'running'))) renderHistory();
 }, 500);
 
 (async () => {

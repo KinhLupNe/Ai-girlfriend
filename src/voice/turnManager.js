@@ -405,11 +405,13 @@ export class TurnManager {
     }
   }
 
-  presentProactiveTurn({ reply, emotion = 'neutral', badge } = {}) {
+  presentProactiveTurn({ reply, emotion = 'neutral', badge, turnId: givenTurnId } = {}) {
     const clean = String(reply || '').trim();
     if (!clean || this.isBusy()) return false;
 
-    const turnId = ++this.turnSeq;
+    // Main's id when it has one (proactive message), so the trace window
+    // records its voice and screen on the right turn.
+    const turnId = Number.isFinite(givenTurnId) ? givenTurnId : ++this.turnSeq;
     this.activeTurnId = turnId;
     this.activeSource = 'vision';
     const badgePrefix = this.config.badgePrefix || 'Gatebox';

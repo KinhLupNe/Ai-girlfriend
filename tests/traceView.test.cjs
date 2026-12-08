@@ -86,3 +86,14 @@ test('lượt còn bước đang chờ: tổng thời gian tính tới bây gi�
   assert.equal(totalMs(t, T + 5000), 5000);
   assert.equal(totalMs({ ...t, stages: { context: t.stages.context } }, T + 5000), 12);
 });
+
+test('bước "đang chờ" quá 90 giây: ghi "không thấy báo xong", thôi đếm, tổng thời gian không tăng mãi', async () => {
+  const { stageLine, totalMs, STALE_MS } = await import('../src/trace/traceView.js');
+  assert.equal(STALE_MS, 90000);
+  const line = stageLine({ state: 'running', startedAt: T }, T + 240000);
+  assert.equal(line.color, 'amber');
+  assert.match(line.text, /không thấy báo xong/);
+  const t = { kind: 'chat', startedAt: T, endedAt: T + 3000, stages: { chat_model: { state: 'done', startedAt: T, endedAt: T + 3000 }, appraisal: { state: 'running', startedAt: T } } };
+  assert.equal(totalMs(t, T + 240000), 3000);
+  assert.equal(totalMs(t, T + 5000), 5000);
+});

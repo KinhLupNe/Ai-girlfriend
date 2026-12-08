@@ -65,9 +65,17 @@ export function fmtClock(ts) {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+// A step "waiting" this long never reported back (interrupted, lost): stop
+// counting and say so instead of spinning forever.
+export const STALE_MS = 90000;
+const isStale = (st, nowTs) => st?.state === 'running' && nowTs - (Number(st.startedAt) || nowTs) > STALE_MS;
+
 export function stageLine(stage, nowTs = Date.now()) {
   const tail = stage?.summary ? ` · ${stage.summary}` : '';
   if (!stage || stage.state === 'pending' || !stage.state) return { icon: '○', color: 'grey', text: 'chưa tới' };
+  if (isStale(stage, nowTs)) {
+    return { icon: '?', color: 'amber', text: `không thấy báo xong (quá ${STALE_MS / 1000}s)${tail}` };
+  }
   if (stage.state === 'running') {
     const waited = Math.max(0, Math.floor((nowTs - (Number(stage.startedAt) || nowTs)) / 1000));
     return { icon: '●', color: 'blue', text: `${waited}s…${tail}` };
@@ -81,17 +89,21 @@ export function stageLine(stage, nowTs = Date.now()) {
 export function totalMs(trace, nowTs = Date.now()) {
   if (!trace) return 0;
   // Still running: time so far.
-  if (Object.values(trace.stages || {}).some((st) => st?.state === 'running')) return Math.max(0, nowTs - trace.startedAt);
+  if (Object.values(trace.stages || {}).some((st) => st?.state === 'running' && !isStale(st, nowTs))) return Math.max(0, nowTs - trace.startedAt);
   let end = Number(trace.endedAt) || 0;
-  for (const st of Object.values(trace.stages || {})) end = Math.max(end, Number(st.endedAt) || 0);
+  for (const st of Object.values(trace.stages || {})) end = Math.max(end, Number(st?.endedAt) || 0);
   return end ? end - trace.startedAt : 0;
 }
 
 // Worst state across the steps shown for this kind of turn.
-export function worstState(trace) {
-  const states = stagesFor(trace?.kind).map((s) => trace?.stages?.[s.id]?.state);
+export function worstState(trace, nowTs = Date.now()) {
+  const states = stagesFor(trace?.kind).map((s) => {
+    const st = trace?.stages?.[s.id];
+    return isStale(st, nowTs) ? 'stale' : st?.state;
+  });
   if (states.includes('error')) return 'error';
   if (states.includes('running')) return 'running';
+  if (states.includes('stale')) return 'stale';
   return 'done';
 }
 
@@ -130,7 +142,7 @@ export function traceToText(trace, { hideContent = true, nowTs = Date.now() } = 
 export function historyRow(trace) {
   if (!trace) return '';
   const worst = worstState(trace);
-  const icon = worst === 'error' ? '✘' : worst === 'running' ? '●' : '✔';
+  const icon = worst === 'error' ? '✘' : worst === 'running' ? '●' : worst === 'stale' ? '?' : '✔';
   const shown = stagesFor(trace.kind);
   const failed = shown.find((s) => trace.stages?.[s.id]?.state === 'error');
   let note;

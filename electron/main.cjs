@@ -198,18 +198,12 @@ function traceAppraisal(turnId, info = {}) {
   }
 }
 
-// Renderer turn ids match chat traces; a proactive message is shown under
-// the renderer's own id, so its voice/screen report goes to the newest open
-// proactive trace instead.
+// The renderer uses the same turn id as main for chat turns and proactive
+// messages. Anything else it speaks (screen comments) has no trace.
 function resolveVoiceTrace(turnId) {
   try {
     const direct = turnTraces.get(turnId);
-    if (direct && !direct.fromFile) return direct.id;
-    const nowTs = Date.now();
-    const open = turnTraces
-      .list()
-      .find((t) => t.kind === 'proactive' && !t.fromFile && nowTs - t.startedAt < 3 * 60 * 1000 && t.stages?.screen?.state !== 'done');
-    return open ? open.id : null;
+    return direct && !direct.fromFile ? direct.id : null;
   } catch {
     return null;
   }
@@ -1567,7 +1561,9 @@ function registerIpcHandlers() {
     });
     if (!payload.isGreeting) {
       turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
-      turnTraces.stage(turnId, 'appraisal', { state: 'running' });
+      // The appraisal chain only runs on a line with words in it.
+      if (String(payload.text || '').trim()) turnTraces.stage(turnId, 'appraisal', { state: 'running' });
+      else turnTraces.stage(turnId, 'appraisal', { state: 'done', summary: 'không có chữ để chấm' });
     }
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
     const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
@@ -1774,6 +1770,10 @@ function registerIpcHandlers() {
       providerOverride: payload.providerOverride,
       emotion: payload.emotion
     });
+    // Cut off (he spoke over her, a new turn started): the voice step ends here.
+    if (voiceTrace && res.aborted && turnTraces.get(voiceTrace)?.stages?.voice?.state === 'running') {
+      turnTraces.stage(voiceTrace, 'voice', { state: 'error', error: 'đã ngắt' });
+    }
     if (voiceTrace && !res.aborted) {
       const name = { edge: 'Edge', minimax: 'MiniMax' }[res.provider] || res.provider || '';
       turnTraces.stage(
@@ -1950,6 +1950,7 @@ function registerIpcHandlers() {
   ipcMain.handle('llm:model-status', () => require('./services/modelRouter.cjs').defaultRouter.snapshot());
   ipcMain.handle('telemetry:clear', () => {
     telemetry.clear({ clearFiles: true });
+    turnTraces.clear();
     return telemetry.getSnapshot();
   });
   // "Luồng xử lý" window (2.3c). Content only when the window asks for it

@@ -43,6 +43,7 @@ function redactTrace(trace) {
   if (!trace) return null;
   const stages = {};
   for (const [id, st] of Object.entries(trace.stages || {})) {
+    if (!st || typeof st !== 'object') continue;
     const { detail, ...rest } = st;
     stages[id] = { ...rest };
   }
@@ -133,7 +134,18 @@ function createTurnTraceStore({
       // Turns from an earlier run: viewable, but never matched by turnId again
       // (the renderer restarts its turn counter at 1).
       if (Array.isArray(raw?.traces)) {
-        traces = raw.traces.filter((t) => t && t.id && t.stages).slice(-max).map((t) => ({ ...t, fromFile: true }));
+        traces = raw.traces
+          .filter((t) => t && t.id && t.stages && typeof t.stages === 'object')
+          .slice(-max)
+          .map((t) => {
+            // A step still waiting when the app closed will never finish now.
+            const stages = {};
+            for (const [k, st] of Object.entries(t.stages)) {
+              if (!st || typeof st !== 'object') continue;
+              stages[k] = st.state === 'running' ? { ...st, state: 'error', error: 'app tắt giữa chừng' } : st;
+            }
+            return { ...t, stages, fromFile: true };
+          });
       }
       if (raw?.proactiveStatus && typeof raw.proactiveStatus === 'object') proactive = raw.proactiveStatus;
     } catch {
@@ -161,6 +173,9 @@ function createTurnTraceStore({
     } catch {
       // a closed window must not break recording
     }
+    // The proactive check runs every minute: it rides along with the next
+    // turn save instead of rewriting the file on its own.
+    if (id == null) return;
     if (!filePath || saveTimer) return;
     if (saveDelayMs <= 0) return flush();
     saveTimer = setTimeout(flush, saveDelayMs);
@@ -244,10 +259,19 @@ function createTurnTraceStore({
     }
   }
 
+  // "Xóa log": the turns go too, in memory and on disk.
+  function clear() {
+    traces = [];
+    proactive = null;
+    flush();
+    changed(null);
+  }
+
   return {
     start,
     stage,
     finish,
+    clear,
     get: (id) => resolve(id),
     list: () => traces.slice().reverse().map(redactTrace),
     setProactiveStatus,

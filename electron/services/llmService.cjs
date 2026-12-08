@@ -684,6 +684,7 @@ async function streamChatTurn({
   const badgePrefix = cfg.badgePrefix || 'Gatebox';
 
   if (!cfg.llmApiKey || !cfg.llmApiKey.trim()) {
+    tr('context', { state: 'error', error: 'chưa nhập API key' });
     const noKeyReply = `Hừ, anh chưa nhập LLM API Key đâu nhé đồ ngốc! Bấm nút cài đặt ⚙️ để dán key vào cho em đi.`;
     return {
       reply: noKeyReply,
