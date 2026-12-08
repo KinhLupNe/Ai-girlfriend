@@ -7,14 +7,16 @@ const { callMemoryLlm } = require('../electron/services/memoryLlm.cjs');
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 
-test('chuỗi chấm câu mặc định 3.1 → Gemma, không bao giờ có model chat', () => {
+test('chuỗi chấm câu: 3.1 → Gemma trước, model chat chỉ đứng cuối làm chỗ dựa (gọi riêng một lần, khi cả chuỗi bận)', () => {
   assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: 'gemini-3.5-flash-lite' }), [
     'gemini-3.1-flash-lite',
     'gemma-4-26b-a4b-it',
-    'gemma-4-31b-it'
+    'gemma-4-31b-it',
+    'gemini-3.5-flash-lite'
   ]);
-  assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: 'gemini-3.1-flash-lite' }), ['gemma-4-26b-a4b-it', 'gemma-4-31b-it']);
-  assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: 'x', appraisalModelChain: ['m1', 'x', 'm2'] }), ['m1', 'm2']);
+  assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: 'gemini-3.1-flash-lite' }), ['gemma-4-26b-a4b-it', 'gemma-4-31b-it', 'gemini-3.1-flash-lite']);
+  assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: 'x', appraisalModelChain: ['m1', 'x', 'm2'] }), ['m1', 'm2', 'x']);
+  assert.deepEqual(a.resolveAppraisalChain({ llmBaseUrl: GEMINI, llmModel: '' }), ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it']);
 });
 
 test('lời nhờ chấm: có câu vừa rồi của anh, vài lượt trước để hiểu ngữ cảnh, luật chấm và ví dụ rủ nói chuyện', () => {
@@ -87,4 +89,14 @@ test('nhãn về muộn: khủng hoảng thì hiện thẻ (nếu lượt đó c
   assert.deepEqual(lateAppraisalEffects({ appraisal: crisis, crisisShown: true }), { cardNow: false, state: 'khung_hoang' });
   assert.deepEqual(lateAppraisalEffects({ appraisal: { state: 'buon', cues: ['ru_noi_chuyen'], params: {} } }), { cardNow: false, state: 'buon' });
   assert.deepEqual(lateAppraisalEffects({ appraisal: null }), { cardNow: false, state: '' });
+});
+
+test('cuối lượt chat không chờ luồng chấm: đã xong thì dùng ngay, chưa xong thì để main áp dụng khi về (không làm trễ câu cuối của Lym)', async () => {
+  const { appraisalForTurn } = require('../electron/services/appraisalService.cjs');
+  assert.equal(require('../electron/services/llmService.cjs').APPRAISAL_WAIT_MS, 0);
+  const done = { state: 'vui', cues: [], params: {} };
+  assert.deepEqual(await appraisalForTurn({ appraisalPromise: Promise.resolve({ appraisal: done }), waitMs: 0 }), { appraisal: done, pending: false });
+  const t0 = Date.now();
+  assert.deepEqual(await appraisalForTurn({ appraisalPromise: new Promise(() => {}), waitMs: 0 }), { appraisal: null, pending: true });
+  assert.ok(Date.now() - t0 < 100);
 });

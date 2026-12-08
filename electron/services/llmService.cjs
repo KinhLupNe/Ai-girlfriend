@@ -26,9 +26,10 @@ const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
 const appraisalService = require('./appraisalService.cjs');
 
-// How long the end of a chat turn waits for the parallel appraisal (3.1 → Gemma).
-// The reply is already streamed; only the saved state waits.
-const APPRAISAL_WAIT_MS = 1500;
+// The end of a chat turn does not wait for the parallel appraisal: Lym's last
+// sentence is spoken only when the turn ends, so any wait delays her voice
+// (he chose this 09/12/2026). Done already → used now; not yet → main applies it late.
+const APPRAISAL_WAIT_MS = 0;
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -1539,6 +1540,7 @@ module.exports = {
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
+  APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
   fetchLlmModels,
   testLlmConnection,

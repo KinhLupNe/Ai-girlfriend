@@ -19,10 +19,13 @@ function resolveAppraisalChain(cfg = {}) {
   const chatKey = normalizeModel(String(cfg.llmModel || ''));
   const base = Array.isArray(cfg.appraisalModelChain) && cfg.appraisalModelChain.length > 0 ? cfg.appraisalModelChain : DEFAULT_APPRAISAL_CHAIN;
   const seen = new Set();
-  // Never the chat model: 3.5 is kept for talking (he decided).
-  return base
+  // The chat model is kept for talking (he decided), so it only stands last:
+  // a separate call, used when the whole chain is busy (he agreed 09/12/2026).
+  const chain = base
     .map((m) => String(m || '').trim())
     .filter((m) => m && normalizeModel(m) !== chatKey && !seen.has(normalizeModel(m)) && seen.add(normalizeModel(m)));
+  const chatModel = String(cfg.llmModel || '').trim();
+  return chatModel ? [...chain, chatModel] : chain;
 }
 
 function buildAppraisalMessages({ userText = '', history = [] } = {}) {
