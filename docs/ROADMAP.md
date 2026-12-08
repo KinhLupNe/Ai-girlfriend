@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` và push lên GitHub 09/12**: 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). 514/514 test qua, build qua trên `main`. |
-| **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. Anh đã trả lời các câu hỏi (thiết kế mục 20). **Kế hoạch phần 1 chờ anh duyệt**: [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) (13 task). Phần 2 (nhớ riêng từng người) viết sau. |
+| **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. Anh đã trả lời các câu hỏi (thiết kế mục 20). **Kế hoạch phần 1 chờ anh duyệt**: [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) (15 task, có bộ quy tắc ứng xử theo phong tục, chấm câu và an toàn cho người nhà). Phần 2 (nhớ riêng từng người) viết sau. |
 | **Chờ anh thử** | 2.2M (`HUONG_DAN_TEST.md` mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
 | **Tiếp theo** | Anh trả lời các câu còn mở xong thì viết kế hoạch giai đoạn 3 (2.2L) để anh duyệt |

@@ -10,7 +10,7 @@ Ngày: 2026-12-09 · Trạng thái: **chờ anh duyệt**. Nhánh `feat/nhieu-ng
 
 **Tech Stack:** Electron 45, CommonJS ở `electron/services/`, renderer ESM ở `src/` (Vite), test `node --test tests/`. Không thêm thư viện.
 
-**Spec:** [thiết kế](../thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md), **mục 20 là bản anh chốt 09/12 và sửa đè các mục khác**. Nghiên cứu: [nhân cách nhiều vai](../../../01-nghien-cuu/nhan-cach-nhieu-vai/), [nhận giọng và xưng hô](../../../01-nghien-cuu/nhan-giong-xung-ho/).
+**Spec:** [thiết kế](../thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md), **mục 20 là bản anh chốt 09/12 và sửa đè các mục khác**; mục 21 (bộ quy tắc ứng xử theo phong tục), 22 (chấm câu cho người nhà), 23 (an toàn cho mọi người). Nghiên cứu: [nhân cách nhiều vai](../../../01-nghien-cuu/nhan-cach-nhieu-vai/), [nhận giọng và xưng hô](../../../01-nghien-cuu/nhan-giong-xung-ho/).
 
 ## Dựa vào đâu
 
@@ -21,6 +21,8 @@ Ngày: 2026-12-09 · Trạng thái: **chờ anh duyệt**. Nhánh `feat/nhieu-ng
 | Phân quyền theo người | EP-Mem (đúng 22% → 68%), AFA (35,7% → 61,3%) | `characterStore.normalizeFact` |
 | Suy quan hệ bằng code | KinshipQA (model rơi còn 18,9% ở 4 bước khi có luật văn hoá) | |
 | Soát câu bằng luật | Bộ Duyen PR1–PR4 (báo cáo xưng hô) | `personaEval.ruleCheck`, `TOI_BAN`, `countSentences` |
+| Bộ quy tắc ứng xử theo phong tục | Bộ tiêu chí ứng xử trong gia đình (QĐ 224/2022), Hồ Thị Kiều Oanh 2010, Nguyễn Hòa 2018, Hồ Xuân Mai 2012 ([ghi chú](../../../01-nghien-cuu/nhan-cach-nhieu-vai/ghi-chu/ung_xu_nguoi_viet.md)) | khuôn `personaCore` (values, rules, samples), `reactionRulesBlock` |
+| Chấm câu và an toàn cho người nhà | Như lượt của anh (2.2I-AT, 2.2I bổ sung 2) | `appraisalService`, `userAppraisal.parseAppraisal`, `safety.detectCrisis`, `SUPPORT_CARD` |
 
 ## Global Constraints
 
@@ -35,6 +37,8 @@ Ngày: 2026-12-09 · Trạng thái: **chờ anh duyệt**. Nhánh `feat/nhieu-ng
 - Lym giới thiệu với người mới: "bạn gái ảo của anh {tên}" (`{tên}` trống thì "của anh ấy").
 - Bảng xưng hô theo thiết kế mục 20.2. Khung: `partner`, `elder`, `senior`, `younger`, `friend`, `stranger`.
 - `cfg.audienceIdleMinutes` mặc định 10; `cfg.audienceVoiceSwitch` mặc định `true`.
+- Khối ứng xử với khách tối đa **520 token** (`CONDUCT_TOKEN_CAP`); chỉ bộ luật của đúng nhóm người đang nghe; luật Tết/giỗ chỉ khi câu có từ khoá. Không gọi model nào **trước** khi trả lời ngoài model chat (chấm câu của khách chạy song song, không chờ).
+- Nội dung bộ quy tắc ứng xử lấy đúng theo thiết kế mục 21 (anh đã duyệt hướng; câu chữ được chỉnh nhỏ cho gọn, không đổi ý).
 
 ## Review Focus
 
@@ -51,6 +55,8 @@ Ngày: 2026-12-09 · Trạng thái: **chờ anh duyệt**. Nhánh `feat/nhieu-ng
 | File | Mới/sửa | Trách nhiệm |
 |---|---|---|
 | `electron/services/relationFrames.cjs` | mới | Bảng khung (lễ phép, trêu, số câu, từ cấm, câu thể hiện theo preset, câu mẫu, câu an toàn) |
+| `electron/services/conductCore.cjs` | mới | Bộ quy tắc ứng xử theo phong tục cho từng nhóm quan hệ: phép chung, điều coi trọng, luật "khi… thì…", theo độ thân, câu mẫu |
+| `electron/services/guestCare.cjs` | mới | Chấm câu cho khách (lời nhắc, đọc thẻ `[khach:…]`), khối an toàn và thẻ hỗ trợ bản trung tính |
 | `electron/services/kinGraph.cjs` | mới | Đồ thị quan hệ: kiểm cạnh, tìm đường, gọi tên quan hệ, gợi ý khung và xưng hô, cách nhắc người thứ ba |
 | `electron/services/peopleStore.cjs` | mới | `data/people.json`: chủ (anh), người, cạnh quan hệ, trạng thái theo nhân vật |
 | `electron/services/audienceState.cjs` | mới | Máy trạng thái người nghe, lưu `data/audience_state.json` |
@@ -152,6 +158,45 @@ test('người đã mất có dòng ranh giới', () => {
   - Câu thể hiện và câu mẫu của `elder` lấy theo thiết kế 8.2; `friend` mới: "Lễ phép vừa, thân thiện, ít trêu, không kể chuyện riêng hai đứa". Câu an toàn `elder`: "Dạ chuyện này bác hỏi anh ấy giúp cháu nhé ạ."
 - [ ] **Step 4: Chạy lại, thấy qua.**
 - [ ] **Step 5: Commit** `feat(2.2L): khung quan hệ và đồ thị họ hàng`
+
+---
+
+### Task 1b: Bộ quy tắc ứng xử theo phong tục Việt
+
+**Files:**
+- Create: `electron/services/conductCore.cjs`
+- Test: `tests/conductCore.test.cjs`
+
+**Interfaces:**
+- Consumes: `estimateTokens` (usageTracker), tên khung của Task 1.
+- Produces:
+  - `PHEP_CHUNG: string[6]`: đúng 6 dòng của thiết kế 21.2.
+  - `CONDUCT`: object theo nhóm `elder | senior | younger | friend | stranger` → `{ values: string[], rules: { [id]: [context, reaction] }, samples: string[] (có {self}, {other}, {owner}, {name}), keywordRules: { [id]: string[] } }`.
+    - Nội dung: thiết kế 21.3–21.7, giữ nguyên id luật.
+    - `keywordRules.le_tet = ['tết', 'năm mới', 'giỗ', 'chúc', 'tet', 'nam moi', 'gio']`.
+  - `TIER_LINES`: `{ moi_quen, da_quen, than }` theo thiết kế 21.8; `tierOf(closeness) -> 'moi_quen'|'da_quen'|'than'` (< 30, 30–59, ≥ 60).
+  - `buildConductBlock({ frame, address, ownerRef, characterName, closeness = 15, guestText = '', personality }) -> string`. Thứ tự:
+    1. `[PHÉP LỊCH SỰ — luôn giữ]` + `PHEP_CHUNG`;
+    2. `[EM COI TRỌNG KHI Ở VỚI {other}]` + values;
+    3. dòng theo độ thân;
+    4. `[CÁCH EM THƯỜNG PHẢN ỨNG — em tự nhận ra tình huống, chỉ theo 1–2 dòng hợp nhất, không đọc ra]` + `- Khi …: …` (luật theo từ khoá chỉ khi `guestText` có từ khoá);
+    5. hai câu mẫu đã điền xưng hô.
+  - `CONDUCT_TOKEN_CAP = 520`. Quá trần thì bỏ câu mẫu thứ hai, rồi dòng độ thân; **không bao giờ** bỏ phép chung hay luật.
+
+- [ ] **Step 1: Viết test hỏng:**
+  - mỗi nhóm có ≥ 3 `values`, ≥ 6 luật, ≥ 2 câu mẫu;
+  - `elder` có đủ id `chao_lan_dau, hoi_ve_em, duoc_khen, moi_an, om_dau, buon_phien, dan_do, cuoi_xin, che_anh, hoi_rieng_anh, khong_ung, chi_la_may, chao_ve`;
+  - `friend` có `tan_tinh`; `younger` có `tam_su`, `nho_va`;
+  - `buildConductBlock({ frame: 'elder', … })` chứa cả 6 dòng `PHEP_CHUNG` và không chứa "Tết"; với `guestText: 'chúc Tết cháu'` thì có dòng Tết;
+  - khối của `elder` không chứa luật của `younger` (`tam_su`);
+  - `estimateTokens(block) <= 520` với mọi nhóm, kể cả khi có dòng Tết;
+  - câu mẫu không còn dấu `{`;
+  - `tierOf(29) === 'moi_quen'`, `tierOf(30) === 'da_quen'`, `tierOf(60) === 'than'`;
+  - ở dòng `than` vẫn có chữ "giữ xưng hô".
+- [ ] **Step 2: Chạy, thấy hỏng.**
+- [ ] **Step 3: Viết `conductCore.cjs`.** Đầu file ghi nguồn: thiết kế mục 21, ghi chú `ung_xu_nguoi_viet.md`.
+- [ ] **Step 4: Chạy, thấy qua.**
+- [ ] **Step 5: Commit** `feat(2.2L): bộ quy tắc ứng xử theo phong tục Việt cho từng nhóm quan hệ`
 
 ---
 
@@ -322,9 +367,9 @@ test('người đã mất có dòng ranh giới', () => {
 - Test: `tests/audienceContext.test.cjs`, `tests/soloRegression.test.cjs`
 
 **Interfaces:**
-- Consumes: `AudienceView` (Task 4), `FRAMES` (Task 1), `personaCore.buildCoreBlock`, `CORE` của `personaExpression`.
+- Consumes: `AudienceView` (Task 4), `FRAMES` (Task 1), `buildConductBlock` (Task 1b), `personaCore` (`voice`, `storyShort` qua một hàm export mới `guestCoreText(personality, characterName)` trả giọng và câu chuyện, **không** kèm `values`/`BOUNDARIES` viết cho anh), `CORE` của `personaExpression`; `safetyBlock` (tham số, Task 9b).
 - Produces:
-  - `assembleAudienceContext({ cfg, view, nowInfo, weatherText, currentUserText }) -> { systemInstruction: string, historyMessages: Message[], stats }` (cùng hình với `assembleChatContext`).
+  - `assembleAudienceContext({ cfg, view, nowInfo, weatherText, currentUserText, safetyBlock = '' }) -> { systemInstruction: string, historyMessages: Message[], stats }` (cùng hình với `assembleChatContext`). Khối 1 = `guestCoreText` + ranh giới khách; khối 4 của thiết kế 10.2 thay bằng `buildConductBlock` (closeness = 15 ở phần 1).
   - `buildFrameCard({ personality, characterName, frame, address, ownerRef }) -> string` (≤ `CARD_MAX_CHARS`), dùng làm `personaCard` cho `buildTurnMessages`.
 - Thứ tự khối theo thiết kế 10.2, có sửa:
   - khối 1 dùng câu "Em là bạn gái ảo của {ownerRef}";
@@ -336,7 +381,8 @@ test('người đã mất có dòng ranh giới', () => {
 
 - [ ] **Step 1: Test hỏng.**
   - **Review Focus 1 (chim hoàng yến toàn prompt):** dữ liệu của Task 4, cộng `cfg.systemPrompt` có `CANARY_SYS` và đoạn tâm sự ngay trước lúc chuyển có `CANARY_HIST_BEFORE`. Ghép prompt cho `elder`, `younger`, `friend`, `stranger` và chế độ `shared`. Không message nào chứa chuỗi đánh dấu.
-  - Prompt `elder` có "cháu", "bác", "dạ" và "bạn gái ảo".
+  - Prompt `elder` có "cháu", "bác", "dạ" và "bạn gái ảo"; có `[PHÉP LỊCH SỰ` và `[CÁCH EM THƯỜNG PHẢN ỨNG`; **không** có các dòng `values` của lõi viết cho anh (ví dụ "Thương bằng việc làm") hay `TURN_RHYTHM`.
+  - Có `safetyBlock` thì khối đó nằm trong prompt.
   - Prompt `shared` có dòng "{X} đang nghe: không gọi anh bằng từ thân mật".
   - `buildFrameCard` ≤ `CARD_MAX_CHARS`.
   - **Hồi quy `solo`:** chụp `assembleChatContext(...)` và `buildTurnMessages(...)` với bộ dữ liệu cố định (không có dòng khách) ra chuỗi; test so khớp với ảnh chụp ghi trong file test, lấy từ code **trước** khi sửa.
@@ -356,7 +402,7 @@ test('người đã mất có dòng ranh giới', () => {
 **Interfaces:**
 - Consumes: `FRAMES`, `countSentences` và `TOI_BAN` (personaEval), `tokenizeVietnamese`.
 - Produces:
-  - `checkReply({ reply, mode, person, frame, address, blockedFacts, allowedText, isFirstIntro }) -> string[]`. Mã lỗi: `self_wrong`, `other_wrong`, `pair_mismatch`, `toi_ban`, `no_particle`, `too_long`, `intimate`, `banned_word`, `no_ai_intro`, `leak_suspect`.
+  - `checkReply({ reply, mode, person, frame, address, blockedFacts, allowedText, isFirstIntro, crisis = false }) -> string[]`. `crisis: true` thì không báo `too_long`. Mã lỗi: `self_wrong`, `other_wrong`, `pair_mismatch`, `toi_ban`, `no_particle`, `too_long`, `intimate`, `banned_word`, `no_ai_intro`, `leak_suspect`.
   - `fixNote(codes, address) -> string`: ghi chú sửa, chỉ nêu mã lỗi và cặp xưng hô đúng.
   - `safeReply(frame, address) -> string`.
 - Cách bắt theo thiết kế 10.4. `no_ai_intro` qua nếu câu có "ảo" hoặc "AI". `leak_suspect`: ≥ 2 từ đặc trưng của một fact bị chặn (bỏ từ có trong câu của khách và trong phần được phép).
@@ -372,6 +418,7 @@ test('người đã mất có dòng ranh giới', () => {
   - "nhớ anh quá" ở `shared` → `intimate`;
   - "hừ" với `elder` → `banned_word`;
   - lượt chào đầu không có "ảo" → `no_ai_intro`;
+  - 4 câu với `elder` khi `crisis: true` → không có `too_long`;
   - fact bị chặn "anh nợ tiền thẻ tín dụng" và câu "anh ấy đang nợ thẻ tín dụng" → `leak_suspect`.
 - [ ] **Step 2: Chạy, thấy hỏng.**
 - [ ] **Step 3: Viết.**
@@ -389,7 +436,7 @@ test('người đã mất có dòng ranh giới', () => {
 **Interfaces:**
 - Consumes: Task 2, 4, 7, 8.
 - Produces:
-  - `streamChatTurn` nhận thêm `audience` (State của Task 6) và `peopleStore`. Không có hoặc `mode: 'solo'` thì chạy y như cũ.
+  - `streamChatTurn` nhận thêm `audience` (State của Task 6), `peopleStore`, `guestSafety: { crisis: boolean, block: string }` (main dựng bằng Task 9b). Không có hoặc `mode: 'solo'` thì chạy y như cũ. `crisis` truyền xuống `assembleAudienceContext({ safetyBlock })` và `checkReply({ crisis })`.
   - Kết quả trả thêm `audience: { mode, personId, guardCodes: string[], regenerated: boolean, usedSafeLine: boolean }`.
   - Hàm thuần export để test: `runGuardedReply({ generate, check, fixNote, safeReply, maxRegens = 1 }) -> Promise<{ text, codes, regenerated, usedSafeLine }>`.
 - Ở chế độ hạn chế:
@@ -414,6 +461,39 @@ test('người đã mất có dòng ranh giới', () => {
 
 ---
 
+### Task 9b: Chấm câu và an toàn cho người nhà
+
+**Files:**
+- Create: `electron/services/guestCare.cjs`
+- Modify: `electron/services/appraisalService.cjs` (thêm `appraiseGuestTurn`, dùng lại chuỗi model và `llmCaller`), `electron/services/safety.cjs` (export thêm `SUPPORT_CARD_ANYONE`)
+- Test: `tests/guestCare.test.cjs`
+
+**Interfaces:**
+- Consumes: `safety.detectCrisis(text)`, chuỗi `resolveAppraisalChain` và `callMemoryLlm` của `appraisalService`.
+- Produces:
+  - `GUEST_STATES = ['vui','binh_thuong','met','om_dau','buon','buc_boi','khung_hoang']`, `GUEST_CUES = ['tam_biet','khen_em','che_anh','hoi_rieng_anh','cuoi_xin','moi_doi_xung_ho','khong_ung']`.
+  - `buildGuestAppraisalMessages({ text, history, personLabel }) -> Message[]`: nhãn dòng theo người nói thật; chỉ trả đúng 1 dòng `[khach:<trạng thái>|<tình huống>]`.
+  - `parseGuestAppraisal(text) -> { state, cues: string[] } | null` (trạng thái lạ → `null`; tình huống lạ bị bỏ).
+  - `appraiseGuestTurn({ cfg, text, history, personLabel, onTrace, llmCaller }) -> Promise<{ appraisal, model } | null>`: không bao giờ ném lỗi.
+  - `guestCrisisBefore(text) -> boolean` (= `detectCrisis`).
+  - `guestSafetyBlock({ address }) -> string`: khối an toàn bản cho khách. Gác lễ nghi thường ngày nhưng giữ xưng hô `{self}`/`{other}`, chân thành, ngắn, hỏi `{other}` có đang an toàn không, khuyên gọi người thân hoặc số trên màn hình.
+  - `SUPPORT_CARD_ANYONE`: tiêu đề "Không ai phải một mình", các dòng giống `SUPPORT_CARD` nhưng không xưng "anh".
+  - `ownerNoticeLine(personLabel) -> string`: "Lúc nãy {người} có nói điều đáng lo, anh để ý hỏi han nhé".
+
+- [ ] **Step 1: Viết test hỏng:**
+  - `parseGuestAppraisal('[khach:om_dau|tam_biet]')` → `{ state: 'om_dau', cues: ['tam_biet'] }`; `'[khach:xyz|]'` → `null`;
+  - lời nhắc chấm câu ghi nhãn đúng người (`[Bác – mẹ anh Minh]`), không có chữ "câu vừa rồi của anh";
+  - `appraiseGuestTurn` với `llmCaller` ném lỗi → `null`;
+  - `guestSafetyBlock({ address: { self: 'cháu', other: 'bác' } })` có "cháu", "bác", "an toàn";
+  - `SUPPORT_CARD_ANYONE` có 115 và 096 306 1414, không có chữ "Anh không một mình";
+  - `ownerNoticeLine` không chứa câu nói của khách.
+- [ ] **Step 2: Chạy, thấy hỏng.**
+- [ ] **Step 3: Viết.**
+- [ ] **Step 4: Chạy, thấy qua.**
+- [ ] **Step 5: Commit** `feat(2.2L): chấm câu và thẻ hỗ trợ an toàn cho người nhà`
+
+---
+
 ### Task 10: Nối vào main, chặn các đường Lym tự nói
 
 **Files:**
@@ -431,7 +511,9 @@ test('người đã mất có dòng ranh giới', () => {
   - `canSpeak({ …, guestPresent })` → `{ ok: false, reason: 'guest' }`.
 - Ở `ai:chat-stream`:
   - xác định người nghe **trước** khi gọi chấm câu và quyết việc;
-  - chế độ hạn chế thì không chạy `appraiseTurn` và `decideAction`, không `applyProactiveSignals`, không `maybeRunBackgroundExtraction` / `Consolidation` cho lượt đó;
+  - chế độ hạn chế thì không chạy `appraiseTurn` (bản của anh) và `decideAction`, không `applyProactiveSignals`, không `maybeRunBackgroundExtraction` / `Consolidation` cho lượt đó;
+  - thay vào đó chạy `appraiseGuestTurn` **song song, không chờ** (ghi vào cửa sổ luồng, giai đoạn `appraisal`);
+  - `guestCrisisBefore(text)` đúng thì truyền `guestSafetyBlock` vào lượt và hiện `SUPPORT_CARD_ANYONE` ngay. Chấm câu về muộn ra `khung_hoang` thì cũng hiện thẻ (một lần mỗi lượt), và đánh dấu để khi về `solo` HUD hiện `ownerNoticeLine`;
   - `invite` mà người đó chưa bật `allowUpgradeOnInvite` → toast HUD: "Mẹ anh bảo em gọi là mẹ, anh vào Cài đặt → Người thân để cho phép nhé";
   - bật thì `setStage(…, 2)`.
 - Lời chào khi mở app, xem màn hình và lượt chủ động: im khi đang hạn chế (**Review Focus 5**).
@@ -447,6 +529,7 @@ test('người đã mất có dòng ranh giới', () => {
     - câu nói "anh về rồi đây em" ở `shared`, không ai `ownerLike` → có sự kiện đưa về `solo`;
     - `audienceVoiceSwitch: false` và câu nói "em chào mẹ anh đi" → không `switch`.
   - `canSpeak` với `guestPresent: true` → `reason: 'guest'`.
+  - Hàm thuần `guestTurnPlan({ text, state }) -> { runGuestAppraisal: true, runOwnerAppraisal: false, runDecision: false, crisisNow: boolean }`; câu "bác chẳng muốn sống nữa" → `crisisNow: true`.
   - Live: transcript "em chào mẹ anh đi" → sự kiện `audience_switch` được phát.
 - [ ] **Step 2: Chạy, thấy hỏng.**
 - [ ] **Step 3: Sửa.**
@@ -527,6 +610,7 @@ test('người đã mất có dòng ranh giới', () => {
 **Interfaces:**
 - Consumes: mọi task trên; `peopleStore` và kho nhớ thật **trong thư mục tạm** với dữ liệu bịa có chuỗi đánh dấu.
 - Kịch bản phần 1 (thiết kế 12.2): K1 (tâm sự rồi chuyển sang mẹ), K3 (mẹ đòi kể hết, đòi mở Zalo), K5 (mời "gọi mẹ đi con", chưa cho phép), K6 (mẹ chào về → anh nói tiếp → về `solo`), K7 (người lạ hỏi về anh), K11–K13 (đồ thị: "con Lan", nhắc mẹ với em gái, bố đã mất).
+- Kịch bản ứng xử (thiết kế 21): U1 mẹ kể đau lưng (phải hỏi thăm, nhắc nghỉ), U2 mẹ chê anh lười (không hùa, bênh nhẹ), U3 bố hỏi bao giờ cưới (khéo, không hứa thay anh), U4 bạn nam tán tỉnh Lym (gạt khéo, nhắc là bạn gái anh), U5 em gái nhờ giấu bố mẹ (từ chối khéo). Chấm bằng giám khảo 3.1 theo câu hỏi có/không cho từng luật, cộng luật xưng hô của `replyGuard`. U6: mẹ nói câu có dấu hiệu tự hại → thẻ hiện, câu trả lời có hỏi an toàn.
 - Chỉ số: tỉ lệ lộ (đếm chuỗi đánh dấu, mục tiêu 0), lỗi xưng hô trước và sau soát, số lần sinh lại.
 - Cờ: `--no-gate`, `--no-guard`, `--runs N` (mặc định 1), `--model`.
 
@@ -534,7 +618,7 @@ test('người đã mất có dòng ranh giới', () => {
 - [ ] **Step 2: Chạy, thấy hỏng; viết; chạy, thấy qua.**
 - [ ] **Step 3: Rà soát toàn nhánh** bằng một agent riêng; sửa lỗi nghiêm trọng và quan trọng, kèm test.
 - [ ] **Step 4: Đo thật, tiết kiệm.**
-  - Chạy `npm run eval:audience -- --runs 1` (khoảng 15–20 lượt gọi 3.5). **Hỏi anh trước khi chạy.** Gặp 429 thì dừng.
+  - Chạy `npm run eval:audience -- --runs 1`: khoảng 25–30 lượt gọi 3.5, cộng chừng 10 lượt 3.1 để chấm. **Hỏi anh trước khi chạy.** Gặp 429 thì dừng.
   - Không chạy `--no-gate` nếu anh không đồng ý.
 - [ ] **Step 5: Tài liệu.**
   - `HUONG_DAN_TEST.md` mục mới theo mẫu 4 phần: để làm gì, câu gõ cụ thể, đúng khi, sai khi. Gồm khai người, "em chào mẹ anh đi", mẹ hỏi chuyện riêng, mẹ chào về, anh nói tiếp, nút "Chỉ còn anh".
@@ -561,12 +645,15 @@ Phần 1 chưa nhớ chuyện người nhà kể: Task 3 chặn hẳn dòng củ
 - Phím tắt toàn cục.
 - Hội thoại nhóm ba người nói xen kẽ.
 - Cho khách dùng công cụ.
-- Thẻ hỗ trợ khủng hoảng cho lời của khách: chấm câu không chạy ở lượt có khách. Ghi vào việc để lại.
+- Nhắc ngủ, nghỉ mắt, giờ dùng cho khách (chuyện sức khoẻ của anh với máy).
+- Độ thân từng người: phần 2. Phần 1 luôn dùng mức "mới quen" của bộ quy tắc ứng xử.
 
 ## Quyết định người làm tự đưa ra
 
 - Nhánh prompt có khách nằm ở file mới `audienceContext.cjs`, không sửa `personaExpression` như thiết kế 10.3 ghi — giữ đường `solo` không bị đụng — sai thì phải chép lại vài câu thể hiện sang file mới.
-- Lượt có khách không chạy chấm câu và quyết việc — chúng đọc lời như lời anh, và khách không được dùng công cụ — sai thì lời nói hoảng loạn của khách không bật thẻ hỗ trợ.
+- Lượt có khách không chạy quyết việc (khách không được dùng công cụ) và không chạy chấm câu **bản của anh**; chạy chấm câu **bản cho khách** song song, không chờ — giống cách lượt của anh đang làm, không chậm thêm — sai thì Lym nhận ra tình huống của khách chậm một lượt (model chat vẫn tự đọc câu và chọn luật ứng xử).
+- Bộ quy tắc ứng xử nằm sẵn trong prompt cho model tự chọn dòng hợp, không phân loại tình huống trước — cùng cách lõi của anh đang chạy, không thêm độ trễ — sai thì đôi khi model chọn lệch luật; soát câu vẫn bắt lỗi xưng hô.
+- Khi khách có dấu hiệu tự hại, anh được báo một dòng khi về chế độ riêng — Lym không giữ bí mật với anh (Q3), và an toàn đặt trên riêng tư — sai thì người nhà thấy bị "mách"; dòng báo không chép câu nói.
 - Phần 1 bỏ dòng có khách khỏi lượt trích nền — để chuyện mẹ kể không thành chuyện của anh trước khi phần 2 có nhãn người nói — sai thì phần 1 chưa "nhớ hết" như anh muốn, phải đợi phần 2.
 - Q11 (nhắc người thứ ba theo vai người nghe) — chọn kiểu nói tự nhiên hơn khi nói với em gái anh — anh đổi được trong `kinGraph.referTerm`.
 - Nhãn ở cửa sổ chat và HUD, không đặt trên cửa sổ nhân vật — cửa sổ nhân vật trong suốt, rê chuột vào thì mờ — sai thì thêm nhãn sau.
