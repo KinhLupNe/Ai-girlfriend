@@ -160,7 +160,8 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Đúng khi:**
   - Các khối sáng dần theo thứ tự: tin của anh → ghép ngữ cảnh → model chat → tách tin → giọng đọc → màn hình. Khối đang chờ màu xanh dương nhấp nháy, có bộ đếm giây; xong thì xanh lá kèm thời gian.
   - Hàng "song song" có chấm câu (ví dụ "Gemma 26B · buon|ru_noi_chuyen") và tâm trạng/chủ động (ví dụ "kiểu: chat").
-  - Khối model chat ghi model thật, ví dụ "3.5 Flash Lite · chữ đầu 1.2s"; khi Google bận thì ghi kiểu "3.5 Flash Lite hết giờ → 3.1 Flash Lite".
+  - Mỗi con số có chữ đi kèm: "mất X" là bước đó tốn bao lâu, "sau X" là tính từ lúc anh gửi tin. Ví dụ khối model chat: "mất 2.3s · 3.5 Flash Lite · chữ đầu hiện sau 1.9s"; khối giọng đọc: "Edge (MiniMax lỗi nên dùng dự phòng) · nghe tiếng đầu sau 8.9s · đọc xong sau 18.7s".
+  - Khi Google bận, khối model chat ghi kiểu "3.5 Flash Lite hết giờ → 3.1 Flash Lite".
   - Dòng vàng "chủ động: …" cho biết lần kiểm gần nhất, ví dụ "bị chặn (anh đang gõ)".
   - Lym tự nhắn thì có một lượt "Lym tự nhắn", khối chủ động ghi "followup lần 1/3".
 - **Sai khi:** cửa sổ trống dù đã gõ; khối quay mãi không xong khi Lym đã trả lời xong; lượt lỗi mà không có khối đỏ.

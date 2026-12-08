@@ -855,7 +855,7 @@ async function streamChatTurn({
       userContent
     });
     const total = sections.reduce((n, s) => n + s.tokens, 0);
-    tr('context', { state: 'done', summary: `~${total} token`, detail: { sections } });
+    tr('context', { state: 'done', summary: `lời gửi model dài ~${total} token`, detail: { sections } });
   } catch {
     // trace only
   }
@@ -1185,7 +1185,11 @@ async function streamChatTurn({
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
   try {
     const desc = describeModelOutcome(outcome, modelEvents);
-    const firstWord = Number.isFinite(firstTokenMs) ? ` · chữ đầu ${(firstTokenMs / 1000).toFixed(1)}s` : '';
+    // "sau" counts from when he sent the line (the trace start), like the voice step.
+    const firstTextSince = Number.isFinite(firstTokenMs)
+      ? (Number(trace?.startedAt) ? startedAt + firstTokenMs - Number(trace.startedAt) : firstTokenMs)
+      : null;
+    const firstWord = firstTextSince != null ? ` · chữ đầu hiện sau ${(firstTextSince / 1000).toFixed(1)}s` : '';
     tr('chat_model', { state: 'done', model: desc.model, summary: `${desc.summary}${firstWord}`, detail: { raw: rawAccumulated } });
   } catch {
     // trace only
@@ -1193,13 +1197,13 @@ async function streamChatTurn({
   const parsed = parseStreamingCompleteText(rawAccumulated);
   // She chose not to bother him: nothing is saved, nothing changes.
   if (proactiveInput && proactiveShouldStaySilent(parsed)) {
-    tr('split', { state: 'done', summary: 'im ([SILENT])' });
+    tr('split', { state: 'done', summary: 'Lym chọn im ([SILENT])' });
     return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
   }
   // 1–3 short messages, one per line (bổ sung 3): saved as one row, shown as bubbles.
   const replyMessages = isSilentTurn ? [] : splitReplyMessages(parsed.reply);
   const finalReplyText = replyMessages.join('\n');
-  tr('split', { state: 'done', summary: isSilentTurn ? 'chỉ chạy công cụ' : `${replyMessages.length} tin`, detail: { messages: replyMessages } });
+  tr('split', { state: 'done', summary: isSilentTurn ? 'chỉ chạy công cụ, không nói gì' : `chia thành ${replyMessages.length} tin`, detail: { messages: replyMessages } });
   const savedAssistantContent = isSilentTurn
     ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
     : finalReplyText;

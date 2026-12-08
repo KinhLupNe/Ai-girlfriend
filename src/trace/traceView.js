@@ -70,7 +70,14 @@ export function fmtClock(ts) {
 export const STALE_MS = 90000;
 const isStale = (st, nowTs) => st?.state === 'running' && nowTs - (Number(st.startedAt) || nowTs) > STALE_MS;
 
-export function stageLine(stage, nowTs = Date.now()) {
+// Every number says what it is (anh hỏi 09/12/2026).
+export const LEGEND = 'mất = bước đó tốn bao lâu · sau = tính từ lúc anh gửi tin (hoặc lúc lượt bắt đầu)';
+
+// Steps whose own duration is worth reading; the others carry their numbers
+// in their summary ("nghe tiếng đầu sau 8.9s").
+const DURATION_STAGES = new Set(['context', 'chat_model', 'appraisal']);
+
+export function stageLine(stage, nowTs = Date.now(), stageId = '') {
   const tail = stage?.summary ? ` · ${stage.summary}` : '';
   if (!stage || stage.state === 'pending' || !stage.state) return { icon: '○', color: 'grey', text: 'chưa tới' };
   if (isStale(stage, nowTs)) {
@@ -78,12 +85,13 @@ export function stageLine(stage, nowTs = Date.now()) {
   }
   if (stage.state === 'running') {
     const waited = Math.max(0, Math.floor((nowTs - (Number(stage.startedAt) || nowTs)) / 1000));
-    return { icon: '●', color: 'blue', text: `${waited}s…${tail}` };
+    return { icon: '●', color: 'blue', text: `đang chờ ${waited}s…${tail}` };
   }
   if (stage.state === 'error') {
     return { icon: '✘', color: 'red', text: `${stage.error || 'lỗi'}${tail}` };
   }
-  return { icon: '✔', color: 'green', text: `${fmtMs((stage.endedAt || 0) - (stage.startedAt || 0))}${tail}` };
+  if (!DURATION_STAGES.has(stageId)) return { icon: '✔', color: 'green', text: stage.summary || 'xong' };
+  return { icon: '✔', color: 'green', text: `mất ${fmtMs((stage.endedAt || 0) - (stage.startedAt || 0))}${tail}` };
 }
 
 export function totalMs(trace, nowTs = Date.now()) {
@@ -125,10 +133,10 @@ export function detailText(detail) {
 // Exactly what the window shows: with content hidden, no detail at all.
 export function traceToText(trace, { hideContent = true, nowTs = Date.now() } = {}) {
   if (!trace) return '';
-  const lines = [`Lượt: ${trace.title || trace.kind} · ${fmtClock(trace.startedAt)} · tổng ${fmtMs(totalMs(trace))}`];
+  const lines = [`Lượt: ${trace.title || trace.kind} · ${fmtClock(trace.startedAt)} · cả lượt ${fmtMs(totalMs(trace))}`, `(${LEGEND})`];
   for (const s of stagesFor(trace.kind)) {
     const st = trace.stages?.[s.id];
-    const line = stageLine(st, nowTs);
+    const line = stageLine(st, nowTs, s.id);
     const model = st?.model ? ` [${st.model}]` : '';
     lines.push(`${s.lane === 'side' ? '  └ ' : ''}${line.icon} ${s.label}: ${line.text}${model}`);
     if (!hideContent && st?.detail) {
@@ -149,5 +157,5 @@ export function historyRow(trace) {
   if (failed) note = `${failed.label}: ${trace.stages[failed.id].error || 'lỗi'}`;
   else if (trace.kind === 'proactive') note = trace.stages?.proactive?.summary || '';
   else note = [trace.stages?.chat_model?.summary, trace.stages?.split?.summary].filter(Boolean).join(' · ');
-  return `${fmtClock(trace.startedAt)} ${trace.title || trace.kind} ${icon} ${fmtMs(totalMs(trace))} · ${note}`;
+  return `${fmtClock(trace.startedAt)} ${trace.title || trace.kind} ${icon} cả lượt ${fmtMs(totalMs(trace))} · ${note}`;
 }

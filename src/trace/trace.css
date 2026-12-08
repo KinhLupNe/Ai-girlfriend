@@ -72,6 +72,10 @@ body {
   border-color: var(--blue);
 }
 
+.legend {
+  color: var(--grey);
+}
+
 .flow {
   display: flex;
   flex-direction: column;

@@ -27,11 +27,11 @@ test('một dòng cho mỗi bước: xám chưa tới, xanh dương đang chờ 
   assert.deepEqual(stageLine(undefined, T), { icon: '○', color: 'grey', text: 'chưa tới' });
   const running = stageLine({ state: 'running', startedAt: T, summary: '3.5 Flash Lite' }, T + 3200);
   assert.equal(running.color, 'blue');
-  assert.match(running.text, /^3s…/);
+  assert.match(running.text, /^đang chờ 3s…/);
   assert.match(running.text, /3\.5 Flash Lite/);
-  const done = stageLine({ state: 'done', startedAt: T, endedAt: T + 2400, summary: '3 tin' }, T + 9000);
+  const done = stageLine({ state: 'done', startedAt: T, endedAt: T + 2400, summary: '3.5 Flash Lite' }, T + 9000, 'chat_model');
   assert.deepEqual([done.icon, done.color], ['✔', 'green']);
-  assert.match(done.text, /^2\.4s · 3 tin$/);
+  assert.match(done.text, /^mất 2\.4s · 3\.5 Flash Lite$/);
   const err = stageLine({ state: 'error', startedAt: T, endedAt: T + 100, error: '503 quá tải' }, T);
   assert.deepEqual([err.icon, err.color], ['✘', 'red']);
   assert.match(err.text, /503 quá tải/);
@@ -96,4 +96,17 @@ test('bước "đang chờ" quá 90 giây: ghi "không thấy báo xong", thôi 
   const t = { kind: 'chat', startedAt: T, endedAt: T + 3000, stages: { chat_model: { state: 'done', startedAt: T, endedAt: T + 3000 }, appraisal: { state: 'running', startedAt: T } } };
   assert.equal(totalMs(t, T + 240000), 3000);
   assert.equal(totalMs(t, T + 5000), 5000);
+});
+
+test('cách ghi rõ: "mất" chỉ ở bước có thời gian đáng xem; bước tách tin, màn hình, giọng đọc chỉ ghi lời đã viết sẵn; có chú thích', async () => {
+  const { stageLine, historyRow, LEGEND } = await import('../src/trace/traceView.js');
+  const split = stageLine({ state: 'done', startedAt: T, endedAt: T, summary: 'chia thành 1 tin' }, T, 'split');
+  assert.equal(split.text, 'chia thành 1 tin');
+  const voice = stageLine({ state: 'done', startedAt: T, endedAt: T + 15300, summary: 'Edge (MiniMax lỗi nên dùng dự phòng) · nghe tiếng đầu sau 8.9s · đọc xong sau 18.7s' }, T, 'voice');
+  assert.doesNotMatch(voice.text, /15\.3/);
+  assert.match(stageLine({ state: 'done', startedAt: T, endedAt: T + 1200, summary: 'lời gửi model dài ~2510 token' }, T, 'context').text, /^mất 1\.2s · lời gửi/);
+  assert.match(LEGEND, /mất = /);
+  assert.match(LEGEND, /sau = /);
+  const row = historyRow({ kind: 'greeting', title: 'Lym chào', startedAt: T, endedAt: T + 18700, stages: { chat_model: { state: 'done', summary: '3.5 Flash Lite' } } });
+  assert.match(row, /cả lượt 18\.7s/);
 });

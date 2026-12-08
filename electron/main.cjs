@@ -216,17 +216,23 @@ function traceLatency(entry = {}) {
     if (!id) return;
     const t = turnTraces.get(id);
     const voice = t?.stages?.voice;
+    // Times as "sau X" from when he sent the line (the trace start). The
+    // renderer reports times from its own turn start; turn them into clock time.
+    const nowTs = Date.now();
+    const sec = (ms) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+    const total = Number(entry.totalMs) || 0;
+    const provider = String(voice?.summary || '').split(' · ')[0];
     if (Number.isFinite(entry.ttsFirstAudioMs)) {
+      const firstAudioAt = nowTs - total + entry.ttsFirstAudioMs;
       turnTraces.stage(id, 'voice', {
         state: voice?.state === 'error' ? 'error' : 'done',
-        summary: `${voice?.summary ? `${voice.summary} · ` : ''}tiếng đầu ${(entry.ttsFirstAudioMs / 1000).toFixed(1)}s`
+        summary: `${provider ? `${provider} · ` : ''}nghe tiếng đầu sau ${sec(firstAudioAt - t.startedAt)} · đọc xong sau ${sec(nowTs - t.startedAt)}`
       });
     } else if (!voice || voice.state === 'pending' || voice.state === 'running') {
-      turnTraces.stage(id, 'voice', { state: 'done', summary: 'không đọc' });
+      turnTraces.stage(id, 'voice', { state: 'done', summary: 'không đọc (giọng đang tắt hoặc lỗi)' });
     }
-    const split = t?.stages?.split?.summary || '';
-    const total = Number.isFinite(entry.totalMs) ? ` · xong sau ${(entry.totalMs / 1000).toFixed(1)}s` : '';
-    turnTraces.stage(id, 'screen', { state: 'done', summary: `${split || 'đã hiện'}${total}` });
+    const n = (String(t?.stages?.split?.summary || '').match(/(\d+) tin/) || [])[1];
+    turnTraces.stage(id, 'screen', { state: 'done', summary: `hiện xong${n ? ` ${n} tin` : ''} · cả lượt ${sec(nowTs - t.startedAt)}` });
   } catch {
     // trace only
   }
@@ -248,7 +254,7 @@ function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false)
     if (traceTurnId != null) {
       turnTraces.stage(traceTurnId, 'mood_proactive', {
         state: 'done',
-        summary: `kiểu: ${mode} · kiểm lại sau ${Math.round(delayMs / 1000)}s${late ? ' (nhãn về muộn)' : ''}`
+        summary: `kiểu: ${mode} · lần kiểm chủ động tới: ${Math.round(delayMs / 1000)}s nữa${late ? ' (nhãn chấm câu về muộn)' : ''}`
       });
     }
   } catch {
@@ -1560,7 +1566,7 @@ function registerIpcHandlers() {
       title: payload.isGreeting ? 'Lym chào' : payload.attachScreen ? 'anh gõ + màn hình' : 'anh gõ'
     });
     if (!payload.isGreeting) {
-      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
+      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `anh gõ ${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
       // The appraisal chain only runs on a line with words in it.
       if (String(payload.text || '').trim()) turnTraces.stage(turnId, 'appraisal', { state: 'running' });
       else turnTraces.stage(turnId, 'appraisal', { state: 'done', summary: 'không có chữ để chấm' });
@@ -1617,7 +1623,7 @@ function registerIpcHandlers() {
           }
         },
         appraisalPromise,
-        trace: { stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch) }
+        trace: { startedAt: turnTraces.get(turnId)?.startedAt, stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch) }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         onRetry: (kind) => {
@@ -1779,7 +1785,9 @@ function registerIpcHandlers() {
       turnTraces.stage(
         voiceTrace,
         'voice',
-        res.ok ? { model: res.provider || '', summary: `${name}${res.usedFallback ? ' (dự phòng)' : ''}` } : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
+        res.ok
+          ? { model: res.provider || '', summary: res.usedFallback ? `${name} (MiniMax lỗi nên dùng dự phòng)` : name }
+          : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
       );
     }
     if (!res.ok && !res.aborted) {
@@ -2096,7 +2104,7 @@ function registerIpcHandlers() {
         payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
         signal: controller.signal,
-        trace: { stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch) }
+        trace: { startedAt: turnTraces.get(nowTs)?.startedAt, stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch) }
       });
       if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
         telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
