@@ -194,7 +194,9 @@ function proactiveShouldStaySilent(parsed) {
 // she must not open music or a web page nobody asked for (review 2.2I).
 function turnToolSchemas(payload = {}, cfg = {}) {
   if (payload?.isGreeting && payload.proactive) return [];
-  return toolRegistry.getEnabledToolSchemas(cfg);
+  // No gesture tool in chat (anh chọn 09/12/2026): the model called it on its own
+  // and each call cost a whole extra round; the app moves her from the emotion tag.
+  return toolRegistry.getEnabledToolSchemas(cfg).filter((t) => t?.function?.name !== 'vrm_action');
 }
 
 function parseStreamingCompleteText(rawText) {
@@ -735,7 +737,7 @@ async function streamChatTurn({
             ? '- Khi anh nhờ kiểm tra máy/file/script mới dùng run_powershell (chạy ngầm); nếu Safe Guard chặn thì nói thật cho anh.'
             : '',
           enabledTools.some((t) => t.function.name === 'youtube_action')
-            ? '- Với YouTube: LUÔN ưu tiên dùng youtube_action (home về trang chủ, browse mở nhạc/nổi bật/chủ đề, search/play tìm & phát ngay trên đúng 1 tab, control điều khiển player).'
+            ? '- Khi anh nhờ việc YouTube thì dùng youtube_action (home về trang chủ, browse mở nhạc/nổi bật/chủ đề, search/play tìm & phát ngay trên đúng 1 tab, control điều khiển player).'
             : '',
           enabledTools.some((t) => t.function.name === 'facebook_action')
             ? '- Với Facebook & Messenger: LUÔN ưu tiên dùng facebook_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "thằng Hoàng"), không cần search trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh, không đoán.'

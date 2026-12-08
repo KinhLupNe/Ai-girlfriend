@@ -1,5 +1,6 @@
 import { SentenceChunker } from './sentenceChunker.js';
 import { AudioQueue, randomTinPauseMs } from './audioQueue.js';
+import { gestureForEmotion } from './emotionGesture.js';
 import { VadController } from './vadController.js';
 
 export const TURN_STATES = {
@@ -311,10 +312,16 @@ export class TurnManager {
     }
 
     let tinIndex = 0;
+    let gestured = false;
     const chunker = new SentenceChunker({
       onEmotion: (emotion) => {
         if (turnId !== this.activeTurnId) return;
         this.stage?.setEmotion(emotion, 9);
+        // One movement per reply, picked from her emotion tag.
+        if (!gestured) {
+          gestured = true;
+          this._gestureFor(emotion, isGreeting);
+        }
       },
       onSentence: (sentence) => {
         if (turnId !== this.activeTurnId) return;
@@ -370,6 +377,7 @@ export class TurnManager {
     const fallbackSuffix = res.usedFallback ? ' · dự phòng' : '';
     if (!chunker.getVisibleText() && res.reply) {
       this.stage?.setEmotion(res.emotion || 'neutral', 9);
+      if (!gestured) this._gestureFor(res.emotion, isGreeting);
       this.onBubbleUpdate(
         res.reply,
         (res.badge || `${badgePrefix} · ${res.emotion}`) + fallbackSuffix,
@@ -416,6 +424,15 @@ export class TurnManager {
     }
   }
 
+  _gestureFor(emotion, isGreeting) {
+    try {
+      const g = gestureForEmotion(emotion, { isGreeting });
+      if (g !== 'none') this.stage?.playGesture?.(g, 2.5);
+    } catch {
+      // a gesture must never break a turn
+    }
+  }
+
   // Her whole reply at once (not streamed): each message in turn, a short
   // random pause between them.
   _enqueueTins(turnId, text, emotion) {
@@ -449,6 +466,7 @@ export class TurnManager {
     };
 
     this.stage?.setEmotion(emotion, 8);
+    this._gestureFor(emotion, false);
     this.onBubbleUpdate(clean, badge || `${badgePrefix} · ${emotion}`, {
       isPlaceholder: false,
       turnId,

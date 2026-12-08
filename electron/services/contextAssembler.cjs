@@ -188,7 +188,8 @@ function formatSelfItem(item) {
 // Tools on: when he asks her to do something, she calls the tool in this very
 // turn before writing anything; never "để em bật" and nothing happens.
 const TOOL_FIRST_RULE =
-  '- Anh nhờ làm việc (bật/mở nhạc, video, trang web, tìm, nhắn, gọi…) hoặc anh vừa đồng ý việc em rủ: GỌI CÔNG CỤ NGAY trong lượt này, trước khi viết chữ; nói sau khi đã làm. Không trả lời kiểu "để em bật nha" mà không gọi công cụ.';
+  '- Anh nhờ rõ làm việc (VD: "bật nhạc đi", "đổi bài", "mở giúp anh", "tìm cho anh") hoặc đồng ý rõ với việc em vừa rủ (VD: "ừ bật đi"): GỌI CÔNG CỤ NGAY trong lượt này, trước khi viết chữ; không trả lời kiểu "để em bật nha" mà không gọi công cụ.\n' +
+  '- Anh hỏi chuyện khác, không nhờ làm gì (hỏi giờ, kể chuyện, hỏi han): chỉ trả lời bằng lời, KHÔNG gọi công cụ nào, không tự bật, mở hay đổi gì. Không chắc anh có nhờ không thì hỏi anh trước.';
 
 function assembleChatContext({
   cfg = {},

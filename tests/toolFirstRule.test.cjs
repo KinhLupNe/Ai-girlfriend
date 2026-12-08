@@ -22,3 +22,12 @@ test('không có công cụ (công cụ tắt): không có dòng dặn gọi cô
   assert.ok(!s.includes(TOOL_FIRST_RULE));
   assert.match(s, /mở đầu bằng đúng 1 tag cảm xúc/);
 });
+
+test('luật hẹp lại (09/12, Lym tự đổi bài khi anh chỉ hỏi giờ): chỉ làm khi anh nhờ rõ hoặc đồng ý rõ; hỏi chuyện khác thì chỉ trả lời; không chắc thì hỏi', () => {
+  assert.match(TOOL_FIRST_RULE, /nhờ rõ/);
+  assert.match(TOOL_FIRST_RULE, /đồng ý rõ/);
+  assert.match(TOOL_FIRST_RULE, /hỏi chuyện khác/);
+  assert.match(TOOL_FIRST_RULE, /KHÔNG gọi công cụ nào/);
+  assert.match(TOOL_FIRST_RULE, /không chắc.*thì hỏi anh/i);
+  assert.doesNotMatch(TOOL_FIRST_RULE, /hoặc anh vừa đồng ý việc em rủ: GỌI/);
+});
