@@ -51,6 +51,18 @@ const MAX_KNOWN_BY = 8;
 const VALID_AUDIENCES = new Set(['owner', 'family', 'anyone']);
 const VALID_SENSITIVITIES = new Set(['normal', 'high']);
 const VALID_HEARD_IN = new Set(['chat', 'guest']);
+const VALID_AUDIENCE_BY = new Set(['lym', 'owner']);
+
+// A fact whose text changed is not the fact Lym labelled: back to `owner`,
+// unlabelled, so the next background run looks at it again. Only Lym's own
+// labels are dropped: one he set by hand stays (spec §24.2: never re-labelled),
+// and so does a value set by other code.
+function dropStaleAudience(fact) {
+  if (!fact || fact.audienceBy !== 'lym') return fact;
+  const next = { ...fact, audience: 'owner', sensitivity: 'high', classifiedAt: 0 };
+  delete next.audienceBy;
+  return next;
+}
 
 function personIdOr(value, fallback = OWNER_ID) {
   return (typeof value === 'string' && sanitizeId(value)) || fallback;
@@ -241,7 +253,11 @@ function createCharacterStore({
       knownBy: personIdList(f?.knownBy),
       audience: VALID_AUDIENCES.has(f?.audience) ? f.audience : 'owner',
       sensitivity: VALID_SENSITIVITIES.has(f?.sensitivity) ? f.sensitivity : 'high',
-      heardIn: VALID_HEARD_IN.has(f?.heardIn) ? f.heardIn : 'chat'
+      heardIn: VALID_HEARD_IN.has(f?.heardIn) ? f.heardIn : 'chat',
+      // Who set `audience` (§24.2): 'lym' (background labelling) or 'owner'
+      // (by hand, never re-labelled). Absent = nobody yet.
+      ...(VALID_AUDIENCE_BY.has(f?.audienceBy) ? { audienceBy: f.audienceBy } : {}),
+      classifiedAt: Number.isFinite(f?.classifiedAt) && f.classifiedAt > 0 ? f.classifiedAt : 0
     };
   }
 
@@ -1045,7 +1061,9 @@ function createCharacterStore({
     const idx = findFactIndex(mem, id);
     if (idx !== -1 && clean) {
       // A manual edit makes the fact the user's own: background passes leave it alone.
-      mem.facts[idx] = { ...mem.facts[idx], text: clean, updatedAt: Date.now(), source: 'user' };
+      const prev = mem.facts[idx];
+      const edited = { ...prev, text: clean, updatedAt: Date.now(), source: 'user' };
+      mem.facts[idx] = clean === prev.text ? edited : dropStaleAudience(edited);
       writeCharMemory(targetCharId, mem);
     }
     return getCharacterMemoryView(targetCharId, null, globalCfg);
@@ -1072,6 +1090,55 @@ function createCharacterStore({
       return { ...getCharacterMemoryView(targetCharId, null, globalCfg), error: 'pin_limit' };
     }
     mem.facts[idx] = { ...mem.facts[idx], pinned: willPin };
+    writeCharMemory(targetCharId, mem);
+    return getCharacterMemoryView(targetCharId, null, globalCfg);
+  }
+
+  // Labels from the background classifier (stage 2.2L, spec §24.2):
+  // Map<factId, { audience, sensitivity, text? }>. A fact he labelled by hand is
+  // never touched; a label carrying `text` is dropped when the fact's text has
+  // changed since. Unknown values fall to the private side.
+  function applyAudienceLabels(charId, labels) {
+    // Like applyFactOps: never fall back to another character.
+    if (!charId || !characterExists(charId)) return { applied: 0, skipped: 'character_missing' };
+    const entries = labels instanceof Map ? [...labels.entries()] : Object.entries(labels || {});
+    if (entries.length === 0) return { applied: 0 };
+    const targetCharId = sanitizeId(charId);
+    const mem = readCharMemory(targetCharId);
+    const now = Date.now();
+    let applied = 0;
+    for (const [id, label] of entries) {
+      const idx = findFactIndex(mem, id);
+      if (idx === -1 || !label || typeof label !== 'object') continue;
+      const fact = mem.facts[idx];
+      if (fact.audienceBy === 'owner') continue;
+      if (typeof label.text === 'string' && label.text !== fact.text) continue;
+      const audience = VALID_AUDIENCES.has(label.audience) ? label.audience : 'owner';
+      const sensitivity = audience === 'owner' ? 'high' : VALID_SENSITIVITIES.has(label.sensitivity) ? label.sensitivity : 'high';
+      mem.facts[idx] = { ...fact, audience, sensitivity, audienceBy: 'lym', classifiedAt: now };
+      applied += 1;
+    }
+    if (applied > 0) writeCharMemory(targetCharId, mem);
+    return { applied };
+  }
+
+  // He sets who may hear a fact (Settings → Lym's memory, spec §24.3). Opening
+  // it beyond `owner` makes it `normal`; closing it makes it `high` again.
+  function setFactAudience(charId, factId, audience, globalCfg = {}) {
+    const targetCharId = resolveCharId(charId, globalCfg);
+    if (!VALID_AUDIENCES.has(audience)) {
+      return { ...getCharacterMemoryView(targetCharId, null, globalCfg), error: 'bad_audience' };
+    }
+    const mem = readCharMemory(targetCharId);
+    const idx = findFactIndex(mem, factId);
+    if (idx === -1) return { ...getCharacterMemoryView(targetCharId, null, globalCfg), error: 'not_found' };
+    mem.facts[idx] = {
+      ...mem.facts[idx],
+      audience,
+      sensitivity: audience === 'owner' ? 'high' : 'normal',
+      audienceBy: 'owner',
+      classifiedAt: Date.now()
+    };
     writeCharMemory(targetCharId, mem);
     return getCharacterMemoryView(targetCharId, null, globalCfg);
   }
@@ -1141,7 +1208,7 @@ function createCharacterStore({
         const oldText = mem.facts[idx].text;
         if (oldText === text) continue;
         const rawCat = String(raw?.category || mem.facts[idx].category).trim().toLowerCase();
-        mem.facts[idx] = {
+        mem.facts[idx] = dropStaleAudience({
           ...mem.facts[idx],
           text,
           category: VALID_CATEGORIES.has(rawCat) ? rawCat : mem.facts[idx].category,
@@ -1150,7 +1217,7 @@ function createCharacterStore({
             : mem.facts[idx].importance,
           date: dateStr || mem.facts[idx].date,
           updatedAt: now
-        };
+        });
         changes.push({ op: 'UPDATE', text, oldText });
       } else if (op === 'DELETE') {
         const idx = resolve(raw?.id);
@@ -1434,9 +1501,10 @@ function createCharacterStore({
           }
           if (updates.has(i)) {
             const u = updates.get(i);
+            const changedText = String(u.text || '').trim() !== origFacts[i].text;
             const merged = normalizeFact(
               {
-                ...origFacts[i],
+                ...(changedText ? dropStaleAudience(origFacts[i]) : origFacts[i]),
                 text: u.text,
                 category: u.category || origFacts[i].category,
                 importance: u.importance || origFacts[i].importance,
@@ -1518,6 +1586,8 @@ function createCharacterStore({
     updateCharacterFactById,
     deleteCharacterFactById,
     togglePinCharacterFactById,
+    applyAudienceLabels,
+    setFactAudience,
     deleteCharacterEpisode,
     clearCharacterEpisodes,
     applyConsolidationResult,

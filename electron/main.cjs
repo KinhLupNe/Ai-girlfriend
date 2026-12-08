@@ -24,6 +24,7 @@ const {
   MAX_WIN_WIDTH,
   MIN_WIN_HEIGHT,
   MAX_WIN_HEIGHT,
+  DATA_DIR,
   clampNum,
   clampWindowSize,
   generateBridgeToken,
@@ -431,6 +432,8 @@ async function runBackgroundExtraction(charId, convId, reason) {
       });
       extractionFailures.delete(key);
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
+      // New facts start unlabelled (`owner`): label them in the background.
+      maybeRunPrivacyClassification(charId);
     } else if (res && !res.ok && !res.skipped && charId && convId) {
       traceMemory('mem_extract', { state: 'error', error: String(res.reason || res.message || 'lỗi').slice(0, 80), summary: 'sẽ thử lại sau' });
       // Models busy / bad output: keep the cursor and try again later, backing off 5 → 15 → 60 min.
@@ -447,6 +450,36 @@ async function runBackgroundExtraction(charId, convId, reason) {
     telemetry.recordEvent('memory', `Auto-extraction error: ${err.message}`, 'warn');
     return { ok: false, error: err.message };
   }
+}
+
+// Who may hear each memory (stage 2.2L, spec §24.2): runs only once he has
+// someone under "Người thân", never twice at once (a request mid-run runs once
+// after). Logs counts only, never fact text.
+const privacyRunner = require('./services/privacyClassifier.cjs').createPrivacyRunner({
+  store: characterStore,
+  hasPeople: () => require('./services/peopleStore.cjs').createPeopleStore({ dataDir: DATA_DIR }).load().people.length > 0,
+  getCfg: () => loadEffectiveConfig(),
+  log: (counts, info) =>
+    telemetry.recordEvent(
+      'memory',
+      `Phân loại chuyện được kể: ${info?.pending || 0} mẩu chờ; chỉ anh ${counts.owner}, người nhà ${counts.family}, ai cũng được ${counts.anyone}`,
+      'info'
+    ),
+  onApplied: () => broadcastToWindows('memory:updated', memoryStore.loadMemory())
+});
+
+// After a fact extraction (charId) or, with no charId, for the active
+// character. The people IPC (task 10/12) calls this once when he adds his
+// first person, so the old memories get labelled then.
+function maybeRunPrivacyClassification(charId = null) {
+  setImmediate(() => {
+    privacyRunner.run(charId).then(
+      (res) => {
+        if (res && res.ok === false && res.error) telemetry.recordEvent('memory', 'Phân loại chuyện được kể lỗi', 'warn');
+      },
+      () => {}
+    );
+  });
 }
 
 // Called after every chat turn (Standard and Live). Extracts right away when
