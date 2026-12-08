@@ -58,6 +58,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
 | 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
 | 2.3b — Thiết kế lại cửa sổ Cài đặt | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [báo cáo](bao-cao/2026-12-08-2.3b-cai-dat-thiet-ke-lai.md) |
+| 2.3c — Cửa sổ luồng xử lý (xem từng bước của mỗi lượt) | | 📝 Kế hoạch xong, chờ anh duyệt | [thiết kế](superpowers/specs/2026-12-09-cua-so-luong-xu-ly-design.md) · [kế hoạch](superpowers/plans/2026-12-09-cua-so-luong-xu-ly.md) |
 | 2.4 — Tính năng lớn & Cloud | v2.0.0 | ⬜ Chưa làm | |
 
 **Ghi chú phiên bản:**
