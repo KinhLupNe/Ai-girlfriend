@@ -552,6 +552,14 @@ function applyConfig(nextCfg) {
 
 // Events & Controls
 chatInput.addEventListener('input', autoResizeInput);
+// Tell main he is typing (throttled), so Lym does not start talking over him.
+let lastTypingNotice = 0;
+chatInput.addEventListener('input', () => {
+  const now = Date.now();
+  if (now - lastTypingNotice < 5000) return;
+  lastTypingNotice = now;
+  window.lymAPI?.notifyTyping?.();
+});
 chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();

@@ -5,6 +5,7 @@ import { LiveAudioClient } from './voice/liveAudioClient.js';
 import { AudioQueue } from './voice/audioQueue.js';
 import { SentenceChunker } from './voice/sentenceChunker.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
+import { IdleLoop } from './proactive/idleLoop.js';
 
 const api = window.lymAPI;
 
@@ -1206,6 +1207,13 @@ async function init() {
   }
   await applyRuntimeConfig(initialCfg, true);
   await turnManager.sendText('', { isGreeting: true });
+  // Lym may start a conversation on her own later (stage 2.2I); main decides.
+  new IdleLoop({
+    api,
+    turnManager,
+    isLiveOn: () => isLiveModeActive,
+    isWatchOn: () => screenWatcher.active
+  }).start();
 }
 
 init();

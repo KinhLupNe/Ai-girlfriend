@@ -122,3 +122,20 @@ test('trạng thái: nói xong thì tăng đếm, chờ anh đáp, ghi chuyện 
   assert.equal(s.countToday, 1);
   assert.equal(s.day, '2026-12-09');
 });
+
+test('anh vừa gõ trong khung chat (60 giây) → coi là bận', () => {
+  assert.equal(reason({ typingRecently: true }), 'typing');
+});
+
+test('cấu hình chủ động: mặc định bật, Nhiều, không giờ yên lặng; giá trị lạ về mặc định', () => {
+  const { normalizeConfig } = require('../electron/services/configStore.cjs');
+  const d = normalizeConfig({});
+  assert.deepEqual(
+    [d.proactiveEnabled, d.proactiveFrequency, d.proactiveQuietStart, d.proactiveQuietEnd],
+    [true, 'nhieu', '', '']
+  );
+  const bad = normalizeConfig({ proactiveFrequency: 'xyz', proactiveQuietStart: '25:99', proactiveQuietEnd: 'abc', proactiveEnabled: 0 });
+  assert.deepEqual([bad.proactiveFrequency, bad.proactiveQuietStart, bad.proactiveQuietEnd, bad.proactiveEnabled], ['nhieu', '', '', false]);
+  const ok = normalizeConfig({ proactiveFrequency: 'it', proactiveQuietStart: '23:00', proactiveQuietEnd: '7:30' });
+  assert.deepEqual([ok.proactiveFrequency, ok.proactiveQuietStart, ok.proactiveQuietEnd], ['it', '23:00', '07:30']);
+});

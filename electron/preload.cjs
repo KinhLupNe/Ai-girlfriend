@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   getUsageSummary: () => ipcRenderer.invoke('usage:get'),
   getWellbeing: () => ipcRenderer.invoke('wellbeing:get'),
   tryProactive: (info) => ipcRenderer.invoke('proactive:try', info),
+  notifyTyping: () => ipcRenderer.send('chat:typing'),
   resetUsage: () => ipcRenderer.invoke('usage:reset'),
   onOpsNotice: (handler) => subscribe('ops:notice', handler),
 

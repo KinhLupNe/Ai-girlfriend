@@ -104,6 +104,11 @@ const DEFAULT_CONFIG = {
   visionIntervalSec: 20,
   visionDiffThreshold: 6,
   visionCooldownSec: 50,
+  // Lym starts a conversation on her own (stage 2.2I; he chose: on, often, no quiet hours).
+  proactiveEnabled: true,
+  proactiveFrequency: 'nhieu',
+  proactiveQuietStart: '',
+  proactiveQuietEnd: '',
   visionUseSeparateModel: false,
   visionModel: '',
 
@@ -233,6 +238,14 @@ function normalizeConfig(raw = {}) {
   if (!['off', 'ptt', 'vad'].includes(merged.micMode)) {
     merged.micMode = 'vad';
   }
+  merged.proactiveEnabled = Boolean(merged.proactiveEnabled);
+  if (!['it', 'vua', 'nhieu'].includes(merged.proactiveFrequency)) merged.proactiveFrequency = 'nhieu';
+  const hhmm = (v) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim());
+    return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+  };
+  merged.proactiveQuietStart = hhmm(merged.proactiveQuietStart);
+  merged.proactiveQuietEnd = hhmm(merged.proactiveQuietEnd);
   if (!['ondemand', 'smart', 'active'].includes(merged.visionMode)) {
     merged.visionMode = 'smart';
   }

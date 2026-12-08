@@ -903,6 +903,37 @@
                 </label>
               </div>
             </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Lym chủ động bắt chuyện</h2>
+              </div>
+              <p class="hint">Lúc anh ở máy mà không bận, Lym tự nhắn một câu, ưu tiên hỏi lại chuyện anh từng kể. Không nhắn khi anh đang gõ, đang chơi game hay xem phim toàn màn hình, hay tin trước chưa được trả lời.</p>
+              <div class="grid-2">
+                <label class="checkbox-field">
+                  <input id="cfg-proactive-enabled" type="checkbox" />
+                  <span>Cho Lym tự bắt chuyện</span>
+                </label>
+                <label class="field">
+                  <span>Tần suất</span>
+                  <select id="cfg-proactive-frequency">
+                    <option value="it">Ít (90–180 phút, tối đa 2 tin/ngày)</option>
+                    <option value="vua">Vừa (45–90 phút, tối đa 4 tin/ngày)</option>
+                    <option value="nhieu">Nhiều (20–45 phút, tối đa 6 tin/ngày)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Giờ yên lặng từ (để trống là không có)</span>
+                  <input id="cfg-proactive-quiet-start" type="time" />
+                </label>
+                <label class="field">
+                  <span>đến</span>
+                  <input id="cfg-proactive-quiet-end" type="time" />
+                </label>
+              </div>
+            </div>
           </section>
 
           <!-- XEM MÀN HÌNH -->

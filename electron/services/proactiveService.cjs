@@ -74,6 +74,7 @@ function canSpeak({
   lymBusy = false,
   liveOn = false,
   watchOn = false,
+  typingRecently = false,
   userSpokeSinceStart = false
 } = {}) {
   const no = (reason) => ({ ok: false, reason });
@@ -89,6 +90,8 @@ function canSpeak({
     return no('recent_chat');
   }
   if (lymBusy) return no('lym_busy');
+  // He is typing to her (chat window, last 60 seconds): wait for his line.
+  if (typingRecently) return no('typing');
   if (liveOn) return no('live');
   if (watchOn) return no('watching');
   if (idleSec < MIN_IDLE_SEC) return no('busy');

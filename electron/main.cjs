@@ -141,6 +141,9 @@ function broadcastToWindows(channel, payload) {
 // Last time he said something to Lym (chat). Lym only starts a conversation
 // after he has spoken once since the app opened (stage 2.2I).
 let lastUserTurnAt = 0;
+// Last time he typed in the chat window: Lym waits for his line (stage 2.2I).
+let lastTypingAt = 0;
+const TYPING_WINDOW_MS = 60 * 1000;
 function noteUserTurn() {
   lastUserTurnAt = Date.now();
   try {
@@ -1759,6 +1762,7 @@ function registerIpcHandlers() {
       lymBusy: Boolean(info.lymBusy) || activeTurnControllers.size > 0,
       liveOn: Boolean(info.liveOn),
       watchOn: Boolean(info.watchOn),
+      typingRecently: nowTs - lastTypingAt < TYPING_WINDOW_MS,
       userSpokeSinceStart: lastUserTurnAt > 0
     };
     let check = proactive.canSpeak(base);
@@ -1800,6 +1804,10 @@ function registerIpcHandlers() {
       telemetry.recordError({ module: 'proactive', message: err.message });
       return { spoke: false, reason: 'error', nextDelayMs };
     }
+  });
+
+  ipcMain.on('chat:typing', () => {
+    lastTypingAt = Date.now();
   });
 
   ipcMain.handle('wellbeing:get', () => require('./services/wellbeingStore.cjs').defaultStore().view(Date.now()));

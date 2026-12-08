@@ -552,6 +552,10 @@ function populateForm(cfg) {
   $('cfg-always-on-top').checked = Boolean(config.alwaysOnTop);
   $('cfg-chat-visible').checked = config.chatVisible !== false;
   $('cfg-look-cursor').checked = config.lookAtCursor !== false;
+  $('cfg-proactive-enabled').checked = config.proactiveEnabled !== false;
+  $('cfg-proactive-frequency').value = config.proactiveFrequency || 'nhieu';
+  $('cfg-proactive-quiet-start').value = config.proactiveQuietStart || '';
+  $('cfg-proactive-quiet-end').value = config.proactiveQuietEnd || '';
 
   // Tools & Opera Extension Bridge
   $('cfg-tools-enabled').checked = config.toolsEnabled !== false;
@@ -962,6 +966,10 @@ function gatherForm() {
     alwaysOnTop: $('cfg-always-on-top').checked,
     chatVisible: $('cfg-chat-visible').checked,
     lookAtCursor: $('cfg-look-cursor').checked,
+    proactiveEnabled: $('cfg-proactive-enabled').checked,
+    proactiveFrequency: $('cfg-proactive-frequency').value,
+    proactiveQuietStart: $('cfg-proactive-quiet-start').value,
+    proactiveQuietEnd: $('cfg-proactive-quiet-end').value,
 
     resilienceMaxRetries: Math.max(0, Math.min(3, Number($('cfg-resilience-retries').value) || 0)),
     llmFallbackEnabled: $('cfg-llm-fb-enabled').checked,
