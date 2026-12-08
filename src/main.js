@@ -7,6 +7,7 @@ import { SentenceChunker } from './voice/sentenceChunker.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
 import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
+import { showsOnHud } from './hud/hudPolicy.js';
 
 const api = window.lymAPI;
 
@@ -194,7 +195,7 @@ const turnManager = new TurnManager({
     const isVoiceTurn =
       state === TURN_STATES.LISTENING ||
       state === TURN_STATES.TRANSCRIBING ||
-      meta.source === 'voice';
+      showsOnHud(meta.source);
 
     if (state === TURN_STATES.LISTENING) {
       btnMic.classList.remove('vad-ready');
@@ -222,13 +223,13 @@ const turnManager = new TurnManager({
   },
   onUserMessage: (text, meta = {}) => {
     api.pushChatLive({ type: 'user', text, meta });
-    if (meta.source === 'voice') {
+    if (showsOnHud(meta.source)) {
       api.pushHudEvent({ type: 'user', text });
     }
   },
   onBubbleUpdate: (text, badge, meta = {}) => {
     const charName = config.characterName || 'Lym';
-    const isVoiceTurn = turnManager.activeSource === 'voice';
+    const isVoiceTurn = showsOnHud(turnManager.activeSource);
     if (meta.isPlaceholder) {
       if (text && text.includes('màn hình')) {
         const hint = `${charName} đang nhìn màn hình...`;
@@ -248,7 +249,7 @@ const turnManager = new TurnManager({
     showReplyBubble(text, badge, meta.turnId ?? 'proactive', voicePaced);
   },
   onAssistantFinal: (text, emotion, meta = {}) => {
-    if (turnManager.activeSource === 'voice') {
+    if (showsOnHud(turnManager.activeSource)) {
       api.pushHudEvent({ type: 'reply', text });
     }
     api.pushChatLive({
@@ -263,7 +264,7 @@ const turnManager = new TurnManager({
   },
   onBubbleFade: (ms) => {
     scheduleBubbleFade(ms);
-    if (turnManager.activeSource === 'voice') {
+    if (showsOnHud(turnManager.activeSource)) {
       api.pushHudEvent({ type: 'fade', delayMs: ms });
     }
   },

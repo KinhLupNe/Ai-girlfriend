@@ -1,5 +1,6 @@
 import './chat.css';
 import { TinRevealer, splitTins } from './tinPacing.js';
+import { isHiddenHistoryRow } from './historyFilter.js';
 
 const api = window.lymAPI;
 
@@ -213,7 +214,7 @@ function renderHistory(messages = []) {
     return;
   }
 
-  const visible = messages.slice(-60);
+  const visible = messages.filter((m) => !isHiddenHistoryRow(m)).slice(-60);
   let lastTs = 0;
   let lastDate = '';
 
