@@ -125,15 +125,15 @@ test('xin lỗi lúc bình thường không phải làm lành', () => {
   assert.deepEqual(r.events, []);
 });
 
-test('dỗi tự hết sau 12 giờ, và dịu xuống sau 3 lượt', () => {
+test('giận tự hết sau 12 giờ, nhưng không tự dịu sau 3 lượt', () => {
   const t0 = 1_000_000_000_000;
   const sulking = { state: 'sulking', since: t0, intensity: 1, sulkTurns: 1, cooldownUntil: 0 };
   let r = rm.advanceRelation(sulking, {}, t0 + 12 * H);
   assert.equal(r.rel.state, 'normal');
   assert.deepEqual(r.events, ['sulk_timeout']);
-  r = rm.advanceRelation({ ...sulking, sulkTurns: 2 }, {}, t0 + 60000);
+  r = rm.advanceRelation({ ...sulking, sulkTurns: 5 }, {}, t0 + 60000);
   assert.equal(r.rel.state, 'sulking');
-  assert.ok(r.rel.intensity <= 0.3, String(r.rel.intensity));
+  assert.ok(r.rel.intensity > 0.9, String(r.rel.intensity));
 });
 
 test('nhận ra lời xin lỗi và lúc anh buồn', () => {
@@ -156,7 +156,7 @@ test('câu nhắc trong prompt: theo tính cách, không có chữ số', () => 
     }
   }
   assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'tsundere').includes('chối'));
-  assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'sweet').includes('tủi'));
+  assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'sweet').includes('ít nói'));
   assert.ok(rm.relationPromptLine({ ...NORMAL, state: 'sulking', intensity: 1 }, 'funny').includes('đùa'));
 });
 
@@ -177,4 +177,28 @@ test('turnValence tính cả việc Lym có thích lượt đó không', () => {
   assert.equal(rm.turnValence({ warm: true, lymFeeling: 1 }), 1);
   assert.equal(rm.turnValence({ hostile: true, lymFeeling: -1 }), -2);
   assert.equal(rm.turnValence({ lymFeeling: -1, isFarewell: true }), 0);
+});
+
+test('làm lành: nhận nhiều kiểu chứ không chỉ "xin lỗi"', () => {
+  for (const s of ['thôi mà, đừng giận nữa', 'anh thương em mà', 'anh không cố ý', 'làm lành nhé em', 'mình làm hoà đi']) {
+    assert.equal(rm.detectApology(s), true, s);
+  }
+  assert.equal(rm.detectApology('thôi anh đi ngủ đây'), false);
+});
+
+test('gắt lây: câu cộc ngắn; không tính câu dài, câu ấm, câu xúc phạm', () => {
+  for (const s of ['kệ anh', 'biết rồi', 'nói mãi', 'đừng hỏi nữa', 'để anh yên', 'lại nữa à']) {
+    assert.equal(rm.detectSnap(s), true, s);
+  }
+  assert.equal(rm.detectSnap('anh biết rồi, cảm ơn em', { warm: true }), false);
+  assert.equal(rm.detectSnap('công việc phiền quá'), false);
+  assert.equal(rm.detectSnap('kệ anh đi em ơi hôm nay anh muốn ngồi một mình nghe nhạc thôi'), false);
+  assert.equal(rm.detectSnap('im đi', { hostile: true }), false);
+  assert.equal(rm.SNAPS_TO_ANGER, 3);
+});
+
+test('câu giận của sweet: ít nói, không đòi dỗ', () => {
+  const line = rm.relationPromptLine({ state: 'sulking', intensity: 1 }, 'sweet');
+  assert.ok(line.includes('ít nói hẳn'));
+  assert.ok(!line.includes('mong anh dỗ'));
 });
