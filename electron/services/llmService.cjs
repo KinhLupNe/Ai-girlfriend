@@ -225,7 +225,9 @@ function parseStreamingCompleteText(rawText) {
     .trim();
 
   return {
-    reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
+    // Stand-in when the model wrote nothing (possibly its safety filter): gentle,
+    // never "Hử? … nói lại xem nào", which sounded dismissive after a sad line.
+    reply: text || 'Em đây, em vẫn đang nghe anh. Anh kể thêm cho em nghe nhé.',
     // The model wrote nothing but tags (the reply above is only a stand-in).
     empty: !text,
     emotion,

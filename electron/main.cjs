@@ -1449,18 +1449,24 @@ function registerIpcHandlers() {
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
     if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
 
+    // One automatic retry when the model servers are overloaded or slow, but
+    // only if nothing was shown or done yet (no text streamed, no tool run).
+    const llmErrors = require('./services/llmErrors.cjs');
+    let streamedOrActed = false;
     try {
-      const result = await llmService.streamChatTurn({
+      const result = await llmErrors.withOneRetry(() => llmService.streamChatTurn({
         turnId,
         payload,
         cfg,
         signal: controller.signal,
         onDelta: (delta) => {
+          streamedOrActed = true;
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai:stream-chunk', { turnId, delta });
           }
         },
         onToolEvent: (evt) => {
+          streamedOrActed = true;
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai:tool-event', evt);
           }
@@ -1476,6 +1482,14 @@ function registerIpcHandlers() {
         onVrmAction: (action) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
+          }
+        }
+      }), {
+        canRetry: () => !streamedOrActed && !controller.signal.aborted,
+        onRetry: (kind) => {
+          telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
+          if (hudWindow && !hudWindow.isDestroyed()) {
+            hudWindow.webContents.send('hud:event', { type: 'toast', text: '⏳ Máy chủ AI đang bận, em thử lại một lần nhé…', ms: 6000 });
           }
         }
       });
@@ -1496,7 +1510,9 @@ function registerIpcHandlers() {
         return { ok: false, aborted: true, turnId };
       }
       telemetry.recordError({ module: 'llm', message: err.message });
-      return { ok: false, error: err.message, turnId };
+      // A sentence he understands; the technical detail stays in the log.
+      const kind = llmErrors.classifyLlmError(err.message);
+      return { ok: false, error: llmErrors.friendlyLlmError(kind), friendly: true, errorKind: kind, turnId };
     } finally {
       activeTurnControllers.delete(turnId);
     }

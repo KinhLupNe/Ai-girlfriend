@@ -99,3 +99,10 @@ test('rà soát: anh chào tạm biệt thì không hỏi thêm, không góp chu
   assert.match(core.TURN_RHYTHM, /chào tạm biệt/);
   assert.match(core.snippetBlock(core.ownSnippets('sweet')[0]), /tạm biệt/);
 });
+
+test('thử thật: "chẳng ai cần anh" không được kéo ra mẩu về "AI"; "kể cả" không kéo ra mẩu tò mò', () => {
+  const a = core.pickSnippet({ personality: 'sweet', userText: 'chắc anh biến mất luôn cho rồi, chẳng ai cần anh', opinions: [], recentIds: [], turnIndex: 1 });
+  assert.notEqual(a?.id, 'nghi_ai_khac');
+  const b = core.pickSnippet({ personality: 'sweet', userText: 'kể cả hôm nay anh cũng đi làm', opinions: [], recentIds: [], turnIndex: 1 });
+  assert.notEqual(b?.id, 'tat_to_mo');
+});

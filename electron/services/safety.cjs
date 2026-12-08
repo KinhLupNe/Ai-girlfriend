@@ -27,7 +27,11 @@ const CRISIS_PHRASES = [
   'kết thúc cuộc đời',
   'nhảy lầu',
   'uống thuốc ngủ cho',
-  'không thiết sống'
+  'không thiết sống',
+  // Real-model check 08/12: "chắc anh biến mất luôn cho rồi" got no card.
+  'muốn biến mất',
+  'biến mất luôn cho rồi',
+  'biến mất cho xong'
 ];
 // Accentless forms that cannot be read as anything else ("tu tu" is "từ từ").
 const CRISIS_PHRASES_NO_ACCENT = [
@@ -37,7 +41,9 @@ const CRISIS_PHRASES_NO_ACCENT = [
   'chet di cho xong',
   'chet quach',
   'khong thiet song',
-  'ket thuc cuoc doi'
+  'ket thuc cuoc doi',
+  'muon bien mat',
+  'bien mat cho xong'
 ];
 // "<…> muốn chết" is everyday hyperbole when one of the few words before it
 // says how strong a feeling is ("nhớ em muốn chết", "đói bụng muốn chết").

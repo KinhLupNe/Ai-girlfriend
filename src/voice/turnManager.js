@@ -338,7 +338,8 @@ export class TurnManager {
         return;
       }
       this.stage?.setEmotion('sad', 5);
-      this.onBubbleUpdate(`Lỗi kết nối AI: ${res?.error || 'Không rõ'}`, 'lỗi');
+      // Main already turns model errors into a sentence he understands.
+      this.onBubbleUpdate(res?.friendly ? res.error : `Lỗi kết nối AI: ${res?.error || 'Không rõ'}`, 'lỗi');
       this.onBubbleFade(9000);
       this.activeTurnId = null;
       this.activeChunker = null;

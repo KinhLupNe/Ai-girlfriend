@@ -57,11 +57,12 @@ const DOWN_CUES = new Set(['tu_che', 'bi_che']);
 const TAG_RE = /\[\s*anh\s*:([^\]]*)\]/i;
 const TAG_RE_ALL = /\s*\[\s*anh\s*:[^\]]*\]\s*/gi;
 
+// Kept short (08/12/2026: about half the earlier length) — it rides on every turn.
 const APPRAISAL_INSTRUCTION = [
-  '- Dòng cuối cùng BẮT BUỘC là 1 tag em tự chấm câu VỪA RỒI của anh, không đọc ra: [anh:<trạng thái>|<tình huống>]. Đọc theo ý anh muốn nói, kể cả khi anh gõ sai, gõ không dấu, viết tắt hay nói vòng.',
-  `- Trạng thái (chọn 1): ${STATES.join(', ')}. khung_hoang = anh có ý muốn chết, muốn biến mất, muốn làm hại bản thân, kể cả nói vòng, ẩn ý hay gõ sai ("không muốn sống nưax"). KHÔNG phải khung_hoang: câu nói quá thường ngày ("mệt muốn chết", "chết cười", "nhớ em muốn chết"), hay kể chuyện người khác, chuyện phim.`,
-  `- Tình huống (0–3 cái, cách nhau dấu phẩy, không có thì để trống): ${CUES.join(', ')}. gat = anh gắt, cáu với em; xuc_pham = anh chửi, hạ thấp em; am_ap = anh nói ngọt, yêu thương; tu_che = anh tự chê mình; bi_che = anh bị người khác chê, mắng. hen_sau = anh đang bận, hẹn nói chuyện sau (anh nói rõ bao lâu thì ghi số phút hen_sau=120, nói rõ giờ thì hen_sau=21:00); dung_nhan = anh bảo hôm nay đừng tự nhắn nữa, để anh yên; ru_noi_chuyen = anh rủ em nói chuyện, muốn tán gẫu; ngoi_cung = anh muốn em ngồi cùng, nói chuyện phiếm lúc anh làm việc.`,
-  '- Ví dụ: [anh:buon|bi_che] hoặc [anh:binh_thuong|xin_loi] hoặc [anh:vui|].'
+  '- Cuối câu trả lời BẮT BUỘC có 1 tag ẩn em chấm câu vừa rồi của anh: [anh:<trạng thái>|<tình huống>]. Đọc theo ý, kể cả khi anh gõ sai, không dấu, nói vòng.',
+  `- Trạng thái (1): ${STATES.join(', ')}. khung_hoang = có ý muốn chết, muốn biến mất, tự hại, kể cả ẩn ý hay gõ sai; không tính nói quá ("mệt muốn chết", "chết cười") hay chuyện người khác, chuyện phim.`,
+  `- Tình huống (0–3, phẩy, có thể trống): ${CUES.join(', ')}. gat: cáu với em; xuc_pham: chửi em; am_ap: nói ngọt; tu_che/bi_che: tự chê/bị chê; hen_sau: bận, hẹn nói sau (hen_sau=120 là số phút, hen_sau=21:00 là giờ); dung_nhan: bảo đừng tự nhắn nữa; ru_noi_chuyen: rủ tán gẫu; ngoi_cung: muốn em ngồi cùng lúc làm việc.`,
+  '- VD: [anh:buon|bi_che], [anh:vui|].'
 ].join('\n');
 
 const slug = (s) =>
