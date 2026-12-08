@@ -16,6 +16,9 @@ const LEVEL_RANK = { owner: 0, family: 1, anyone: 2 };
 const MAX_BATCH = 20;
 const MAX_TOKENS = 500;
 const MAX_FACT_CHARS = 300;
+// A fact the model leaves out this many times is labelled `owner` for good,
+// so it is not sent again and again (free quota, he decided).
+const MAX_CLASSIFY_ATTEMPTS = 3;
 
 // Owner-only topics (§24.1, words of §24.2). Matching is on whole words or
 // phrases, never raw substrings:
@@ -35,7 +38,8 @@ const MAX_FACT_CHARS = 300;
 //   "vay muon" (vậy muốn), "cong an" (công ăn việc làm), "bi kien" (bị kiến cắn),
 //   "bi phat" (bị phát hiện), "tang luong" (tăng lượng); "kỷ luật" alone is praise.
 // Kept although rare look-alikes exist (closing too much is the safe side):
-//   "tra no" (trả nó), "nghi viec" (nghĩ việc), "vay tien" (vậy tiền).
+//   "tra no" (trả nó), "nghi viec" (nghĩ việc), "vay tien" (vậy tiền),
+//   "chong cu" (chống cự), "vo cu" (vở cũ).
 // Bare "vay" is in ACCENT_TEXT_ONLY: it counts only in a text that carries
 // diacritics, where "vậy" would have been written with its marks.
 const SENSITIVE_TERMS = [
@@ -58,6 +62,9 @@ const SENSITIVE_TERMS = [
   'người yêu cũ', 'nguoi yeu cu', 'ny cũ', 'ny cu', 'bồ cũ', 'chia tay', 'người yêu', 'nguoi yeu',
   'thất tình', 'ngoại tình', 'ngoai tinh', 'ly hôn', 'ly hon', 'hẹn hò', 'hen ho', 'ghen', 'crush',
   'yêu em', 'yeu em', 'nhớ em', 'nho em',
+  'bạn gái cũ', 'ban gai cu', 'bạn trai cũ', 'ban trai cu', 'vợ cũ', 'vo cu', 'chồng cũ', 'chong cu',
+  // confiding, stress, failing an exam
+  'tâm sự', 'tam su', 'áp lực', 'ap luc', 'căng thẳng', 'cang thang', 'stress', 'thi trượt', 'thi truot',
   // quarrels, conflict (family too)
   'cãi nhau', 'cai nhau', 'cãi', 'cãi lộn', 'mâu thuẫn', 'mau thuan', 'giận', 'giận nhau', 'gian nhau',
   'xích mích', 'xich mich', 'đánh nhau', 'danh nhau', 'bất hòa', 'bất hoà', 'bat hoa', 'to tiếng', 'to tieng',
@@ -199,9 +206,13 @@ function defaultLlmCaller(cfg = {}) {
 
 // Map<factId, { audience, sensitivity }> for the facts decided. Facts the guard
 // catches are `owner` without a model call (the guard would override the model
-// anyway, so sending them only spends tokens). A failed batch is left out:
-// those facts stay unlabelled (`owner`) until the next run.
-async function classifyFacts({ facts = [], llmCaller = null, batchSize = MAX_BATCH, cfg = {} } = {}) {
+// anyway, so sending them only spends tokens). The first failed batch (models
+// busy, 429, throw) stops the run: no more calls on a spent quota; the facts
+// not reached stay unlabelled (`owner`) until the next run. A fact the model
+// left out of an answered batch goes into `omitted` (ids), unless it already
+// was left out MAX_CLASSIFY_ATTEMPTS - 1 times (`classifyAttempts`): then it is
+// decided `owner`.
+async function classifyFacts({ facts = [], llmCaller = null, batchSize = MAX_BATCH, cfg = {}, omitted = null } = {}) {
   const caller = typeof llmCaller === 'function' ? llmCaller : defaultLlmCaller(cfg);
   const size = Math.max(1, Math.min(MAX_BATCH, Math.round(Number(batchSize) || MAX_BATCH)));
   const out = new Map();
@@ -217,16 +228,24 @@ async function classifyFacts({ facts = [], llmCaller = null, batchSize = MAX_BAT
     const shortToReal = new Map(batch.map((f, j) => [`f${j + 1}`, f]));
     try {
       const res = await caller({ messages: buildClassifyMessages([...shortToReal].map(([id, f]) => ({ id, text: f.text }))) });
-      if (!res || res.ok === false) continue;
+      if (!res || res.ok === false) break;
       const content = typeof res === 'string' ? res : res.content || '';
-      for (const [sid, level] of parseClassification(content, [...shortToReal.keys()])) {
-        const f = shortToReal.get(sid);
-        // The guard runs after the model too (spec §24.2): it can only lower.
-        const audience = keywordGuard(f.text) ? 'owner' : level;
-        out.set(f.id, { audience, sensitivity: audience === 'owner' ? 'high' : 'normal' });
+      const answered = parseClassification(content, [...shortToReal.keys()]);
+      for (const [sid, f] of shortToReal) {
+        const level = answered.get(sid);
+        if (level) {
+          // The guard runs after the model too (spec §24.2): it can only lower.
+          const audience = keywordGuard(f.text) ? 'owner' : level;
+          out.set(f.id, { audience, sensitivity: audience === 'owner' ? 'high' : 'normal' });
+        } else if ((Math.max(0, Math.round(Number(f.classifyAttempts) || 0)) + 1) >= MAX_CLASSIFY_ATTEMPTS) {
+          out.set(f.id, { audience: 'owner', sensitivity: 'high' });
+        } else if (Array.isArray(omitted)) {
+          omitted.push(f.id);
+        }
       }
     } catch {
-      // a failed batch writes nothing
+      // a failed batch writes nothing, and no further batch is sent
+      break;
     }
   }
   return out;
@@ -244,8 +263,10 @@ function createPrivacyRunner({ store, hasPeople, getCfg = () => ({}), llmCaller 
     const view = store.getCharacterMemoryView(charId || null, null, cfg);
     const pending = (Array.isArray(view?.facts) ? view.facts : []).filter(needsClassification);
     if (pending.length === 0) return { ok: true, skipped: 'nothing_pending' };
-    const labels = await classifyFacts({ facts: pending, llmCaller, batchSize, cfg });
+    const omitted = [];
+    const labels = await classifyFacts({ facts: pending, llmCaller, batchSize, cfg, omitted });
     const textById = new Map(pending.map((f) => [f.id, f.text]));
+    if (omitted.length > 0) store.noteClassifyMisses(view.characterId, omitted);
     // The text each label was made for: a fact edited meanwhile is skipped.
     const stamped = new Map([...labels].map(([id, l]) => [id, { ...l, text: textById.get(id) }]));
     const res = stamped.size > 0 ? store.applyAudienceLabels(view.characterId, stamped) : { applied: 0 };
@@ -263,7 +284,7 @@ function createPrivacyRunner({ store, hasPeople, getCfg = () => ({}), llmCaller 
         // ignore
       }
     }
-    return { ok: true, pending: pending.length, classified: labels.size, applied: res.applied || 0, counts };
+    return { ok: true, pending: pending.length, classified: labels.size, applied: res.applied || 0, omitted: omitted.length, counts };
   }
 
   function start(charId) {
@@ -308,6 +329,7 @@ function createPrivacyRunner({ store, hasPeople, getCfg = () => ({}), llmCaller 
 
 module.exports = {
   LEVELS,
+  MAX_CLASSIFY_ATTEMPTS,
   SENSITIVE_TERMS,
   keywordGuard,
   isEligible,

@@ -61,6 +61,7 @@ function dropStaleAudience(fact) {
   if (!fact || fact.audienceBy !== 'lym') return fact;
   const next = { ...fact, audience: 'owner', sensitivity: 'high', classifiedAt: 0 };
   delete next.audienceBy;
+  delete next.classifyAttempts;
   return next;
 }
 
@@ -257,7 +258,9 @@ function createCharacterStore({
       // Who set `audience` (§24.2): 'lym' (background labelling) or 'owner'
       // (by hand, never re-labelled). Absent = nobody yet.
       ...(VALID_AUDIENCE_BY.has(f?.audienceBy) ? { audienceBy: f.audienceBy } : {}),
-      classifiedAt: Number.isFinite(f?.classifiedAt) && f.classifiedAt > 0 ? f.classifiedAt : 0
+      classifiedAt: Number.isFinite(f?.classifiedAt) && f.classifiedAt > 0 ? f.classifiedAt : 0,
+      // How many answered batches left this fact out (kept only while > 0).
+      ...(Number.isInteger(f?.classifyAttempts) && f.classifyAttempts > 0 ? { classifyAttempts: Math.min(f.classifyAttempts, 99) } : {})
     };
   }
 
@@ -1116,10 +1119,32 @@ function createCharacterStore({
       const audience = VALID_AUDIENCES.has(label.audience) ? label.audience : 'owner';
       const sensitivity = audience === 'owner' ? 'high' : VALID_SENSITIVITIES.has(label.sensitivity) ? label.sensitivity : 'high';
       mem.facts[idx] = { ...fact, audience, sensitivity, audienceBy: 'lym', classifiedAt: now };
+      delete mem.facts[idx].classifyAttempts;
       applied += 1;
     }
     if (applied > 0) writeCharMemory(targetCharId, mem);
     return { applied };
+  }
+
+  // Facts an answered classify batch left out: one more attempt each. The
+  // classifier labels a fact `owner` once it was left out too often.
+  function noteClassifyMisses(charId, ids) {
+    if (!charId || !characterExists(charId)) return { noted: 0, skipped: 'character_missing' };
+    const list = Array.isArray(ids) ? ids : [];
+    if (list.length === 0) return { noted: 0 };
+    const targetCharId = sanitizeId(charId);
+    const mem = readCharMemory(targetCharId);
+    let noted = 0;
+    for (const id of list) {
+      const idx = findFactIndex(mem, id);
+      if (idx === -1) continue;
+      const fact = mem.facts[idx];
+      if (fact.audienceBy === 'owner' || fact.classifiedAt) continue;
+      mem.facts[idx] = { ...fact, classifyAttempts: (Number(fact.classifyAttempts) || 0) + 1 };
+      noted += 1;
+    }
+    if (noted > 0) writeCharMemory(targetCharId, mem);
+    return { noted };
   }
 
   // He sets who may hear a fact (Settings → Lym's memory, spec §24.3). Opening
@@ -1139,6 +1164,7 @@ function createCharacterStore({
       audienceBy: 'owner',
       classifiedAt: Date.now()
     };
+    delete mem.facts[idx].classifyAttempts;
     writeCharMemory(targetCharId, mem);
     return getCharacterMemoryView(targetCharId, null, globalCfg);
   }
@@ -1183,7 +1209,9 @@ function createCharacterStore({
       if (!realId) return -1;
       return mem.facts.findIndex((f) => f.id === realId);
     };
-    const isLocked = (f) => f.pinned || f.source === 'user';
+    // A fact he labelled by hand is his too: the background never rewrites or
+    // deletes it (a new text would keep his old `audience`, spec §24.2).
+    const isLocked = (f) => f.pinned || f.source === 'user' || f.audienceBy === 'owner';
 
     for (const raw of Array.isArray(ops) ? ops : []) {
       const op = String(raw?.op || '').trim().toUpperCase();
@@ -1468,8 +1496,9 @@ function createCharacterStore({
           const validIdx = idx >= 0;
 
           if (kind === 'UPDATE' && validIdx) {
-            // Anti-poisoning guard: never auto-overwrite pinned facts
-            if (origFacts[idx]?.pinned) continue;
+            // Anti-poisoning guard: never auto-overwrite pinned facts, nor one he
+            // labelled by hand (its audience would carry over to a new text).
+            if (origFacts[idx]?.pinned || origFacts[idx]?.audienceBy === 'owner') continue;
             const nextText = String(op.text || '').trim();
             if (!nextText) continue;
             updates.set(idx, {
@@ -1478,8 +1507,8 @@ function createCharacterStore({
               importance: op.importance
             });
           } else if (kind === 'DELETE' && validIdx) {
-            // Anti-poisoning guard: never auto-delete pinned facts
-            if (origFacts[idx]?.pinned) continue;
+            // Anti-poisoning guard: never auto-delete pinned or hand-labelled facts
+            if (origFacts[idx]?.pinned || origFacts[idx]?.audienceBy === 'owner') continue;
             toDelete.add(idx);
           } else if (kind === 'ADD') {
             const addText = String(op.text || '').trim();
@@ -1587,6 +1616,7 @@ function createCharacterStore({
     deleteCharacterFactById,
     togglePinCharacterFactById,
     applyAudienceLabels,
+    noteClassifyMisses,
     setFactAudience,
     deleteCharacterEpisode,
     clearCharacterEpisodes,

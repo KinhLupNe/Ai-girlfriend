@@ -53,7 +53,24 @@ const MUST_CLOSE = [
   'anh không thích đảng nào',
   'anh bị công an phạt',
   'anh giấu bố mẹ chuyện này',
-  'anh tra no ngan hang moi thang'
+  'anh tra no ngan hang moi thang',
+  'anh vẫn nhắn tin với bạn gái cũ',
+  'anh van nhan tin voi ban gai cu',
+  'em gái anh gặp lại bạn trai cũ',
+  'ban trai cu cua em gai anh',
+  'anh gặp lại vợ cũ',
+  'anh gap lai vo cu',
+  'chồng cũ của chị anh',
+  'chong cu cua chi anh',
+  'anh hay tâm sự với em lúc khuya',
+  'anh hay tam su voi em',
+  'anh đang bị áp lực doanh số',
+  'anh bi ap luc lam',
+  'dạo này anh căng thẳng',
+  'dao nay anh cang thang',
+  'anh bị stress vì deadline',
+  'anh vừa thi trượt bằng lái',
+  'anh vua thi truot'
 ];
 
 const MAY_OPEN = [
@@ -111,6 +128,8 @@ test('keywordGuard: viết hoa, dấu câu, Unicode dựng sẵn hay tổ hợp 
 
 test('SENSITIVE_TERMS có các từ của thiết kế 24.2, cả có dấu và không dấu', () => {
   const must = [
+    'bạn gái cũ', 'ban gai cu', 'bạn trai cũ', 'ban trai cu', 'vợ cũ', 'vo cu', 'chồng cũ', 'chong cu', 'tâm sự', 'tam su',
+    'áp lực', 'ap luc', 'căng thẳng', 'cang thang', 'stress', 'thi trượt', 'thi truot',
     'bệnh', 'thuốc', 'trầm cảm', 'nợ', 'vay', 'lương', 'cãi nhau', 'chia tay', 'người yêu cũ', 'bị mắng', 'nghỉ việc', 'rượu', 'kín', 'đừng nói',
     'tram cam', 'cai nhau', 'chia tay', 'nguoi yeu cu', 'bi mang', 'nghi viec', 'ruou', 'uong thuoc', 'dung noi voi'
   ];
@@ -248,7 +267,7 @@ test('classifyFacts: llmCaller ném lỗi → Map rỗng', async () => {
   assert.equal(res.size, 0);
 });
 
-test('classifyFacts: chuỗi model bận (ok:false) → không ghi; lô sau vẫn chạy', async () => {
+test('classifyFacts: chuỗi model bận (ok:false) ở lô đầu → dừng, không gọi lô sau, không ghi', async () => {
   let n = 0;
   const llmCaller = async ({ messages }) => {
     n += 1;
@@ -257,24 +276,59 @@ test('classifyFacts: chuỗi model bận (ok:false) → không ghi; lô sau vẫ
     const ids = [...user.matchAll(/^(f\d+): /gm)].map((m) => m[1]);
     return { ok: true, content: JSON.stringify(ids.map((id) => ({ id, muc: 'family' }))) };
   };
-  const facts = Array.from({ length: 25 }, (_, i) => ({ id: `x${i}`, text: `Anh thích món số ${i}` }));
-  const res = await classifyFacts({ facts, llmCaller });
-  assert.equal(n, 2);
-  assert.equal(res.size, 5);
-  assert.equal(res.has('x0'), false);
-  assert.equal(res.get('x24').audience, 'family');
+  const facts = Array.from({ length: 45 }, (_, i) => ({ id: `x${i}`, text: `Anh thích món số ${i}` }));
+  const omitted = [];
+  const res = await classifyFacts({ facts, llmCaller, omitted });
+  assert.equal(n, 1);
+  assert.equal(res.size, 0);
+  assert.deepEqual(omitted, []);
 });
 
-test('classifyFacts: mẩu model bỏ sót thì chưa phân loại (không có trong Map)', async () => {
+test('classifyFacts: lô hai ném lỗi (429) → dừng, lô ba không gọi; lô một vẫn giữ', async () => {
+  let n = 0;
+  const llmCaller = async ({ messages }) => {
+    n += 1;
+    if (n === 2) throw new Error('429');
+    const user = messages[messages.length - 1].content;
+    const ids = [...user.matchAll(/^(f\d+): /gm)].map((m) => m[1]);
+    return { ok: true, content: JSON.stringify(ids.map((id) => ({ id, muc: 'family' }))) };
+  };
+  const facts = Array.from({ length: 45 }, (_, i) => ({ id: `x${i}`, text: `Anh thích món số ${i}` }));
+  const res = await classifyFacts({ facts, llmCaller });
+  assert.equal(n, 2);
+  assert.equal(res.size, 20);
+  assert.equal(res.has('x20'), false);
+});
+
+test('classifyFacts: mẩu model bỏ sót thì chưa phân loại, vào danh sách omitted', async () => {
   const llmCaller = async () => ({ ok: true, content: '[{"id":"f1","muc":"family"}]' });
+  const omitted = [];
   const res = await classifyFacts({
     facts: [
       { id: 'a', text: 'Anh thích đá bóng' },
       { id: 'b', text: 'Anh thích mèo' }
     ],
-    llmCaller
+    llmCaller,
+    omitted
   });
   assert.deepEqual([...res.keys()], ['a']);
+  assert.deepEqual(omitted, ['b']);
+});
+
+test('classifyFacts: mẩu đã bị bỏ sót 2 lần, lần 3 bỏ sót nữa → owner/high', async () => {
+  const llmCaller = async () => ({ ok: true, content: '[]' });
+  const omitted = [];
+  const res = await classifyFacts({
+    facts: [
+      { id: 'a', text: 'Anh thích đá bóng', classifyAttempts: 2 },
+      { id: 'b', text: 'Anh thích mèo', classifyAttempts: 1 }
+    ],
+    llmCaller,
+    omitted
+  });
+  assert.deepEqual(res.get('a'), { audience: 'owner', sensitivity: 'high' });
+  assert.equal(res.has('b'), false);
+  assert.deepEqual(omitted, ['b']);
 });
 
 test('classifyFacts: mẩu dính từ khoá không tốn lượt gọi', async () => {
@@ -425,6 +479,87 @@ test('sửa chữ một mẩu Lym đã dán nhãn → về owner, chưa phân lo
   assert.equal(b.audienceBy, 'owner');
 });
 
+test('mẩu anh đặt tay bị khoá với lượt trích nền: UPDATE và DELETE đều bỏ qua', () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [
+    mkFact({ id: 'a', text: 'Anh thích mèo', source: 'auto', audience: 'anyone', sensitivity: 'normal', audienceBy: 'owner', classifiedAt: 5 }),
+    mkFact({ id: 'b', text: 'Anh thích chó', source: 'auto', audience: 'family', sensitivity: 'normal', audienceBy: 'owner', classifiedAt: 5 })
+  ]);
+  const res = ctx.store.applyFactOps({
+    charId: ctx.charId,
+    ops: [
+      { op: 'UPDATE', id: 's1', text: 'Anh đang nợ thẻ tín dụng' },
+      { op: 'DELETE', id: 's2' }
+    ],
+    shortIdMap: { s1: 'a', s2: 'b' }
+  });
+  assert.equal(res.applied, 0);
+  const [a, b] = factsOf(ctx);
+  assert.equal(a.text, 'Anh thích mèo');
+  assert.equal(a.audience, 'anyone');
+  assert.equal(a.audienceBy, 'owner');
+  assert.equal(b.text, 'Anh thích chó');
+  assert.equal(b.audience, 'family');
+});
+
+test('mẩu anh đặt tay bị khoá với lượt nén trí nhớ: UPDATE và DELETE đều bỏ qua', () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [
+    mkFact({ id: 'a', text: 'Anh thích mèo', source: 'auto', audience: 'anyone', sensitivity: 'normal', audienceBy: 'owner', classifiedAt: 5 }),
+    mkFact({ id: 'b', text: 'Anh thích chó', source: 'auto', audience: 'family', sensitivity: 'normal', audienceBy: 'owner', classifiedAt: 5 }),
+    mkFact({ id: 'c', text: 'Anh thích cá', source: 'auto' })
+  ]);
+  const res = ctx.store.applyConsolidationResult(
+    {
+      charId: ctx.charId,
+      factIdSnapshot: ['a', 'b', 'c'],
+      factOps: [
+        { op: 'UPDATE', index: 0, text: 'Anh đang nợ thẻ tín dụng' },
+        { op: 'DELETE', index: 1 },
+        { op: 'UPDATE', index: 2, text: 'Anh thích cá kho' }
+      ]
+    },
+    ctx.cfg
+  );
+  assert.equal(res.opsApplied, 1);
+  const [a, b, c] = factsOf(ctx);
+  assert.equal(a.text, 'Anh thích mèo');
+  assert.equal(a.audience, 'anyone');
+  assert.equal(a.audienceBy, 'owner');
+  assert.equal(b.text, 'Anh thích chó');
+  assert.equal(b.audience, 'family');
+  assert.equal(c.text, 'Anh thích cá kho');
+});
+
+test('anh sửa tay mẩu anh đã đặt nhãn: vẫn sửa được, nhãn giữ', () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [mkFact({ id: 'a', text: 'Anh thích mèo', audience: 'anyone', sensitivity: 'normal', audienceBy: 'owner', classifiedAt: 5 })]);
+  ctx.store.updateCharacterFactById('a', 'Anh rất thích mèo', ctx.charId, ctx.cfg);
+  const a = factsOf(ctx)[0];
+  assert.equal(a.text, 'Anh rất thích mèo');
+  assert.equal(a.audience, 'anyone');
+  assert.equal(a.audienceBy, 'owner');
+});
+
+test('classifyAttempts: lưu khi > 0, giá trị lạ thì bỏ; ghi nhãn thì xoá', () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [
+    mkFact({ id: 'a', text: 'A', classifyAttempts: 2 }),
+    mkFact({ id: 'b', text: 'B', classifyAttempts: 'x' }),
+    mkFact({ id: 'c', text: 'C', classifyAttempts: 0 })
+  ]);
+  let [a, b, c] = factsOf(ctx);
+  assert.equal(a.classifyAttempts, 2);
+  assert.equal('classifyAttempts' in b, false);
+  assert.equal('classifyAttempts' in c, false);
+  ctx.store.noteClassifyMisses(ctx.charId, ['a', 'b', 'zzz']);
+  [a, b] = factsOf(ctx);
+  assert.equal(a.classifyAttempts, 3);
+  assert.equal(b.classifyAttempts, 1);
+  ctx.store.applyAudienceLabels(ctx.charId, new Map([['a', { audience: 'family', sensitivity: 'normal' }]]));
+  assert.equal('classifyAttempts' in factsOf(ctx)[0], false);
+});
+
 // ---- background runner (main wiring) ----
 
 function runnerFor(ctx, { people = true, llmCaller } = {}) {
@@ -510,6 +645,41 @@ test('runner: không chạy song song hai lần; lượt gọi tới giữa ch�
   assert.equal(maxInFlight, 1);
   assert.equal(calls, 1);
   assert.equal(factsOf(ctx)[0].audience, 'family');
+});
+
+test('runner: model bỏ sót một mẩu 3 lần → owner/high do Lym chọn, không gửi lại nữa', async () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [mkFact({ id: 'a', text: 'Anh thích đá bóng' })]);
+  let calls = 0;
+  const { runner } = runnerFor(ctx, {
+    llmCaller: async () => {
+      calls += 1;
+      return { ok: true, content: '[]' };
+    }
+  });
+  await runner.run(ctx.charId);
+  assert.equal(factsOf(ctx)[0].classifyAttempts, 1);
+  assert.equal(factsOf(ctx)[0].classifiedAt, 0);
+  await runner.run(ctx.charId);
+  assert.equal(factsOf(ctx)[0].classifyAttempts, 2);
+  await runner.run(ctx.charId);
+  const a = factsOf(ctx)[0];
+  assert.equal(a.audience, 'owner');
+  assert.equal(a.sensitivity, 'high');
+  assert.equal(a.audienceBy, 'lym');
+  assert.ok(a.classifiedAt > 0);
+  assert.equal(calls, 3);
+  const again = await runner.run(ctx.charId);
+  assert.equal(again.skipped, 'nothing_pending');
+  assert.equal(calls, 3);
+});
+
+test('runner: model lỗi → không tính là bỏ sót', async () => {
+  const ctx = makeStore();
+  writeFacts(ctx, [mkFact({ id: 'a', text: 'Anh thích đá bóng' })]);
+  const { runner } = runnerFor(ctx, { llmCaller: async () => ({ ok: false, reason: 'models_busy' }) });
+  await runner.run(ctx.charId);
+  assert.equal('classifyAttempts' in factsOf(ctx)[0], false);
 });
 
 test('runner: model lỗi → mẩu vẫn owner, chưa phân loại', async () => {
