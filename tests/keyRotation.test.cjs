@@ -41,7 +41,7 @@ test('lỗi key dài của Google (400 "API key not valid" nằm sau 80 ký tự
   r.rot.noteKeyError(longMsg, K1);
   assert.equal(r.events.length, 1);
   assert.equal(r.events[0].kind, 'auth');
-  assert.equal(r.events[0].why, 'key sai hoặc bị khoá');
+  assert.equal(r.events[0].why, 'bị sai hoặc bị khoá');
   r.rot.noteKeyError('LLM HTTP 429: RESOURCE_EXHAUSTED', K2);
   assert.equal(r.events[1].kind, 'quota');
   assert.equal(r.events[1].why, 'hết lượt (429)');

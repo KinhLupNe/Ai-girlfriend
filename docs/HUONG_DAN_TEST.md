@@ -191,6 +191,21 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** Lym nói "em bật rồi nè" mà không bật; hỏi giờ mà nhạc đổi; khối "quyết việc" báo lỗi liên tục.
 - **Tắt thử:** Cài đặt → công cụ → bỏ "Quyết việc trước khi nói" thì Lym chạy như trước.
 
+### 2.8 Đổi key tự động (2.3d)
+
+- **Để làm gì:** key đang dùng hết lượt (429) hay bị sai, bị khoá thì app tự chuyển sang key kế trong danh sách và giữ luôn key đó, anh không phải vào sửa tay.
+- **Làm:**
+  1. Cài đặt → 🤖 Model AI → ô "Danh sách key dự phòng": dòng 1 gõ một key giả, ví dụ `AIzaKEYGIA000`; dòng 2 dán key thật của anh. Ô "API key" phía trên cũng đổi thành key giả. Bấm Lưu.
+  2. Mở cửa sổ luồng (nút ⧉), rồi gõ với Lym: "em ơi".
+  3. Thử xong, mở lại Cài đặt, xoá dòng key giả, bấm Lưu.
+- **Đúng khi:**
+  - Lym vẫn trả lời bình thường, chỉ chậm hơn khoảng nửa giây.
+  - Giữa màn hình hiện "🔑 Key đang dùng bị sai hoặc bị khoá, em chuyển sang key số 2".
+  - Cửa sổ luồng, mục diễn biến của model chat, có dòng "key …0000 bị sai hoặc bị khoá → đổi sang key số 2 (…abcd)". Chỉ hiện 4 ký tự cuối của key.
+  - Mở lại Cài đặt thấy dòng dưới ô danh sách ghi "Đang dùng key số 2/2", và ô "API key" giờ là key thật.
+- **Sai khi:** Lym báo "Khoá API có vấn đề rồi…" mà không đổi key; app quay lại dùng key giả ở câu sau; key hiện đủ cả chuỗi ở bất kỳ đâu.
+- **Lưu ý:** chỉ có ích khi các key thuộc dự án Google khác nhau. Hạn mức miễn phí tính theo dự án, nên hai key cùng dự án hết lượt cùng lúc.
+
 ---
 
 ## Cài đặt mới
