@@ -17,8 +17,8 @@
 | | |
 |---|---|
 | **Vừa xong** | **Giai đoạn 1: Lym là ai** ✅ đã merge vào `main` (08/12/2026). [Tóm tắt dễ đọc](tom-tat/GD1-lym-la-ai.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Bước kế** | Chọn giai đoạn tiếp: gói an toàn nhỏ (1b) hoặc giai đoạn 2 (Lym chủ động và biết nhìn lại). Viết kế hoạch trước, anh duyệt rồi mới làm |
-| **Chờ anh** | Chọn giai đoạn tiếp theo |
+| **Bước kế** | **Giai đoạn 1b: gói an toàn nhỏ.** [Thiết kế](10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) và [kế hoạch](10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) đã viết, chờ anh duyệt rồi mới code |
+| **Chờ anh** | Duyệt kế hoạch giai đoạn 1b |
 
 ---
 
@@ -141,7 +141,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 |---|---|---|---|---|
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
-| 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ⬜ làm xen kẽ |
+| 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | 📝 kế hoạch chờ duyệt |
 | 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
@@ -213,7 +213,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 1b: Gói an toàn nhỏ ⬜ (làm xen kẽ)
+### Giai đoạn 1b: Gói an toàn nhỏ 📝 (kế hoạch chờ duyệt)
 
 **Xây khối:** **K2 Ranh giới** (các luật bảo vệ anh), đụng **K6** (nhận ra chat khuya dài, dấu hiệu tự hại).
 
@@ -226,7 +226,7 @@ Vì sao thứ tự này:
 - Lym gợi ý đi ngủ khi anh chat khuya lâu; có thống kê giờ dùng mỗi ngày.
 - Khi có dấu hiệu tự hại, Lym gác chuyện dỗi, trêu và đưa thông tin hỗ trợ đã kiểm tra.
 
-**Tài liệu:** phần C của [bản đợt 4 cũ](40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md). Sẽ tách thành thiết kế riêng trong `10-tang-ben/chuan-muc-ranh-gioi/`.
+**Tài liệu:** [thiết kế](10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) (6 task). Nguồn gốc: phần C của [bản đợt 4 cũ](40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md).
 
 ---
 

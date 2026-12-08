@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Vừa xong** | **2.2K xong và đã merge** (08/12/2026): lõi nhân cách sweet, bộ nhận diện tình huống, dỗi đùa và giận thật. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD1-lym-la-ai.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Tiếp theo** | Chọn giai đoạn bộ não tiếp theo: gói an toàn nhỏ, hoặc giai đoạn 2 (Lym chủ động và biết nhìn lại). Viết kế hoạch trước, anh duyệt rồi mới làm. Xem [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md) |
+| **Tiếp theo** | **Giai đoạn 1b — gói an toàn nhỏ (2.2I-AT):** [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) và [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) chờ anh duyệt. Nhánh `feat/goi-an-toan` |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `main` (đã merge `feat/lym-dot-4` và `feat/loi-nhan-cach`) |
@@ -31,7 +31,7 @@
 Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
 **Đang chờ anh quyết hoặc làm:**
-- Chọn giai đoạn bộ não tiếp theo.
+- Duyệt kế hoạch giai đoạn 1b (gói an toàn nhỏ).
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 
 ---
@@ -52,7 +52,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
 | 2.2K — Lõi nhân cách dày (K1 + K6) | | ✅ Đã merge | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](bo-nao/tom-tat/GD1-lym-la-ai.md) |
 | 2.2I — Bộ não đợt 4 thu gọn: chủ động nhắn + tự ngẫm có duyệt (K9) | | 📝 Sẽ viết lại sau 2.2K | [bản cũ, bị thay](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
-| 2.2I-AT — Gói an toàn nhỏ (K2) | | 📝 Độc lập | phần C của [bản đợt 4 cũ](bo-nao/40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) |
+| 2.2I-AT — Gói an toàn nhỏ (K2) | | 📝 Kế hoạch chờ duyệt | [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) |
 | 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 📝 Thiết kế xong, làm sau cùng | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 2.2J — Nhớ theo nghĩa (K4) | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
