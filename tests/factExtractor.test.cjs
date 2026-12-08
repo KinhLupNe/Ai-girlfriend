@@ -415,3 +415,72 @@ test('rà soát: cắt theo ngân sách không tách câu anh với câu Lym cù
   }
   assert.ok(ctx);
 });
+
+// Stage 2.2L task 3 (Review Focus 4): a guest's line never reaches the chain
+// that writes facts about HIM.
+const GUEST_TURN = (ts) => [
+  { role: 'user', content: 'bác đau lưng lắm', time: '20:05', date: '08/12/2026', ts, speaker: 'p_me', present: ['owner', 'p_me'] },
+  { role: 'assistant', content: 'dạ bác nhớ chườm nóng cho đỡ đau lưng nha', time: '20:05', date: '08/12/2026', ts, present: ['owner', 'p_me'] }
+];
+
+async function runExtract(ctx, llm) {
+  return extractConversation({
+    charId: ctx.charId,
+    convId: ctx.convId,
+    cfg: ctx.cfg,
+    llmCaller: llm,
+    store: ctx.store,
+    selfStore: ctx.self,
+    reason: 'turns',
+    now: () => NOW
+  });
+}
+
+test('2.2L: lời khách không lọt vào bản chép trích fact', async () => {
+  const ctx = setup({
+    messages: [...TURN('mai anh đi khám răng', 'em nhắc anh nhé', NOW - 3000), ...GUEST_TURN(NOW - 2000), ...TURN('ừ', 'dạ', NOW - 1000)]
+  });
+  const llm = caller('{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  const res = await runExtract(ctx, llm);
+  assert.equal(res.ok, true);
+  const sent = llm.calls[0].messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(sent, /đau lưng/);
+  assert.match(sent, /mai anh đi khám răng/);
+  assert.equal(ctx.store.getExtractionSlice(ctx.charId, ctx.convId, ctx.cfg).messages.length, 0, 'con trỏ đi qua cả dòng của khách');
+});
+
+test('2.2L: lời khách ở ngữ cảnh ngay trước cũng không lọt vào', async () => {
+  const ctx = setup({ messages: GUEST_TURN(NOW - 2000) });
+  ctx.store.setExtractionCursor(ctx.charId, ctx.convId, NOW - 2000, ctx.cfg);
+  ctx.store.appendConversationMessages(TURN('mai anh đi khám răng', 'em nhắc anh nhé', NOW - 1000), ctx.charId, ctx.convId, ctx.cfg);
+  const llm = caller('{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  await runExtract(ctx, llm);
+  const sent = llm.calls[0].messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(sent, /đau lưng/);
+  assert.match(sent, /mai anh đi khám răng/);
+});
+
+test('2.2L: lô chỉ có lời khách → không gọi model, con trỏ vẫn tiến', async () => {
+  const ctx = setup({ messages: GUEST_TURN(NOW - 1000) });
+  const llm = caller('{"user_ops":[{"op":"ADD","text":"Anh đau lưng"}],"self_ops":[]}');
+  const res = await runExtract(ctx, llm);
+  assert.equal(llm.calls.length, 0);
+  assert.equal(res.skipped, true);
+  assert.equal(ctx.store.getExtractionSlice(ctx.charId, ctx.convId, ctx.cfg).messages.length, 0);
+  assert.equal(ctx.store.getCharacterMemoryView(ctx.charId, ctx.convId, ctx.cfg).facts.length, 0);
+});
+
+test('2.2L: hội thoại chỉ có anh → bản chép trích fact giống hệt trước', () => {
+  const rows = [
+    { role: 'user', content: 'hôm nay anh mệt quá', time: '20:00', ts: 1 },
+    { role: 'assistant', content: 'anh nghỉ chút đi', time: '20:00', ts: 1, speaker: 'owner', present: ['owner'] },
+    { role: 'user', content: 'mai anh đi khám răng', time: '20:01', ts: 2, speaker: 'owner', present: ['owner'] },
+    { role: 'assistant', content: 'em nhắc anh nhé', ts: 2 }
+  ];
+  const msgs = buildExtractionMessages({ charName: 'Lym', todayStr: '2026-12-08', weekdayStr: 'Thứ Ba', contextLines: [], transcript: rows });
+  // Captured from the code before stage 2.2L task 3.
+  assert.equal(
+    msgs[1].content,
+    '[HÔM NAY]: Thứ Ba, 2026-12-08\n\n[HỒ SƠ VỀ ANH LIÊN QUAN]:\n(chưa có)\n\n[KÝ ỨC CỦA LYM]:\n(chưa có)\n\n[ĐOẠN CHAT MỚI]:\n[20:00] Anh: hôm nay anh mệt quá\n[20:00] Lym: anh nghỉ chút đi\n[20:01] Anh: mai anh đi khám răng\nLym: em nhắc anh nhé'
+  );
+});

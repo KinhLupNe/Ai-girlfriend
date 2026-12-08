@@ -115,3 +115,73 @@ test('consolidateConversation: nhân vật bị xóa khi LLM đang chạy → kh
   assert.ok(!fs.existsSync(path.join(ctx.dataDir, 'characters', ctx.charId)));
   assert.equal(ctx.store.getCharacterMemoryView(otherId, null, ctx.cfg).episodes.length, 0);
 });
+
+// Stage 2.2L task 3 (Review Focus 4): a guest's line never reaches the
+// consolidation pass (rolling summary, episode, "em hiện tại").
+const OWNER_ROWS_22L = [
+  { role: 'user', content: 'hôm nay anh mệt quá', time: '20:00', ts: 1000 },
+  { role: 'assistant', content: 'anh nghỉ chút đi', time: '20:00', ts: 1000, speaker: 'owner', present: ['owner'] },
+  { role: 'user', content: 'mai anh đi khám răng', time: '20:01', ts: 2000, speaker: 'owner', present: ['owner'] },
+  { role: 'assistant', content: 'em nhắc anh nhé', ts: 2000 }
+];
+const GUEST_ROWS_22L = [
+  { role: 'user', content: 'bác đau lưng lắm', time: '20:05', ts: 2500, speaker: 'p_me', present: ['owner', 'p_me'] },
+  { role: 'assistant', content: 'dạ bác nhớ chườm nóng cho đỡ đau lưng nha', time: '20:05', ts: 2500, present: ['owner', 'p_me'] }
+];
+const TAIL_22L = [
+  { role: 'user', content: 'ừ', time: '20:02', ts: 3000 },
+  { role: 'assistant', content: 'dạ', time: '20:02', ts: 3000 }
+];
+
+async function consolidateRows(rows) {
+  const ctx = makeStore();
+  const convId = ctx.store.getCharacterMemoryView(ctx.charId, null, ctx.cfg).conversationId;
+  ctx.store.appendConversationMessages(rows, ctx.charId, convId, ctx.cfg);
+  const calls = [];
+  const res = await consolidateConversation({
+    charId: ctx.charId,
+    convId,
+    cfg: ctx.cfg,
+    force: true,
+    store: ctx.store,
+    selfStore: createSelfMemoryStore({ dataDir: ctx.dataDir }),
+    llmCaller: async ({ messages }) => {
+      calls.push(messages);
+      return '{"rolling_summary":"x","episode":null,"current_self":""}';
+    }
+  });
+  return { ctx, convId, calls, res };
+}
+
+test('2.2L: hội thoại chỉ có anh → bản chép nén giống hệt trước', async () => {
+  const { calls } = await consolidateRows([...OWNER_ROWS_22L, ...TAIL_22L]);
+  // Captured from the code before stage 2.2L task 3.
+  assert.equal(
+    calls[0][1].content,
+    '[TÓM TẮT PHẦN TRƯỚC]: (Chưa có)\n\n[EM HIỆN TẠI]:\n(Chưa có)\n\n[ĐOẠN HỘI THOẠI CẦN NÉN]:\n[20:00] Anh: hôm nay anh mệt quá\n[20:00] Lym: anh nghỉ chút đi\n[20:01] Anh: mai anh đi khám răng\nLym: em nhắc anh nhé'
+  );
+});
+
+test('2.2L: lời khách không lọt vào bản chép nén', async () => {
+  const { calls, res } = await consolidateRows([...OWNER_ROWS_22L, ...GUEST_ROWS_22L, ...TAIL_22L]);
+  assert.equal(res.ok, true);
+  const sent = calls[0].map((m) => m.content).join('\n');
+  assert.doesNotMatch(sent, /đau lưng/);
+  assert.match(sent, /mai anh đi khám răng/);
+});
+
+test('2.2L: đoạn cần nén chỉ có lời khách → không gọi model, vẫn đánh dấu đã nén', async () => {
+  const guests = [];
+  for (let i = 0; i < 3; i += 1) {
+    guests.push(
+      { role: 'user', content: `bác đau lưng lắm ${i}`, ts: 1000 + i, speaker: 'p_me', present: ['owner', 'p_me'] },
+      { role: 'assistant', content: `dạ bác ${i}`, ts: 1000 + i, present: ['owner', 'p_me'] }
+    );
+  }
+  const { ctx, convId, calls, res } = await consolidateRows([...guests, ...TAIL_22L]);
+  assert.equal(calls.length, 0);
+  assert.equal(res.skipped, true);
+  const view = ctx.store.getCharacterMemoryView(ctx.charId, convId, ctx.cfg);
+  assert.equal(view.summarizedCount, 6);
+  assert.equal(view.episodes.length, 0);
+});

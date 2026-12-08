@@ -43,6 +43,42 @@ function sanitizeId(id) {
   return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
+// Who a memory is about / who said it / who may hear it (stage 2.2L, spec
+// nhan-cach-nhieu-vai §8.3–8.4). Old records have none of these: they default
+// to the most private values, so nothing old ever reaches a guest.
+const OWNER_ID = 'owner';
+const MAX_KNOWN_BY = 8;
+const VALID_AUDIENCES = new Set(['owner', 'family', 'anyone']);
+const VALID_SENSITIVITIES = new Set(['normal', 'high']);
+const VALID_HEARD_IN = new Set(['chat', 'guest']);
+
+function personIdOr(value, fallback = OWNER_ID) {
+  return (typeof value === 'string' && sanitizeId(value)) || fallback;
+}
+
+// Unique sanitized ids, at most `cap`; missing, broken or empty → ['owner'].
+function personIdList(value, cap = MAX_KNOWN_BY) {
+  if (!Array.isArray(value)) return [OWNER_ID];
+  const out = [];
+  for (const v of value) {
+    const id = typeof v === 'string' ? sanitizeId(v) : '';
+    if (id && !out.includes(id)) out.push(id);
+    if (out.length >= cap) break;
+  }
+  return out.length > 0 ? out : [OWNER_ID];
+}
+
+// A conversation row the owner alone said or heard. Rows without `present`
+// (every row before 2.2L) are his. A guest speaker, or a `present` that is
+// not a list, is never counted as his (the closed side).
+function isOwnerOnlyRow(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (row.speaker != null && row.speaker !== '' && row.speaker !== OWNER_ID) return false;
+  if (row.present == null) return true;
+  if (!Array.isArray(row.present)) return false;
+  return row.present.every((p) => p === OWNER_ID);
+}
+
 // Keep every pinned fact; trim normal facts so the total stays within the cap.
 // Facts the user wrote by hand (source 'user') go last; among the rest, the lowest
 // importance goes first, then the oldest. Original order is kept.
@@ -199,7 +235,13 @@ function createCharacterStore({
       pinned: Boolean(f?.pinned),
       importance: imp,
       updatedAt: Number(f?.updatedAt) || (f?.date ? Date.parse(f.date) : 0) || Date.now(),
-      source: VALID_FACT_SOURCES.has(f?.source) ? f.source : 'auto'
+      source: VALID_FACT_SOURCES.has(f?.source) ? f.source : 'auto',
+      about: personIdOr(f?.about),
+      saidBy: personIdOr(f?.saidBy),
+      knownBy: personIdList(f?.knownBy),
+      audience: VALID_AUDIENCES.has(f?.audience) ? f.audience : 'owner',
+      sensitivity: VALID_SENSITIVITIES.has(f?.sensitivity) ? f.sensitivity : 'high',
+      heardIn: VALID_HEARD_IN.has(f?.heardIn) ? f.heardIn : 'chat'
     };
   }
 
@@ -218,7 +260,8 @@ function createCharacterStore({
       summary,
       keywords,
       moodTag: String(ep?.moodTag || 'neutral').trim().toLowerCase() || 'neutral',
-      importance: imp
+      importance: imp,
+      participants: personIdList(ep?.participants)
     };
   }
 
@@ -910,7 +953,11 @@ function createCharacterStore({
         // Tools she used for this reply (chat window shows "🔧 Lym đã dùng …").
         ...(entry.role === 'assistant' && Array.isArray(entry.tools) && entry.tools.length
           ? { tools: entry.tools.slice(0, 10).map(String) }
-          : {})
+          : {}),
+        // Who spoke and who was there (2.2L). Kept only when given: a row
+        // without them is the owner's (see isOwnerOnlyRow).
+        ...(typeof entry.speaker === 'string' && sanitizeId(entry.speaker) ? { speaker: sanitizeId(entry.speaker) } : {}),
+        ...(Array.isArray(entry.present) ? { present: personIdList(entry.present) } : {})
       });
       if (
         entry.role === 'user' &&
@@ -1493,6 +1540,9 @@ module.exports = {
   ...defaultCharacterStore,
   createCharacterStore,
   capFacts,
+  isOwnerOnlyRow,
+  personIdOr,
+  personIdList,
   readJsonSafe,
   writeJsonAtomic,
   MAX_FACTS_PER_CHAR,

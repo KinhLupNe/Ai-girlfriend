@@ -1,4 +1,5 @@
 const characterStore = require('./characterStore.cjs');
+const { isOwnerOnlyRow } = characterStore;
 const { callMemoryLlm } = require('./memoryLlm.cjs');
 const telemetry = require('./telemetry.cjs');
 const selfMemoryStore = require('./selfMemoryStore.cjs');
@@ -65,6 +66,9 @@ function parseConsolidationJson(rawText) {
 
 function buildConsolidationMessages({ memoryView, sliceToCompress, charName, currentSelf = '' }) {
   const transcript = sliceToCompress
+    // Only his own lines (2.2L): a guest's words must not shape his summary,
+    // episodes or her "em hiện tại".
+    .filter(isOwnerOnlyRow)
     .map((m) => {
       const who = m.role === 'assistant' ? charName || 'AI' : 'Anh';
       const timeTag = m.time ? `[${m.time}] ` : '';
@@ -161,6 +165,34 @@ async function consolidateConversation({
 
   activeConsolidations.add(lockKey);
   try {
+    // Only guests' lines to compress (2.2L): nothing of his to summarise.
+    // Mark them compressed without calling the model; summary stays as is.
+    if (!sliceToCompress.some(isOwnerOnlyRow)) {
+      const skipped = store.applyConsolidationResult(
+        {
+          charId: targetCharId,
+          convId: targetConvId,
+          newSummarizedCount: endIdx,
+          anchor: {
+            ts: sliceToCompress[sliceToCompress.length - 1]?.ts,
+            content: sliceToCompress[sliceToCompress.length - 1]?.content
+          },
+          rollingSummary: '',
+          episode: null,
+          factOps: [],
+          dateStr: nowDateLabel()
+        },
+        cfg
+      );
+      return {
+        ok: true,
+        skipped: true,
+        reason: 'guests_only',
+        compressedMessages: sliceToCompress.length,
+        memoryView: skipped.memoryView
+      };
+    }
+
     const messages = buildConsolidationMessages({
       memoryView: memView,
       sliceToCompress,

@@ -3,6 +3,8 @@
 // with her reply: does he ask her to do a job on the computer, and which kind.
 // Measured 09/12/2026 on real prompts: right 10/10 (model alone 7/10), ~0.5 s.
 // Never throws: off, no key, slow or failing → null, and the turn runs as before.
+const { isOwnerOnlyRow } = require('./characterStore.cjs');
+
 const DECISIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/decisions';
 const DECISION_MODEL = 'gemini-decision-1';
 const ASK_THRESHOLD = 0.5;
@@ -34,7 +36,8 @@ const ACTION_QUESTIONS = {
 
 function buildDecisionInput({ history = [], userText = '' } = {}) {
   const recent = (Array.isArray(history) ? history : [])
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
+    // Only his own lines (2.2L): a guest's words must not be read as his.
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim() && isOwnerOnlyRow(m))
     .slice(-HISTORY_TURNS)
     .map((m) => `${m.role === 'user' ? 'Anh' : 'Lym'}: ${String(m.content).trim().slice(0, 300)}`);
   return [...recent, `Anh (câu cuối): ${String(userText || '').trim()}`].join('\n');

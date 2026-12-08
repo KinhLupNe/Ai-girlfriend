@@ -9,6 +9,7 @@
 const { callMemoryLlm } = require('./memoryLlm.cjs');
 const { normalizeModel } = require('./modelRouter.cjs');
 const userAppraisal = require('./userAppraisal.cjs');
+const { isOwnerOnlyRow } = require('./characterStore.cjs');
 
 const DEFAULT_APPRAISAL_CHAIN = ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it'];
 const HISTORY_TURNS = 4;
@@ -30,7 +31,8 @@ function resolveAppraisalChain(cfg = {}) {
 
 function buildAppraisalMessages({ userText = '', history = [] } = {}) {
   const recent = (Array.isArray(history) ? history : [])
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
+    // Only his own lines (2.2L): a guest's words must not be read as his.
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim() && isOwnerOnlyRow(m))
     .slice(-HISTORY_TURNS)
     .map((m) => `${m.role === 'user' ? 'Anh' : 'Em'}: ${String(m.content).trim().slice(0, 300)}`);
   const system = [
