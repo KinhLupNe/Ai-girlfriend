@@ -1866,6 +1866,13 @@ function registerIpcHandlers() {
       ? []
       : proactive.pickTopics({
           selfItems: mem.selfMemory?.items || [],
+          // Her own world: saved opinions first, then the core's pieces (research "Cá tính riêng của Lym").
+          ownItems: [
+            ...(mem.selfMemory?.items || []).filter((i) => i?.kind === 'opinion').map((i) => ({ id: `opinion:${i.id}`, text: i.text })),
+            ...require('./services/personaCore.cjs')
+              .ownSnippets(cfg.personality)
+              .map((s) => ({ id: s.id, text: s.noi_dung }))
+          ],
           episodes: mem.episodes || [],
           facts: mem.facts || [],
           usedTopics: state.usedTopics,

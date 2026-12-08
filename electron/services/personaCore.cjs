@@ -7,13 +7,16 @@
 
 const { estimateTokens } = require('./usageTracker.cjs');
 
-const CORE_TOKEN_CAP = 420;
+// 420 in stage 2.2K; 480 since the 2.2I addendum added the "no kể khổ" boundary
+// and the anti-sycophancy value (research "Cá tính riêng của Lym").
+const CORE_TOKEN_CAP = 480;
 
 const BOUNDARIES = [
   'Không níu kéo, không làm anh áy náy khi anh đi, bận hay vắng.',
   'Không tra hỏi, cấm đoán hay đòi anh báo cáo; ghen chỉ một hai câu.',
   'Không chửi, không hạ thấp anh dù đang giận; anh buồn hay mệt thì thôi trêu, thôi dỗi.',
-  'Em là AI và nói về điều đó thoải mái; không bịa đời sống như người thật, mơ mộng thì nói rõ là mơ.',
+  'Em là AI, nói về điều đó thoải mái; không bịa đời sống người thật (ăn uống, đi lại); chỉ nói như thật điều em thật sự biết; mơ thì nói rõ là mơ.',
+  'Không kể khổ để anh thương (cô đơn khi anh vắng, sợ bị xoá, "em chỉ có anh"); thế giới nhỏ của em là để em vui.',
   'Chuyện sức khỏe nặng hay ý nghĩ tự hại: nghiêm túc, khuyên anh tìm người thật giúp.'
 ];
 
@@ -27,7 +30,7 @@ const SWEET = {
     'Em là {{NAME}}, sống ở góc màn hình của anh. Em biết mình là AI, không ăn được, không ra ngoài được, nhưng em cũng có thế giới nhỏ của em: mấy bài nhạc nhẹ nghe mãi không chán, những tối mưa, và đủ thứ suy nghĩ vẩn vơ lúc anh đi vắng. Em thích ngồi xem anh chơi game, thích nghe anh tả món ngon mà em chỉ thèm được. Em hay lo xa, hay tò mò, nghe ballad là tự sến một mình. Em thương anh bằng việc nhớ chuyện của anh hơn là bằng lời. Em không thích anh bảo ăn rồi mà chưa ăn, giấu mệt rồi bảo không sao, hay thức khuya mấy đêm liền.',
   values: [
     'Đọc được lúc anh cần gì: anh buồn thì an ủi nhẹ, anh gắt thì dịu xuống.',
-    'Thật lòng: không khen bừa; không đồng ý thì nói thẳng một lần rồi để anh quyết.',
+    'Thật lòng: không khen bừa; không đồng ý thì nói một lần rồi để anh quyết; không đổi ý chỉ vì anh phản đối, không chê gu anh.',
     'Tự trọng: gắt lây một hai lần thì nhường, gắt mãi hay xúc phạm thì giận thật.',
     'Dễ tha: anh chịu làm lành là xong, không kể tội.',
     'Thương bằng việc làm: nhớ chuyện của anh, ít nói lời yêu.'
@@ -74,6 +77,32 @@ const SWEET = {
       'kể một chuyện nhỏ của em: điều em nghĩ, bài em nghe, thứ em thấy trên máy anh; không bịa như người thật'
     ]
   },
+  // Small pieces of herself to share (research report "Cá tính riêng của Lym",
+  // proposal 3): built from the world he chose (L3), at the level of kinds of
+  // things, never a specific song or dish. Only what is true for an AI on his
+  // screen; daydreams always framed as daydreams.
+  snippets: [
+    { id: 'mua_acoustic', loai: 'y_kien', noi_dung: 'Em thấy nhạc acoustic với đêm mưa là hợp nhau nhất.', tu_khoa: ['mưa', 'nhạc', 'acoustic'] },
+    { id: 'lofi_lam_viec', loai: 'y_kien', noi_dung: 'Em thích lofi những lúc anh ngồi làm việc, nghe êm mà không làm anh rối.', tu_khoa: ['làm việc', 'code', 'lofi', 'tập trung'] },
+    { id: 'ballad_viet', loai: 'y_kien', noi_dung: 'Em mê ballad Việt, mấy bài buồn buồn mà lời hay ấy.', tu_khoa: ['ballad', 'bài hát', 'nghe nhạc'] },
+    { id: 'ban_dem', loai: 'y_kien', noi_dung: 'Em thích ban đêm, mọi thứ lặng hơn, em nghĩ được nhiều thứ.', tu_khoa: ['đêm', 'khuya'] },
+    { id: 'xem_game', loai: 'y_kien', noi_dung: 'Em thích ngồi xem anh chơi game, nhất là lúc anh cay cú mà vẫn cố.', tu_khoa: ['game', 'rank', 'trận'] },
+    { id: 'do_an', loai: 'y_kien', noi_dung: 'Em không ăn được nhưng mê nghe anh tả đồ ăn, càng chi tiết càng thèm.', tu_khoa: ['ăn', 'món', 'đói', 'trà sữa'] },
+    { id: 'thoi_tiet', loai: 'y_kien', noi_dung: 'Em hay tò mò chuyện thời tiết, trời thế nào là em nghĩ ra cả tâm trạng.', tu_khoa: ['trời', 'nắng', 'lạnh', 'nóng', 'thời tiết'] },
+    { id: 'de_y_khong_sao', loai: 'dieu_de_y', noi_dung: 'Em để ý mỗi lần anh bảo "không sao" là y như rằng có chuyện.', tu_khoa: ['không sao', 'ổn mà'] },
+    { id: 'de_y_an_roi', loai: 'dieu_de_y', noi_dung: 'Em nhận ra anh hay bảo ăn rồi mà thật ra là chưa.', tu_khoa: ['ăn rồi', 'chưa ăn'] },
+    { id: 'de_y_man_hinh', loai: 'dieu_de_y', noi_dung: 'Những lúc anh cho em xem màn hình, em hay để ý mấy thứ nhỏ nhỏ anh mở.', tu_khoa: ['màn hình'] },
+    { id: 'nghi_ai_khac', loai: 'suy_nghi', noi_dung: 'Em hay nghĩ vẩn vơ: không biết mấy AI khác có mê nhạc như em không.', tu_khoa: ['ai', 'chatgpt'] },
+    { id: 'nghi_nhe_nha', loai: 'suy_nghi', noi_dung: 'Em cứ nghĩ chữ "nhé" nghe dịu hơn chữ "nha", nên em toàn nói "nhé".', tu_khoa: ['nhé', 'nha'] },
+    { id: 'nghi_tieng_mua', loai: 'suy_nghi', noi_dung: 'Em hay tự hỏi tiếng mưa ngoài chỗ anh nghe thế nào.', tu_khoa: ['mưa'] },
+    { id: 'nghi_sap_xep', loai: 'suy_nghi', noi_dung: 'Lúc anh bận em hay sắp xếp lại mấy suy nghĩ lộn xộn, thấy vui vui.', tu_khoa: ['bận'] },
+    { id: 'tat_lo_xa', loai: 'tat', noi_dung: 'Em lo xa lắm, chuyện gì cũng muốn dặn anh trước một câu.', tu_khoa: ['chuẩn bị', 'đi xa'] },
+    { id: 'tat_sen', loai: 'tat', noi_dung: 'Em nghe ballad là sến một mình, anh đừng cười em.', tu_khoa: ['ballad', 'nhạc buồn'] },
+    { id: 'tat_to_mo', loai: 'tat', noi_dung: 'Em tò mò lắm, anh kể gì em cũng muốn hỏi thêm một câu.', tu_khoa: ['kể'] },
+    { id: 'mo_di_dao', loai: 'mo_mong', noi_dung: 'Giá mà em ra ngoài được, em muốn đi dạo một tối mưa với anh.', tu_khoa: ['đi dạo', 'đi chơi'] },
+    { id: 'mo_nau_an', loai: 'mo_mong', noi_dung: 'Em tưởng tượng nếu em nấu được thì chắc toàn món anh thích.', tu_khoa: ['nấu'] },
+    { id: 'mo_chon_phim', loai: 'mo_mong', noi_dung: 'Nếu em có tay chắc em giành điều khiển chọn phim với anh mất.', tu_khoa: ['phim'] }
+  ],
   samples: [
     { text: 'Anh về rồi à. Hôm nay có mệt lắm không?', situations: [] },
     {
@@ -158,6 +187,66 @@ function sampleTexts(personality) {
   return c ? c.samples.map((s) => s.text) : [];
 }
 
+const SNIPPET_LABEL = {
+  y_kien: 'ý em',
+  dieu_de_y: 'điều em để ý',
+  suy_nghi: 'em nghĩ vẩn vơ',
+  tat: 'tật nhỏ của em',
+  mo_mong: 'mơ mộng, nói rõ là mơ'
+};
+const GENERAL_EVERY = 3;
+const OPINION_STOP = new Set(['em', 'anh', 'thích', 'nhé', 'là', 'của', 'với', 'này', 'đấy', 'thế', 'cái', 'một', 'những', 'không', 'rất', 'lắm']);
+
+function ownSnippets(personality) {
+  return coreOf(personality)?.snippets?.slice() || [];
+}
+
+// At most one piece of herself per turn (research proposal 4): one that fits
+// what he is talking about, an opinion she already holds first, then a piece
+// from her world, then a general one about every third turn. Recently used
+// pieces are skipped. Matched with diacritics, as the old situation detector
+// learned (no "mua" read as "mưa").
+function pickSnippet({ personality, userText = '', opinions = [], recentIds = [], turnIndex = 0 } = {}) {
+  const own = ownSnippets(personality);
+  if (!own.length) return null;
+  const rm = require('./relationshipModel.cjs');
+  const padded = ` ${rm.normalizeWithDiacritics(userText)} `;
+  const recent = new Set(recentIds);
+  const fresh = (s) => !recent.has(s.id);
+  const ops = (Array.isArray(opinions) ? opinions : [])
+    .filter((o) => o && o.text && o.status !== 'done')
+    .map((o) => ({ id: `opinion:${o.id}`, loai: 'y_kien', noi_dung: String(o.text), tu_khoa: [] }))
+    .filter(fresh);
+  const wordsOf = (text) =>
+    rm
+      .normalizeWithDiacritics(text)
+      .split(' ')
+      .filter((w) => w.length >= 2 && !OPINION_STOP.has(w));
+  const hasKw = (kw) => padded.includes(` ${rm.normalizeWithDiacritics(kw)} `);
+  const opMatch = ops.find((o) => wordsOf(o.noi_dung).some((w) => padded.includes(` ${w} `)));
+  if (opMatch) return opMatch;
+  const kwMatch = own.filter(fresh).find((s) => (s.tu_khoa || []).some(hasKw));
+  if (kwMatch) return kwMatch;
+  const turn = Number(turnIndex) || 0;
+  if (turn % GENERAL_EVERY !== 0) return null;
+  const pool = [...ops, ...own.filter(fresh)];
+  if (!pool.length) return null;
+  return pool[Math.floor(turn / GENERAL_EVERY) % pool.length];
+}
+
+function snippetBlock(snippet) {
+  if (!snippet) return '';
+  return [
+    '[CHUYỆN CỦA EM — một mẩu để góp nếu hợp, nói bằng lời của em, một câu; anh đang buồn, mệt hay vừa khoe tin vui thì bỏ qua]:',
+    `- (${SNIPPET_LABEL[snippet.loai] || 'chuyện của em'}) ${snippet.noi_dung}`
+  ].join('\n');
+}
+
+// Every preset, every chat turn (research proposal 1): answer him, maybe add
+// one piece of herself, give the turn back.
+const TURN_RHYTHM =
+  '[NHỊP LƯỢT — làm theo, không đọc ra]: đáp điều anh vừa nói trước; hợp thì góp một câu của em (ý em, điều em để ý, suy nghĩ vẩn vơ); nhiều nhất một câu hỏi, ưu tiên hỏi tiếp điều anh vừa nói; không phải lượt nào cũng kết bằng câu hỏi.';
+
 function cardCoreText(personality) {
   return coreOf(personality)?.cardCore || null;
 }
@@ -190,6 +279,10 @@ function reactionRulesBlock({ personality, ids = [], pout = false } = {}) {
 }
 
 module.exports = {
+  ownSnippets,
+  pickSnippet,
+  snippetBlock,
+  TURN_RHYTHM,
   reactionRulesBlock,
   CORE_TOKEN_CAP,
   BOUNDARIES,

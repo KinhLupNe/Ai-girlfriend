@@ -1183,6 +1183,8 @@ async function streamChatTurn({
     firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt,
     situationIds: after.situationIds,
     poutUsed: after.poutUsed,
+    // The piece of herself offered this turn: not offered again for 24 hours.
+    snippetId: persona.snippetId || null,
     appraisal
   });
   // Safety pack (2.2I-AT): count his turn; remember which nudge was used.

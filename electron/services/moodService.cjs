@@ -7,6 +7,7 @@ const userAppraisal = require('./userAppraisal.cjs');
 
 const STATE_VERSION = 2;
 const RECONCILE_BONUS = 0.5;
+const SNIPPET_MEMORY_MS = 24 * 60 * 60 * 1000;
 const STRONG_EMOTION_GAP_MS = 6 * 60 * 60 * 1000;
 const POSITIVE_EMOTIONS = new Set(['happy', 'excited', 'teasing', 'shy']);
 const NEGATIVE_EMOTIONS = new Set(['sad', 'angry']);
@@ -371,7 +372,11 @@ function enrichMoodState(rawDecayed, personality = 'tsundere', nowTs = Date.now(
     lastActiveDay: rawDecayed.lastActiveDay || '',
     totalTurns: Number(rawDecayed.totalTurns) || 0,
     lastInteractionAt: Number(rawDecayed.lastInteractionAt) || Date.now(),
-    recentMoods: Array.isArray(rawDecayed.recentMoods) ? rawDecayed.recentMoods : []
+    recentMoods: Array.isArray(rawDecayed.recentMoods) ? rawDecayed.recentMoods : [],
+    // Pieces of herself she shared in the last 24 hours (not repeated).
+    recentSnippets: (Array.isArray(rawDecayed.recentSnippets) ? rawDecayed.recentSnippets : [])
+      .filter((s) => s && typeof s.id === 'string' && nowTs - (Number(s.at) || 0) < SNIPPET_MEMORY_MS)
+      .map((s) => s.id)
   };
 }
 
@@ -626,6 +631,7 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     situationIds = [],
     poutUsed = false,
     appraisal = null,
+    snippetId = null,
     nowTs = Date.now()
   } = {}) {
     const base = getBaseline(personality);
@@ -821,7 +827,13 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
       lastActiveDay: today,
       totalTurns: (Number(raw.totalTurns) || 0) + 1,
       sulkStreak,
-      recentMoods
+      recentMoods,
+      recentSnippets: [
+        ...(Array.isArray(raw.recentSnippets) ? raw.recentSnippets : []).filter(
+          (s) => s && typeof s.id === 'string' && nowTs - (Number(s.at) || 0) < SNIPPET_MEMORY_MS
+        ),
+        ...(typeof snippetId === 'string' && snippetId && !isGreeting ? [{ id: snippetId, at: nowTs }] : [])
+      ].slice(-40)
     };
 
     writeRaw(charId, nextState);

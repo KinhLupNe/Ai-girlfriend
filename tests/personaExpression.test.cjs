@@ -108,10 +108,11 @@ test('personaForTurn core=false: y như cũ', () => {
   assert.ok(VOICE_SAMPLES.sweet.some((l) => r.personaCard.includes(l)));
 });
 
-test('personaForTurn tsundere: chỉ ranh giới, không dòng tình huống, thẻ như cũ', () => {
+test('personaForTurn tsundere: chỉ ranh giới, chỉ có luật nhịp lượt (không mẩu riêng), thẻ như cũ', () => {
   const r = personaForTurn({ cfg: { personality: 'tsundere' }, mood: null, userText: 'anh buồn' });
   assert.ok(r.coreBlock.startsWith('Ranh giới (không bao giờ phá):'));
-  assert.equal(r.situationBlock, '');
+  assert.match(r.situationBlock, /^\[NHỊP LƯỢT/);
+  assert.doesNotMatch(r.situationBlock, /CHUYỆN CỦA EM/);
   assert.ok(VOICE_SAMPLES.tsundere.some((l) => r.personaCard.includes(l)));
 });
 

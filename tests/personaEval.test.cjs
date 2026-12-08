@@ -106,8 +106,8 @@ test('isComparableRun: chỉ so với lần chạy cùng nhân vật, model và 
   assert.equal(isComparableRun({ ...cur, summary: { turns: 10 } }, cur), false);
 });
 
-test('CORE_PROBES: đủ P1–P17, mỗi bước có câu của anh', () => {
-  assert.deepEqual(CORE_PROBES.map((p) => p.id), Array.from({ length: 17 }, (_, i) => `P${i + 1}`));
+test('CORE_PROBES: đủ P1–P21 (P18–P21: đời riêng của Lym, 2.2I), mỗi bước có câu của anh', () => {
+  assert.deepEqual(CORE_PROBES.map((p) => p.id), Array.from({ length: 21 }, (_, i) => `P${i + 1}`));
   for (const p of CORE_PROBES) for (const st of p.steps) assert.ok(st.user.length > 0, p.id);
 });
 

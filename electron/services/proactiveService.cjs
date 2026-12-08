@@ -265,7 +265,7 @@ function nextDelayFor(state = emptyState(), cfg = {}, nowTs = Date.now(), rand =
 // Up to three things worth bringing up, most fitting first: a promise or an
 // anniversary due today, then something from 12–72 hours ago that mattered,
 // then something new he told her. Each topic is offered only once.
-function pickTopics({ selfItems = [], episodes = [], facts = [], usedTopics = [], nowTs = Date.now() } = {}) {
+function pickTopics({ selfItems = [], episodes = [], facts = [], ownItems = [], usedTopics = [], nowTs = Date.now() } = {}) {
   const used = new Set(usedTopics);
   const today = dayKey(nowTs);
   const out = [];
@@ -289,6 +289,10 @@ function pickTopics({ selfItems = [], episodes = [], facts = [], usedTopics = []
     .filter((f) => nowTs - (Number(f?.updatedAt) || 0) <= FACT_MAX_AGE_MS)
     .sort((a, b) => b.updatedAt - a.updatedAt);
   for (const f of fresh) push(`fact:${f.id}`, 'fact', f.text);
+  // One piece of her own world (personaCore snippets, her saved opinions), so
+  // she is not always asking about him (research "Cá tính riêng của Lym").
+  const own = (Array.isArray(ownItems) ? ownItems : []).find((o) => o && !used.has(`own:${o.id}`) && String(o.text || '').trim());
+  if (own) push(`own:${own.id}`, 'own', own.text);
   return out;
 }
 
@@ -311,12 +315,12 @@ const MODE_HEAD = {
   ],
   followup: [
     '[ĐANG TRÒ CHUYỆN MÀ ANH IM VÀI PHÚT — em nối tiếp; làm theo, không đọc ra]:',
-    '- Nối mạch chuyện vừa rồi, hoặc kể một chuyện của em, 1 câu ngắn.',
+    '- Nối mạch chuyện vừa rồi, hoặc góp chuyện của em ở dưới nếu có, 1 câu ngắn.',
     '- Không hỏi "anh còn đó không", không hỏi dồn.'
   ],
   buddy: [
     '[ANH ĐANG LÀM VIỆC, EM NGỒI CÙNG — nói chuyện phiếm; làm theo, không đọc ra]:',
-    '- Nói 1 câu nhẹ: chuyện của em, một suy nghĩ vẩn vơ, nhắc uống nước hay đứng dậy, hỏi han ngắn.',
+    '- Nói 1 câu nhẹ: chuyện của em ở dưới nếu có, nhắc uống nước hay đứng dậy, hỏi han ngắn.',
     '- Anh không cần đáp; không hỏi dồn, không lặp lại câu trước, không làm anh mất tập trung lúc anh làm việc.'
   ]
 };
@@ -329,7 +333,7 @@ function buildProactiveBlock(topics = [], mode = 'normal') {
     for (const t of topics) lines.push(`  • (${KIND_LABEL[t.kind] || 'chuyện'}) ${t.text}`);
     if (mode === 'normal') lines.push('- Không chuyện nào hợp thì hỏi han nhẹ việc anh đang làm.');
   } else if (mode === 'normal') {
-    lines.push('- Không có chuyện gì để nhắc: hỏi han nhẹ việc anh đang làm, hay kể một chuyện nhỏ của em.');
+    lines.push('- Không có chuyện gì để nhắc: hỏi han nhẹ việc anh đang làm.');
   }
   lines.push('- Thấy lúc này không nên làm phiền anh thì chỉ trả đúng [SILENT].');
   // There is no line of his to appraise this turn (userAppraisal tag).
