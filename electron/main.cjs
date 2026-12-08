@@ -1454,8 +1454,7 @@ function registerIpcHandlers() {
     const llmErrors = require('./services/llmErrors.cjs');
     let streamedOrActed = false;
     try {
-      const result = await llmErrors.withOneRetry((attempt) => llmService.streamChatTurn({
-        patient: attempt > 0,
+      const result = await llmErrors.withOneRetry(() => llmService.streamChatTurn({
         turnId,
         payload,
         cfg,

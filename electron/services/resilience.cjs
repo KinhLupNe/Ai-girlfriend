@@ -187,10 +187,7 @@ async function runWithRetryAndFallback({
   canRetry = () => true,
   execute,
   onEvent,
-  router = null,
-  // The one automatic retry of a chat turn: try the main model even if it is
-  // resting after a slow answer (overload makes it slow, not dead).
-  ignoreCooldown = false
+  router = null
 } = {}) {
   const retries = Math.max(0, Math.min(3, Math.round(Number(maxRetries) || 0)));
   let attempts = 0;
@@ -212,9 +209,7 @@ async function runWithRetryAndFallback({
   };
   // Skip the primary without spending a request when we already know it would
   // fail: it is cooling down, or this minute's/day's free-tier quota is used up.
-  const primaryCooling = Boolean(
-    router && !ignoreCooldown && primaryTarget?.model && router.isCoolingDown(primaryTarget.model)
-  );
+  const primaryCooling = Boolean(router && primaryTarget?.model && router.isCoolingDown(primaryTarget.model));
   const primarySaturated = Boolean(
     router && primaryTarget?.model && !primaryCooling && router.isSaturated?.(primaryTarget.model)
   );
