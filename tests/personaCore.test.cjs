@@ -16,11 +16,11 @@ test('sweet: khối lõi có giọng Bắc, câu chuyện, giá trị, mong mu�
   assert.ok(!/\bL[0-5]\b|luật \d/.test(block));
 });
 
-test('tsundere và funny: chỉ có năm ranh giới', () => {
+test('tsundere và funny: chỉ có sáu ranh giới (thêm "không kể khổ" ở 2.2I)', () => {
   for (const p of ['tsundere', 'funny', '', 'lạ']) {
     const block = core.buildCoreBlock({ personality: p, basePrompt: PERSONALITY_PROMPTS.tsundere });
     assert.ok(block.startsWith('Ranh giới (không bao giờ phá):'), p);
-    assert.equal(block.split('\n').filter((l) => l.startsWith('- ')).length, 5, p);
+    assert.equal(block.split('\n').filter((l) => l.startsWith('- ')).length, 6, p);
     assert.ok(!block.includes('Điều em coi trọng:'), p);
   }
 });

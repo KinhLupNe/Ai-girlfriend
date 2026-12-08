@@ -287,6 +287,12 @@ body,
   border-bottom-left-radius: 5px;
 }
 
+/* "đang gõ…" between two of her messages (bổ sung 3) */
+.msg-row.assistant .msg-bubble.msg-typing {
+  opacity: 0.6;
+  font-style: italic;
+}
+
 /* Composer */
 .chat-composer-wrap {
   min-width: 0;

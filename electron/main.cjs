@@ -8,7 +8,8 @@ const {
   shell,
   nativeImage,
   desktopCapturer,
-  globalShortcut
+  globalShortcut,
+  powerMonitor
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -137,6 +138,47 @@ function broadcastToWindows(channel, payload) {
 // Fixed support card (2.2I-AT): chat window and HUD, independent of the model.
 // If the chat window is closed, open it and deliver the card once it has loaded
 // (after its own history render, hence the short delay).
+// Last time he said something to Lym (chat). Lym only starts a conversation
+// after he has spoken once since the app opened (stage 2.2I).
+let lastUserTurnAt = 0;
+// Last time he typed in the chat window: Lym waits for his line (stage 2.2I).
+let lastTypingAt = 0;
+const TYPING_WINDOW_MS = 60 * 1000;
+// A proactive turn in flight: his own line cancels it (review 2.2I).
+let proactiveController = null;
+function noteUserTurn({ clearAwaiting = true } = {}) {
+  lastUserTurnAt = Date.now();
+  if (proactiveController) proactiveController.abort();
+  if (!clearAwaiting) return; // a chat turn clears it after the reply, with the AI's reading
+  try {
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const state = store.read();
+    if (state.awaitingReply) store.write(require('./services/proactiveService.cjs').afterUserTurn(state));
+  } catch {
+    // the proactive loop must never break a chat turn
+  }
+}
+
+// After his chat turn: what he said about Lym's proactive talk (hẹn sau, đừng
+// nhắn, rủ nói chuyện, ngồi cùng; read by the model) updates the state, and the
+// idle loop is told when to ask next (stage 2.2I addendum).
+function applyProactiveSignals(appraisal, cfg) {
+  try {
+    const proactive = require('./services/proactiveService.cjs');
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const nowTs = Date.now();
+    const state = proactive.applyUserSignals(store.read(), { appraisal, nowTs, adaptive: cfg.proactiveAdaptive !== false });
+    store.write(state);
+    const mode = proactive.modeOf(state, nowTs, cfg);
+    if (appraisal?.cues?.length) telemetry.recordEvent('proactive', `kiểu: ${mode}`, 'info');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs), mode });
+    }
+  } catch {
+    // the proactive loop must never break a chat turn
+  }
+}
+
 function showSupportCard() {
   const card = require('./services/safety.cjs').SUPPORT_CARD;
   const deliver = () => {
@@ -318,9 +360,52 @@ function maybeRunBackgroundConsolidation(charId, convId) {
       if (res?.ok) {
         broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
+        maybeRunReflection(charId);
       }
     } catch (err) {
       telemetry.recordEvent('memory', `Auto-consolidation error: ${err.message}`, 'warn');
+    }
+  });
+}
+
+// After a consolidation: Lym looks back over the episode log and proposes up
+// to three insights about the two of them, which wait for his approval in
+// Settings (stage 2.2I). Background memory model chain, at most once a day.
+let reflectionRunning = false;
+function maybeRunReflection(charId) {
+  if (!charId || reflectionRunning) return;
+  const reflection = require('./services/reflectionService.cjs');
+  const store = reflection.defaultStore();
+  const cfg = loadEffectiveConfig();
+  const view = characterStore.getCharacterMemoryView(charId, null, cfg);
+  if (!reflection.shouldReflect({ episodes: view.episodes || [], store: store.read(charId), nowTs: Date.now() })) return;
+  reflectionRunning = true;
+  setImmediate(async () => {
+    try {
+      const res = await reflection.runReflection({
+        charId,
+        cfg,
+        charName: view.characterName || 'Lym',
+        store,
+        loadEpisodes: () => view.episodes || [],
+        loadCurrentSelf: () => require('./services/selfMemoryStore.cjs').read(charId)?.currentSelf?.text || ''
+      });
+      telemetry.recordEvent('memory', `Tự ngẫm: ${res.ok ? `${res.added} nhận định chờ duyệt` : `hoãn (${res.reason})`}`, res.ok ? 'info' : 'warn');
+      if (res.ok && res.added > 0) {
+        broadcastToWindows('memory:updated', memoryStore.loadMemory());
+        // One small line on the HUD; nothing is said into the chat.
+        if (hudWindow && !hudWindow.isDestroyed()) {
+          hudWindow.webContents.send('hud:event', {
+            type: 'toast',
+            text: '💭 Lym vừa ngẫm ra vài điều về hai đứa, anh xem trong Cài đặt → Trí nhớ nhé.',
+            ms: 8000
+          });
+        }
+      }
+    } catch (err) {
+      telemetry.recordEvent('memory', `Tự ngẫm lỗi: ${err.message}`, 'warn');
+    } finally {
+      reflectionRunning = false;
     }
   });
 }
@@ -1280,6 +1365,18 @@ function registerIpcHandlers() {
     return broadcastMemory();
   });
 
+  // Lym's insights about the two of them wait for his approval (stage 2.2I).
+  ipcMain.handle('memory:insight', (_event, { action, id, text } = {}) => {
+    const res = require('./services/reflectionService.cjs').applyInsightAction({
+      charId: activeMemoryCharId(),
+      action: String(action || ''),
+      id: String(id || ''),
+      text: String(text || '')
+    });
+    const mem = broadcastMemory();
+    return res.ok ? mem : { ...mem, error: res.reason };
+  });
+
   ipcMain.handle('memory:set-current-self', (_event, text) => {
     selfMemoryStore.setCurrentSelf(activeMemoryCharId(), text);
     return broadcastMemory();
@@ -1349,20 +1446,39 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
-    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
+    if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
+    const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
+    if (cardShownBefore) showSupportCard();
 
+    // His line is read by a separate model chain (3.1 → Gemma, never the chat
+    // model), started now so it runs alongside the reply (bổ sung 2, 08/12/2026).
+    const appraisalService = require('./services/appraisalService.cjs');
+    const appraisalPromise = payload.isGreeting
+      ? null
+      : appraisalService.appraiseTurn({
+          cfg,
+          userText: payload.text || '',
+          history: memoryStore.loadMemory().recentMessages || []
+        });
+
+    // One automatic retry when the model servers are overloaded or slow, but
+    // only if nothing was shown or done yet (no text streamed, no tool run).
+    const llmErrors = require('./services/llmErrors.cjs');
+    let streamedOrActed = false;
     try {
-      const result = await llmService.streamChatTurn({
+      const result = await llmErrors.withOneRetry(() => llmService.streamChatTurn({
         turnId,
         payload,
         cfg,
         signal: controller.signal,
         onDelta: (delta) => {
+          streamedOrActed = true;
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai:stream-chunk', { turnId, delta });
           }
         },
         onToolEvent: (evt) => {
+          streamedOrActed = true;
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai:tool-event', evt);
           }
@@ -1379,10 +1495,36 @@ function registerIpcHandlers() {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
           }
+        },
+        appraisalPromise
+      }), {
+        canRetry: () => !streamedOrActed && !controller.signal.aborted,
+        onRetry: (kind) => {
+          telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
+          if (hudWindow && !hudWindow.isDestroyed()) {
+            hudWindow.webContents.send('hud:event', { type: 'toast', text: '⏳ Máy chủ AI đang bận, em thử lại một lần nhé…', ms: 6000 });
+          }
         }
       });
       // The model read a crisis in his line that the keyword net missed.
       if (result.supportCardNow) showSupportCard();
+      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg);
+      if (result.appraisalPending) {
+        // The chain answered after the reply: apply what it read now.
+        appraisalPromise.then((res) => {
+          const late = appraisalService.lateAppraisalEffects({
+            appraisal: res?.appraisal || null,
+            crisisShown: cardShownBefore || Boolean(result.crisis)
+          });
+          if (late.cardNow) {
+            telemetry.recordEvent('llm', 'safety: crisis (AI đọc ra, về muộn)', 'warn');
+            showSupportCard();
+          }
+          if (late.state) moodService.noteUserState(result.targetCharId, cfg.personality, late.state);
+          telemetry.recordEvent('llm', `anh (về muộn): ${res?.appraisal ? `${res.appraisal.state}|${res.appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+          applyProactiveSignals(res?.appraisal || null, cfg);
+        }, () => applyProactiveSignals(null, cfg));
+      }
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
@@ -1397,7 +1539,9 @@ function registerIpcHandlers() {
         return { ok: false, aborted: true, turnId };
       }
       telemetry.recordError({ module: 'llm', message: err.message });
-      return { ok: false, error: err.message, turnId };
+      // A sentence he understands; the technical detail stays in the log.
+      const kind = llmErrors.classifyLlmError(err.message);
+      return { ok: false, error: llmErrors.friendlyLlmError(kind), friendly: true, errorKind: kind, turnId };
     } finally {
       activeTurnControllers.delete(turnId);
     }
@@ -1723,6 +1867,106 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('usage:get', () => usageTracker.getSummary(loadConfig()));
+  // Lym starts a conversation on her own (stage 2.2I). The renderer's idle
+  // loop asks; main checks the clock, the machine and the daily cap, gathers
+  // topics, and runs a greeting-like turn. Returns when to ask again.
+  ipcMain.handle('proactive:try', async (_event, info = {}) => {
+    const cfg = loadEffectiveConfig();
+    const proactive = require('./services/proactiveService.cjs');
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const nowTs = Date.now();
+    let state = proactive.expireIgnored(store.read(), nowTs);
+    store.write(state);
+    let nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+    const base = {
+      nowTs,
+      cfg,
+      state,
+      lastUserAt: lastUserTurnAt,
+      idleSec: powerMonitor.getSystemIdleTime(),
+      fullscreen: false,
+      lymBusy: Boolean(info.lymBusy) || activeTurnControllers.size > 0,
+      liveOn: Boolean(info.liveOn),
+      watchOn: Boolean(info.watchOn),
+      typingRecently: nowTs - lastTypingAt < TYPING_WINDOW_MS,
+      userSpokeSinceStart: lastUserTurnAt > 0
+    };
+    let check = proactive.canSpeak(base);
+    if (check.ok) {
+      const fullscreen = await require('./services/busyCheck.cjs').foregroundFullscreen({ pid: process.pid });
+      check = proactive.canSpeak({ ...base, fullscreen });
+    }
+    if (!check.ok) {
+      if (check.reason === 'chat_over' || check.reason === 'followups_done') {
+        // He went quiet for good: the chat is over, back to the normal pace.
+        state = { ...state, chatUntil: 0 };
+        store.write(state);
+        nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+      }
+      telemetry.recordEvent('proactive', `bỏ qua: ${check.reason}`, 'info');
+      return { spoke: false, reason: check.reason, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
+    }
+    const mem = memoryStore.loadMemory();
+    const topics = mem.shareLongTermMemory === false
+      ? []
+      : proactive.pickTopics({
+          selfItems: mem.selfMemory?.items || [],
+          // Her own world: saved opinions first, then the core's pieces (research "Cá tính riêng của Lym").
+          ownItems: [
+            ...(mem.selfMemory?.items || []).filter((i) => i?.kind === 'opinion').map((i) => ({ id: `opinion:${i.id}`, text: i.text })),
+            ...require('./services/personaCore.cjs')
+              .ownSnippets(cfg.personality)
+              .map((s) => ({ id: s.id, text: s.noi_dung }))
+          ],
+          episodes: mem.episodes || [],
+          facts: mem.facts || [],
+          usedTopics: state.usedTopics,
+          nowTs
+        });
+    const controller = new AbortController();
+    proactiveController = controller;
+    try {
+      const result = await llmService.streamChatTurn({
+        turnId: nowTs,
+        payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
+        cfg,
+        signal: controller.signal
+      });
+      if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
+        telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
+        return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      }
+      if (result.proactiveSilent) {
+        telemetry.recordEvent('proactive', 'model chọn im', 'info');
+        // A silent company line or follow-up still uses its slot: it costs a
+        // model call, and the follow-up must not be retried every minute.
+        if (check.mode === 'buddy' || check.mode === 'followup') {
+          state = proactive.afterProactive(store.read(), { nowTs, topicKeys: [], mode: check.mode, lastUserAt: lastUserTurnAt });
+          store.write(state);
+          nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+        }
+        return { spoke: false, reason: 'model_silent', nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
+      }
+      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key), mode: check.mode, lastUserAt: lastUserTurnAt });
+      store.write(state);
+      nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
+      telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('mood:updated', result.mood || loadActiveMood());
+      return { spoke: true, turn: result, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
+    } catch (err) {
+      if (controller.signal.aborted || err?.name === 'AbortError') return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      telemetry.recordError({ module: 'proactive', message: err.message });
+      return { spoke: false, reason: 'error', nextDelayMs };
+    } finally {
+      if (proactiveController === controller) proactiveController = null;
+    }
+  });
+
+  ipcMain.on('chat:typing', () => {
+    lastTypingAt = Date.now();
+  });
+
   ipcMain.handle('wellbeing:get', () => require('./services/wellbeingStore.cjs').defaultStore().view(Date.now()));
   ipcMain.handle('usage:reset', () => {
     usageTracker.reset();
@@ -1734,6 +1978,10 @@ function registerIpcHandlers() {
     onEvent: (evt) => {
       broadcastToWindows('live:event', evt);
       if (evt?.type === 'support_card') showSupportCard();
+      // He spoke in Live: it counts as answering Lym's proactive message.
+      if (evt?.type === 'user_turn') noteUserTurn();
+      // The separate chain read his spoken line: hẹn sau, rủ nói chuyện… update the proactive loop.
+      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig());
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {

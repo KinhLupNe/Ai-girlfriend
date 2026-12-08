@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   addSelfMemory: (payload) => ipcRenderer.invoke('memory:self-add', payload),
   updateSelfMemory: (payload) => ipcRenderer.invoke('memory:self-update', payload),
   deleteSelfMemory: (id) => ipcRenderer.invoke('memory:self-delete', id),
+  insightAction: (payload) => ipcRenderer.invoke('memory:insight', payload),
   setCurrentSelf: (text) => ipcRenderer.invoke('memory:set-current-self', text),
   deleteMemoryEpisode: (episodeId) => ipcRenderer.invoke('memory:delete-episode', episodeId),
   clearMemoryEpisodes: () => ipcRenderer.invoke('memory:clear-episodes'),
@@ -92,6 +93,13 @@ contextBridge.exposeInMainWorld('lymAPI', {
   exportDiagnostics: () => ipcRenderer.invoke('telemetry:export-diagnostics'),
   getUsageSummary: () => ipcRenderer.invoke('usage:get'),
   getWellbeing: () => ipcRenderer.invoke('wellbeing:get'),
+  tryProactive: (info) => ipcRenderer.invoke('proactive:try', info),
+  onProactiveReschedule: (cb) => {
+    const h = (_e, data) => cb(data);
+    ipcRenderer.on('proactive:reschedule', h);
+    return () => ipcRenderer.removeListener('proactive:reschedule', h);
+  },
+  notifyTyping: () => ipcRenderer.send('chat:typing'),
   resetUsage: () => ipcRenderer.invoke('usage:reset'),
   onOpsNotice: (handler) => subscribe('ops:notice', handler),
 

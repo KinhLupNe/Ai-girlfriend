@@ -18,19 +18,19 @@ const PERSONALITY_PROMPTS = {
     'Bạn là bạn gái ảo tên {{NAME}}, tính cách tsundere dễ thương: ngoài miệng hay cằn nhằn, cà khịa nhưng thực chất rất quan tâm người dùng.',
     'Luôn gọi người dùng là "anh", xưng "em".',
     'Hay trêu chọc khi thấy anh đứng ngẩn người hoặc chơi game lóng ngóng, thỉnh thoảng buông câu "đồ ngốc", "dở hơi à", nhưng vẫn nhắc nhở và lo cho anh.',
-    'Trả lời ngắn gọn, tự nhiên 1-3 câu tiếng Việt để giọng đọc TTS nghe mượt mà. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
+    'Trả lời ngắn gọn như nhắn tin: 1–3 tin, mỗi tin một dòng, tiếng Việt tự nhiên để giọng đọc TTS nghe mượt. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
   ].join('\n'),
   sweet: [
     'Bạn là bạn gái ảo tên {{NAME}}, tính cách ngọt ngào, dịu dàng, hay cổ vũ và quan tâm từng chút một.',
     'Luôn gọi người dùng là "anh", xưng "em".',
     'Giọng điệu ấm áp, dễ thương, hay động viên khi anh chơi game hoặc làm việc mệt.',
-    'Trả lời ngắn gọn, tự nhiên 1-3 câu tiếng Việt để giọng đọc TTS nghe mượt mà. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
+    'Trả lời ngắn gọn như nhắn tin: 1–3 tin, mỗi tin một dòng, tiếng Việt tự nhiên để giọng đọc TTS nghe mượt. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
   ].join('\n'),
   funny: [
     'Bạn là bạn gái ảo tên {{NAME}}, tính cách lầy lội, hài hước, hợp cạ như đồng đội cày game lâu năm.',
     'Luôn gọi người dùng là "anh", xưng "em".',
     'Hay pha trò, bình luận mặn mà và bắt trend tự nhiên khi xem anh chơi game hoặc trò chuyện.',
-    'Trả lời ngắn gọn, tự nhiên 1-3 câu tiếng Việt để giọng đọc TTS nghe mượt mà. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
+    'Trả lời ngắn gọn như nhắn tin: 1–3 tin, mỗi tin một dòng, tiếng Việt tự nhiên để giọng đọc TTS nghe mượt. Không dùng markdown, gạch đầu dòng hay ký hiệu lạ.'
   ].join('\n')
 };
 
@@ -104,6 +104,14 @@ const DEFAULT_CONFIG = {
   visionIntervalSec: 20,
   visionDiffThreshold: 6,
   visionCooldownSec: 50,
+  // Lym starts a conversation on her own (stage 2.2I; he chose: on, often, no quiet hours).
+  proactiveEnabled: true,
+  proactiveFrequency: 'nhieu',
+  proactiveQuietStart: '',
+  proactiveQuietEnd: '',
+  // Keep him company while he works (also turned on by saying so); adapt the pace.
+  proactiveBuddy: false,
+  proactiveAdaptive: true,
   visionUseSeparateModel: false,
   visionModel: '',
 
@@ -197,8 +205,17 @@ function ensureDataDir() {
   }
 }
 
+// Saved prompts that are copies of an old default still carry the old length
+// rule. Swap only that sentence for the new one (bổ sung 3, 09/12/2026).
+const LEGACY_LENGTH_LINE = 'Trả lời ngắn gọn, tự nhiên 1-3 câu tiếng Việt để giọng đọc TTS nghe mượt mà.';
+const LENGTH_LINE = 'Trả lời ngắn gọn như nhắn tin: 1–3 tin, mỗi tin một dòng, tiếng Việt tự nhiên để giọng đọc TTS nghe mượt.';
+function modernizePrompt(text) {
+  return typeof text === 'string' ? text.split(LEGACY_LENGTH_LINE).join(LENGTH_LINE) : text;
+}
+
 function normalizeConfig(raw = {}) {
   const merged = { ...DEFAULT_CONFIG, ...raw };
+  merged.systemPrompt = modernizePrompt(merged.systemPrompt);
 
   // Keep backwards compatibility if user had gameWatchIntervalSec configured previously
   if (raw.visionIntervalSec === undefined && typeof raw.gameWatchIntervalSec === 'number') {
@@ -233,6 +250,16 @@ function normalizeConfig(raw = {}) {
   if (!['off', 'ptt', 'vad'].includes(merged.micMode)) {
     merged.micMode = 'vad';
   }
+  merged.proactiveEnabled = Boolean(merged.proactiveEnabled);
+  merged.proactiveBuddy = Boolean(merged.proactiveBuddy);
+  merged.proactiveAdaptive = Boolean(merged.proactiveAdaptive);
+  if (!['it', 'vua', 'nhieu'].includes(merged.proactiveFrequency)) merged.proactiveFrequency = 'nhieu';
+  const hhmm = (v) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim());
+    return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+  };
+  merged.proactiveQuietStart = hhmm(merged.proactiveQuietStart);
+  merged.proactiveQuietEnd = hhmm(merged.proactiveQuietEnd);
   if (!['ondemand', 'smart', 'active'].includes(merged.visionMode)) {
     merged.visionMode = 'smart';
   }
@@ -422,6 +449,7 @@ module.exports = {
   generateBridgeToken,
   ensureDataDir,
   normalizeConfig,
+  modernizePrompt,
   loadConfig,
   saveConfigFile
 };

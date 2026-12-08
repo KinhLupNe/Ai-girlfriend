@@ -196,7 +196,8 @@ function assembleChatContext({
   coreBlock = '',
   toolsHint = '',
   nowInfo,
-  selfMemory = null
+  selfMemory = null,
+  reflections = []
 } = {}) {
   const name = cfg.characterName || 'Lym';
   const basePrompt = (
@@ -277,6 +278,11 @@ function assembleChatContext({
     expressionBlock || '',
     currentSelfBlock,
     selfBlock,
+    // What Lym concluded about the two of them, approved by him (stage 2.2I).
+    // Not in a private chat (shared long-term memory off), like facts and episodes.
+    shareLongTerm && Array.isArray(reflections) && reflections.length
+      ? `[EM NGẪM VỀ HAI ĐỨA — điều em rút ra, anh đã đồng ý; dùng tự nhiên, không đọc ra]:\n${reflections.map((x) => `- ${x}`).join('\n')}`
+      : '',
     `[TRÍ NHỚ LÕI VỀ ANH]:\n${factsBlock}${episodesBlock}${localSummaryBlock}${sceneBlock}`,
     toolsHint ? `\n${toolsHint}` : '',
     '',
@@ -285,11 +291,10 @@ function assembleChatContext({
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
     '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
-    '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
+    '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: 1–3 tin ngắn, mỗi tin một dòng, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện, hỏi chuyện của em hay hai người đang tán gẫu thì 2–3 tin. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu anh vừa kể điều mới đáng nhớ lâu dài về anh hoặc em vừa hứa gì, thêm 1 dòng cuối: [memory:gợi ý ngắn]. Không chắc thì bỏ qua.',
-    '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.',
-    // The model reads his line itself (userAppraisal.cjs); Live strips this whole section.
-    require('./userAppraisal.cjs').APPRAISAL_INSTRUCTION
+    '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.'
+    // His line is read by a separate model chain (appraisalService.cjs), so the chat model spends no tokens on it.
   ].join('\n');
 
   const maxTokens = Number(cfg.memoryContextBudget) || Number(memory.maxContextTokens) || 8000;

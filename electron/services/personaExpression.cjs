@@ -163,7 +163,9 @@ function personaForTurn({
   flags = {},
   core = true,
   live = false,
-  wellbeing = null
+  wellbeing = null,
+  // He invited a chat (proactive mode "chat"): she leads with her own stories.
+  chatMode = false
 } = {}) {
   const personality = cfg.personality;
   const preset = presetOf(personality);
@@ -180,6 +182,7 @@ function personaForTurn({
     situationIds: [],
     poutUsed: false,
     poutAvailable: false,
+    snippetId: null,
     liveRules: '',
     safetyBlock: '',
     safetyNudge: null,
@@ -237,6 +240,32 @@ function personaForTurn({
   }
   out.situationIds = picked.map((p) => p.id);
   out.situationBlock = [buildSituationBlock({ personality: preset, picked }), rulesBlock].filter(Boolean).join('\n\n');
+  // Her own small world and the turn rhythm (research report "Cá tính riêng
+  // của Lym"): one piece of herself when it fits, never while she is upset or
+  // he was just down; the model still skips it if his line is sad or big news.
+  if (!live && !isGreeting && !out.crisis) {
+    const relState = mood?.relation?.state;
+    const lastState = mood?.session && !mood.session.isNew ? mood.session.lastUserState : '';
+    // He invited a chat even if he is low ("chán quá, nói chuyện với anh đi"):
+    // a light piece of hers is what he asked for. Never in a crisis.
+    const down = chatMode ? lastState === 'khung_hoang' : ['met', 'buon', 'khung_hoang'].includes(lastState);
+    const upset = relState === 'hurt' || relState === 'sulking' || Boolean(flags.snapAnger);
+    const snippet =
+      down || upset
+        ? null
+        : personaCore.pickSnippet({
+            personality: preset,
+            userText,
+            opinions: (Array.isArray(selfItems) ? selfItems : []).filter((i) => i?.kind === 'opinion'),
+            recentIds: Array.isArray(mood?.recentSnippets) ? mood.recentSnippets : [],
+            turnIndex: Number(mood?.totalTurns) || 0,
+            always: Boolean(chatMode)
+          });
+    out.snippetId = snippet ? snippet.id : null;
+    out.situationBlock = [out.situationBlock, personaCore.snippetBlock(snippet), personaCore.TURN_RHYTHM]
+      .filter(Boolean)
+      .join('\n\n');
+  }
   out.coreBlock = personaCore.buildCoreBlock({
     personality: preset,
     characterName: name,

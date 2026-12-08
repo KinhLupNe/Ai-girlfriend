@@ -312,6 +312,14 @@
 
             <div class="card">
               <div class="card-head">
+                <h2>Lym ngẫm về hai đứa (<span id="insights-pending-count">0</span> chờ duyệt)</h2>
+              </div>
+              <p class="mem-hint">Thỉnh thoảng Lym đọc lại nhật ký rồi rút ra vài điều về hai đứa. Chỉ điều anh đồng ý mới được Lym dùng khi nói chuyện. Bấm "Căn cứ" để xem Lym dựa vào chuyện nào.</p>
+              <div id="insights-list" class="memory-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
                 <h2>Điều Lym nhớ về anh (<span id="mem-count">0</span> mục)</h2>
               </div>
               <div class="secret-row">
@@ -900,6 +908,45 @@
                 <label class="checkbox-field">
                   <input id="cfg-look-cursor" type="checkbox" />
                   <span>Nhân vật liếc mắt, quay đầu theo con trỏ chuột</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Lym chủ động bắt chuyện</h2>
+              </div>
+              <p class="hint">Lúc anh ở máy mà không bận, Lym tự nhắn một câu, ưu tiên hỏi lại chuyện anh từng kể. Không nhắn khi anh đang gõ, đang chơi game hay xem phim toàn màn hình, hay tin trước chưa được trả lời. Anh cũng nói được bằng lời: "anh bận, 2 tiếng nữa nói chuyện", "hôm nay đừng nhắn em nữa", "nói chuyện với anh đi", "ngồi làm việc với anh nhé".</p>
+              <div class="grid-2">
+                <label class="checkbox-field">
+                  <input id="cfg-proactive-enabled" type="checkbox" />
+                  <span>Cho Lym tự bắt chuyện</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="cfg-proactive-adaptive" type="checkbox" />
+                  <span>Lym tự chỉnh nhịp theo cách anh đáp</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="cfg-proactive-buddy" type="checkbox" />
+                  <span>Bầu bạn khi anh làm việc (2–10 phút Lym nói một câu nhẹ; mỗi câu tốn 1 lượt gọi model, tối đa 10 lượt/giờ)</span>
+                </label>
+                <label class="field">
+                  <span>Tần suất</span>
+                  <select id="cfg-proactive-frequency">
+                    <option value="it">Ít (90–180 phút, tối đa 2 tin/ngày)</option>
+                    <option value="vua">Vừa (45–90 phút, tối đa 4 tin/ngày)</option>
+                    <option value="nhieu">Nhiều (20–45 phút, tối đa 6 tin/ngày)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Giờ yên lặng từ (để trống là không có)</span>
+                  <input id="cfg-proactive-quiet-start" type="time" />
+                </label>
+                <label class="field">
+                  <span>đến</span>
+                  <input id="cfg-proactive-quiet-end" type="time" />
                 </label>
               </div>
             </div>

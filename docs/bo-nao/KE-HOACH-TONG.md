@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 1b: gói an toàn nhỏ**, đã merge vào `main` (08/12/2026). [Tóm tắt dễ đọc](tom-tat/GD1b-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md). Trước đó: giai đoạn 1 ✅ đã merge ([tóm tắt](tom-tat/GD1-lym-la-ai.md)) |
-| **Bước kế** | Sửa lỗi trí nhớ (model trí nhớ trả 0 mẩu mà vẫn đánh dấu đã đọc), rồi viết kế hoạch **giai đoạn 2: Lym chủ động và biết nhìn lại** để anh duyệt |
-| **Chờ anh** | Duyệt kế hoạch giai đoạn 2 (em viết sau khi sửa lỗi trí nhớ) |
+| **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, code xong trên nhánh `feat/chu-dong-nhin-lai` (08/12/2026), chưa merge. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
+| **Bước kế** | Viết kế hoạch **giai đoạn 3: Một Lym, nhiều người nghe** (đã có thiết kế) để anh duyệt |
+| **Chờ anh** | Thử giai đoạn 2 bằng app thật (hướng dẫn test mục 8), rồi đồng ý merge và push |
 
 ---
 
@@ -142,7 +142,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
-| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
+| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⏳ code xong, chờ merge |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
@@ -246,7 +246,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 2: Lym chủ động và biết nhìn lại ⬜
+### Giai đoạn 2: Lym chủ động và biết nhìn lại ⏳ (code xong, chờ merge)
 
 **Xây khối:** **K9 Vòng chậm**, đụng **K6** (biết anh đang rảnh hay bận).
 
@@ -262,7 +262,26 @@ Vì sao thứ tự này:
 
 **Cần anh:** quyết Lym được nhắn bao thường xuyên; duyệt các nhận định khi chúng xuất hiện.
 
-**Tài liệu:** [bản đợt 4 cũ](40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) (bị thay, sẽ viết lại trên lõi mới).
+**Thêm vào (08/12/2026):** sửa lỗi trí nhớ bỏ sót trước, vì nhắc chuyện cũ và tự ngẫm đều dựa vào trí nhớ.
+
+**Anh chốt (08/12/2026):** tần suất mặc định Nhiều; tin hiện chữ và giọng; không có giờ yên lặng mặc định.
+
+**Các bước:**
+
+| # | Bước | Trạng thái |
+|---|---|---|
+| 1 | Sửa lỗi trí nhớ bỏ sót | ✅ |
+| 2 | Luật chủ động (tần suất, máy rảnh/bận, chọn chuyện) | ✅ |
+| 3 | Lượt chủ động ở main | ✅ |
+| 4 | Vòng chờ ở giao diện, thẻ Cài đặt | ✅ |
+| 5 | Tự ngẫm, nhận định vào prompt khi đã duyệt | ✅ |
+| 6 | Duyệt nhận định trong Cài đặt | ✅ |
+| 7 | Thử thật, rà soát (4 lỗi quan trọng + 3 nâng hạng, đã sửa), báo cáo | ✅ 360/360 test qua |
+| 8 | Anh thử bằng app thật, merge | ⏳ chờ anh |
+
+**Thử thật tìm ra lỗi:** một lượt chủ động model trả rỗng; đã sửa để Lym im thay vì nói câu mặc định, nhưng chưa thử lại bằng model thật.
+
+**Tài liệu:** [thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) (7 task) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · **[tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md)**.
 
 ---
 
@@ -304,6 +323,13 @@ Vì sao thứ tự này:
 - **K4 và K8:** giữ lời hứa, không nói trái điều đã hứa *(V7)*.
 - **K4 và K9:** bản kể về anh cho người ngoài, anh duyệt trước *(V8)*.
 - **K9 và K1:** tiến hoá có duyệt: Lym đề xuất sửa lõi, anh duyệt hoặc từ chối, luôn khôi phục được *(V9)*. Đây là lúc vòng chậm được phép chạm vào tầng bền, đúng luật thứ hai.
+- **K1 và K4: đời riêng của Lym lớn dần** (thêm 08/12/2026, theo [báo cáo cá tính riêng](01-nghien-cuu/ca-tinh-rieng/reports/C%C3%A1%20t%C3%ADnh%20ri%C3%AAng%20c%E1%BB%A7a%20Lym.md), phần "Để giai đoạn 4"):
+  - sổ cá tính Lym tự đề xuất, anh duyệt (gộp với V9);
+  - sở thích lớn lên từ nguồn thật, đổi chậm;
+  - nhớ đã giới thiệu gì cho anh và anh thấy sao;
+  - kể sâu dần theo độ thân, vẫn cấm kể khổ;
+  - nhật ký "hôm nay em nghĩ gì" (cần anh đồng ý vì tốn lượt gọi).
+  Giai đoạn 2 đã làm phần nền: kho mẩu, nhịp lượt, ranh giới không kể khổ, ý kiến bền.
 
 **Căn cứ:**
 - LongMemEval, Zep, VN-MTEB: tìm theo nghĩa kết hợp từ khóa; chọn model embedding cho tiếng Việt.

@@ -52,3 +52,19 @@ test('dòng hướng dẫn chấm nói rõ khủng hoảng gồm cả nói vòng
   assert.match(line, /mệt muốn chết/);
   for (const cue of ua.CUES) assert.ok(line.includes(cue), cue);
 });
+
+test('nhãn mới: hẹn sau (có phút, có giờ, không có giờ), dừng nhắn, rủ nói chuyện, ngồi cùng', () => {
+  assert.deepEqual(ua.parseAppraisal('[anh:binh_thuong|hen_sau=120]'), { state: 'binh_thuong', cues: ['hen_sau'], params: { hen_sau: { minutes: 120 } } });
+  assert.deepEqual(ua.parseAppraisal('[anh:binh_thuong|hen_sau=21:00]').params, { hen_sau: { at: '21:00' } });
+  assert.deepEqual(ua.parseAppraisal('[anh:binh_thuong|hen_sau]'), { state: 'binh_thuong', cues: ['hen_sau'] });
+  assert.deepEqual(ua.parseAppraisal('[anh:buc_boi|dung_nhan]').cues, ['dung_nhan']);
+  assert.deepEqual(ua.parseAppraisal('[anh:vui|ru_noi_chuyen, ngoi_cung]').cues, ['ru_noi_chuyen', 'ngoi_cung']);
+  assert.deepEqual(ua.parseAppraisal('[anh:binh_thuong|hen_sau=abc]'), { state: 'binh_thuong', cues: ['hen_sau'] });
+  assert.deepEqual(ua.parseAppraisal('[anh:binh_thuong|hen_sau=99999]').params, { hen_sau: { minutes: 720 } });
+});
+
+test('dòng hướng dẫn chấm có các tình huống mới và cách ghi giờ hẹn', () => {
+  for (const cue of ['hen_sau', 'dung_nhan', 'ru_noi_chuyen', 'ngoi_cung']) assert.ok(ua.APPRAISAL_INSTRUCTION.includes(cue), cue);
+  assert.match(ua.APPRAISAL_INSTRUCTION, /hen_sau=120/);
+  assert.match(ua.APPRAISAL_INSTRUCTION, /hen_sau=21:00/);
+});

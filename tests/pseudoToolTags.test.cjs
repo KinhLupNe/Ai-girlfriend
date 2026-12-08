@@ -49,3 +49,10 @@ test('AI chấm câu: bộ cắt câu ở giao diện không hiện, không đ�
   d.finish();
   assert.equal(d.visibleText.trim(), 'Em ở đây.');
 });
+
+test('thử thật: model trả rỗng ở lượt chat thì câu thay thế ân cần, không phải "Hử? Em nghe đây, anh nói lại xem nào"', () => {
+  const out = parseStreamingCompleteText('[emotion:sad] [anh:buon|]');
+  assert.equal(out.empty, true);
+  assert.doesNotMatch(out.reply, /Hử|nói lại xem nào/);
+  assert.match(out.reply, /em đây|em vẫn đang nghe/i);
+});

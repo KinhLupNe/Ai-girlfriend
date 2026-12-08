@@ -338,7 +338,8 @@ export class TurnManager {
         return;
       }
       this.stage?.setEmotion('sad', 5);
-      this.onBubbleUpdate(`Lỗi kết nối AI: ${res?.error || 'Không rõ'}`, 'lỗi');
+      // Main already turns model errors into a sentence he understands.
+      this.onBubbleUpdate(res?.friendly ? res.error : `Lỗi kết nối AI: ${res?.error || 'Không rõ'}`, 'lỗi');
       this.onBubbleFade(9000);
       this.activeTurnId = null;
       this.activeChunker = null;
@@ -437,7 +438,9 @@ export class TurnManager {
       this._setState(TURN_STATES.SPEAKING);
       this.fillerSpokenForTurn = false;
     this.audioQueue.startTurn(turnId);
-      this.audioQueue.enqueue(turnId, clean, emotion);
+      for (const tin of clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+        this.audioQueue.enqueue(turnId, tin, emotion);
+      }
       this.audioQueue.markStreamDone(turnId);
     } else {
       this._finishTurnMetrics();

@@ -5,6 +5,8 @@ import { LiveAudioClient } from './voice/liveAudioClient.js';
 import { AudioQueue } from './voice/audioQueue.js';
 import { SentenceChunker } from './voice/sentenceChunker.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
+import { IdleLoop } from './proactive/idleLoop.js';
+import { TinRevealer } from './chat/tinPacing.js';
 
 const api = window.lymAPI;
 
@@ -136,6 +138,20 @@ function scheduleBubbleFade(delayMs = 8000) {
   }, delayMs);
 }
 
+// Her reply in the bubble: 1–3 messages, one per line, revealed one after
+// another like the chat window (bổ sung 3).
+let bubbleReveal = null;
+function showReplyBubble(text, badgeText, turnId) {
+  if (!bubbleReveal || bubbleReveal.turnId !== turnId) {
+    bubbleReveal?.revealer.dispose();
+    const entry = { turnId, badge: badgeText };
+    entry.revealer = new TinRevealer({ onRender: (tins) => showBubble(tins.join('\n'), entry.badge) });
+    bubbleReveal = entry;
+  }
+  bubbleReveal.badge = badgeText;
+  bubbleReveal.revealer.update(text);
+}
+
 function showBubble(text, badgeText) {
   if (isChatWindowOpen) {
     speechBubble.classList.add('hidden');
@@ -225,7 +241,7 @@ const turnManager = new TurnManager({
       api.pushHudEvent({ type: 'reply', text });
     }
     api.pushChatLive({ type: 'stream', text, meta });
-    showBubble(text, badge);
+    showReplyBubble(text, badge, meta.turnId ?? 'proactive');
   },
   onAssistantFinal: (text, emotion, meta = {}) => {
     if (turnManager.activeSource === 'voice') {
@@ -1206,6 +1222,16 @@ async function init() {
   }
   await applyRuntimeConfig(initialCfg, true);
   await turnManager.sendText('', { isGreeting: true });
+  // Lym may start a conversation on her own later (stage 2.2I); main decides.
+  const idleLoop = new IdleLoop({
+    api,
+    turnManager,
+    isLiveOn: () => isLiveModeActive,
+    isWatchOn: () => screenWatcher.active
+  });
+  idleLoop.start();
+  // Main says when to ask next (he invited a chat, set a time, asked for company).
+  api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0, data.mode));
 }
 
 init();

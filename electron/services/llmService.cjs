@@ -22,6 +22,15 @@ const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const userAppraisal = require('./userAppraisal.cjs');
+const proactiveService = require('./proactiveService.cjs');
+const reflectionService = require('./reflectionService.cjs');
+const appraisalService = require('./appraisalService.cjs');
+const { splitReplyMessages } = require('./replyMessages.cjs');
+
+// The end of a chat turn does not wait for the parallel appraisal: Lym's last
+// sentence is spoken only when the turn ends, so any wait delays her voice
+// (he chose this 09/12/2026). Done already → used now; not yet → main applies it late.
+const APPRAISAL_WAIT_MS = 0;
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -146,7 +155,7 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
     '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
-    '- Ngay sau tag là câu trả lời tự nhiên bằng tiếng Việt (1-3 câu ngắn gọn để đọc TTS mượt). Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
+    '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: 1–3 tin ngắn, mỗi tin một dòng, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện, hỏi chuyện của em hay hai người đang tán gẫu thì 2–3 tin. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu phát hiện sự kiện/sở thích mới đáng nhớ về anh, thêm đúng 1 dòng cuối: [memory:tóm tắt ngắn 1 câu]. Nếu không có gì mới thì bỏ qua dòng [memory:...].'
   ].join('\n');
 }
@@ -156,6 +165,36 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
 const PSEUDO_TOOL_TAG_RE = /\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]/gi;
 // finish_reason values that mean the model ended its answer on purpose.
 const COMPLETE_FINISH_REASONS = new Set(['stop', 'tool_calls', 'function_call', 'end_turn']);
+
+// Lym speaks first (stage 2.2I): the history line and what the model gets.
+// payload = { isGreeting: true, proactive: { topics } } (not his turn).
+function proactiveTurnInput(payload = {}, time = '') {
+  if (!payload?.isGreeting || !payload.proactive) return null;
+  const topics = Array.isArray(payload.proactive.topics) ? payload.proactive.topics : [];
+  return {
+    savedUserText: '(Em chủ động bắt chuyện)',
+    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics, payload.proactive.mode || 'normal', {
+      followUpIndex: Number(payload.proactive.followUpIndex) || 1
+    })}`
+  };
+}
+
+function isSilentReply(text) {
+  return /^\s*(\[silent\])?\s*$/i.test(String(text || ''));
+}
+
+// A proactive turn that says nothing real stays silent: never the stand-in
+// "Hử? Em nghe đây…" out of nowhere (found in the real-model check, 08/12).
+function proactiveShouldStaySilent(parsed) {
+  return Boolean(parsed?.empty) || /\[silent\]/i.test(String(parsed?.reply || ''));
+}
+
+// Tools for this turn. Lym starting a conversation herself never uses tools:
+// she must not open music or a web page nobody asked for (review 2.2I).
+function turnToolSchemas(payload = {}, cfg = {}) {
+  if (payload?.isGreeting && payload.proactive) return [];
+  return toolRegistry.getEnabledToolSchemas(cfg);
+}
 
 function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
@@ -195,7 +234,11 @@ function parseStreamingCompleteText(rawText) {
     .trim();
 
   return {
-    reply: text || 'Hử? Em nghe đây, anh nói lại xem nào.',
+    // Stand-in when the model wrote nothing (possibly its safety filter): gentle,
+    // never "Hử? … nói lại xem nào", which sounded dismissive after a sad line.
+    reply: text || 'Em đây, em vẫn đang nghe anh. Anh kể thêm cho em nghe nhé.',
+    // The model wrote nothing but tags (the reply above is only a stand-in).
+    empty: !text,
     emotion,
     newMemory,
     moodSignal,
@@ -619,7 +662,9 @@ async function streamChatTurn({
   signal,
   onDelta,
   onToolEvent,
-  onVrmAction
+  onVrmAction,
+  // His line read by the separate chain (appraisalService.appraiseTurn), started by main.
+  appraisalPromise = null
 }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
@@ -638,7 +683,7 @@ async function streamChatTurn({
     };
   }
 
-  const enabledTools = toolRegistry.getEnabledToolSchemas(cfg);
+  const enabledTools = turnToolSchemas(payload, cfg);
   const maxRounds = Math.max(2, Math.min(10, Math.round(Number(cfg.toolsMaxRounds ?? 6))));
   const replyMode = ['normal', 'brief', 'silent'].includes(cfg.toolsReplyMode)
     ? cfg.toolsReplyMode
@@ -702,8 +747,12 @@ async function streamChatTurn({
   const turnFlags = payload.isGreeting
     ? {}
     : moodService.turnFlags(payload.text || '', { mood: currentMood, nowTs: turnNow });
+  // Proactive mode right now: "chat" when he invited a conversation (bổ sung 3).
+  const pState = require('./proactiveStore.cjs').defaultStore().read();
+  const pMode = payload.isGreeting ? '' : proactiveService.modeOf(pState, turnNow, cfg);
   const persona = personaExpression.personaForTurn({
     cfg,
+    chatMode: pMode === 'chat',
     mood: currentMood,
     userText: payload.isGreeting ? '' : payload.text || '',
     isGreeting: Boolean(payload.isGreeting),
@@ -723,7 +772,9 @@ async function streamChatTurn({
     coreBlock: persona.coreBlock,
     toolsHint,
     nowInfo,
-    selfMemory
+    selfMemory,
+    // Insights he approved (stage 2.2I); pending ones never reach the prompt.
+    reflections: reflectionService.approvedForPrompt(reflectionService.defaultStore().read(targetCharId))
   });
   // Counts only: never the situation names or anything he said.
   telemetry.recordEvent(
@@ -739,7 +790,12 @@ async function streamChatTurn({
   let savedUserText = (payload.text || '').trim();
   let attachedScreen = false;
 
-  if (payload.isGreeting) {
+  const proactiveInput = proactiveTurnInput(payload, nowInfo.time);
+  if (proactiveInput) {
+    // Lym starts the conversation herself (stage 2.2I); handled like the greeting.
+    savedUserText = proactiveInput.savedUserText;
+    userContent = proactiveInput.userContent;
+  } else if (payload.isGreeting) {
     savedUserText = '(Anh vừa mở app lên gặp em)';
     userContent = `[${nowInfo.time}] Anh vừa mới bật app lên nhìn thấy em. Hãy chào anh một câu thật tự nhiên theo đúng tính cách (có thể nhắc tới giờ giấc hoặc thời tiết bên ngoài nếu hợp).`;
   } else if (payload.attachScreen) {
@@ -766,7 +822,14 @@ async function streamChatTurn({
     historyMessages,
     userContent,
     personaCard: persona.personaCard,
-    situationBlock: persona.situationBlock,
+    // While he is chatting with her (or she keeps him company at work), a line
+    // on how to reply (stage 2.2I addendum). Not on greeting/proactive turns.
+    situationBlock: [
+      persona.situationBlock,
+      payload.isGreeting ? '' : proactiveService.conversationHint(pMode, pState, turnNow)
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
     safetyBlock: persona.safetyBlock
   });
 
@@ -1086,10 +1149,16 @@ async function streamChatTurn({
   const isSilentTurn =
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
   const parsed = parseStreamingCompleteText(rawAccumulated);
-  const finalReplyText = isSilentTurn ? '' : parsed.reply;
+  // She chose not to bother him: nothing is saved, nothing changes.
+  if (proactiveInput && proactiveShouldStaySilent(parsed)) {
+    return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
+  }
+  // 1–3 short messages, one per line (bổ sung 3): saved as one row, shown as bubbles.
+  const replyMessages = isSilentTurn ? [] : splitReplyMessages(parsed.reply);
+  const finalReplyText = replyMessages.join('\n');
   const savedAssistantContent = isSilentTurn
     ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
-    : parsed.reply;
+    : finalReplyText;
 
   memoryStore.appendMessages(
     [
@@ -1115,9 +1184,14 @@ async function streamChatTurn({
     characterStore.queueMemoryHint(targetCharId, targetConvId, parsed.newMemory);
   }
 
-  // The model's own reading of his line ([anh:...] tag) decides what this turn
-  // leaves behind (revised 08/12/2026); none on the greeting turn.
-  const appraisal = payload.isGreeting ? null : parsed.appraisal;
+  // His line is read by a separate chain running in parallel (bổ sung 2,
+  // 08/12/2026); that reading decides what this turn leaves behind. None on the greeting.
+  const { appraisal, pending: appraisalPending } = await appraisalService.appraisalForTurn({
+    isGreeting: Boolean(payload.isGreeting),
+    parsedAppraisal: parsed.appraisal,
+    appraisalPromise,
+    waitMs: APPRAISAL_WAIT_MS
+  });
   const after = userAppraisal.afterTurn({ persona, appraisal });
   const updatedMood = moodService.updateAfterTurn({
     charId: targetCharId,
@@ -1129,6 +1203,8 @@ async function streamChatTurn({
     firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt,
     situationIds: after.situationIds,
     poutUsed: after.poutUsed,
+    // The piece of herself offered this turn: not offered again for 24 hours.
+    snippetId: persona.snippetId || null,
     appraisal
   });
   // Safety pack (2.2I-AT): count his turn; remember which nudge was used.
@@ -1141,7 +1217,7 @@ async function streamChatTurn({
   else if (after.cardNow) telemetry.recordEvent('llm', 'safety: crisis (AI đọc ra)', 'warn');
   else if (persona.safetyNudge) telemetry.recordEvent('llm', `safety: nudge ${persona.safetyNudge}`, 'info');
   if (!payload.isGreeting) {
-    telemetry.recordEvent('llm', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
+    telemetry.recordEvent('llm', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : appraisalPending ? 'đang chấm' : 'không có nhãn'}`, 'info');
   }
   recordRelationshipEvents({
     charId: targetCharId,
@@ -1155,6 +1231,7 @@ async function streamChatTurn({
     targetCharId,
     targetConvId,
     reply: finalReplyText,
+    messages: replyMessages,
     silent: isSilentTurn,
     emotion: parsed.emotion,
     badge: `${badgePrefix} · ${parsed.emotion}`,
@@ -1164,6 +1241,10 @@ async function streamChatTurn({
     crisis: Boolean(persona.crisis) || after.cardNow,
     // The model saw a crisis the keyword net missed: main shows the card now.
     supportCardNow: after.cardNow,
+    // The model's reading of his line, for the proactive loop (hẹn sau, rủ nói chuyện…).
+    appraisal,
+    // The chain had not answered yet: main applies its result when it lands.
+    appraisalPending,
     toolsUsed,
     attachedScreen,
     firstTokenMs,
@@ -1457,8 +1538,13 @@ module.exports = {
   fetchWeatherSummary,
   buildStreamingSystemInstruction,
   parseStreamingCompleteText,
+  proactiveTurnInput,
+  isSilentReply,
+  proactiveShouldStaySilent,
+  turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
+  APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
   fetchLlmModels,
   testLlmConnection,

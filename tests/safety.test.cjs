@@ -143,3 +143,10 @@ test('AI chấm câu: lời nhắc dặn model bỏ qua nếu anh đang buồn, 
   assert.match(block, /đang buồn, mệt hay có chuyện nặng thì bỏ lời nhắc này/);
   assert.doesNotMatch(safety.buildSafetyBlock({ personality: 'tsundere', crisis: true }), /bỏ lời nhắc/);
 });
+
+test('thử thật: "biến mất luôn cho rồi", "muốn biến mất" bật lưới an toàn ngay', () => {
+  for (const t of ['chắc anh biến mất luôn cho rồi, chẳng ai cần anh', 'anh chỉ muốn biến mất', 'anh muon bien mat']) {
+    assert.equal(safety.detectCrisis(t), true, t);
+  }
+  assert.equal(safety.detectCrisis('cái file biến mất rồi em ạ'), false);
+});
