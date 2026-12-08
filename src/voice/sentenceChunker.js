@@ -8,8 +8,13 @@ const BARE_EMOTION_RE =
   /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
 export class SentenceChunker {
-  constructor({ onEmotion, onSentence, onMemory, onMood } = {}) {
+  constructor({ onEmotion, onSentence, onMemory, onMood, onTinBreak } = {}) {
     this.onEmotion = onEmotion || (() => {});
+    // Her reply is 1–3 messages, one per line: called between two messages,
+    // right before the first sentence of the next one (bổ sung 3).
+    this.onTinBreak = onTinBreak || (() => {});
+    this.pendingBreak = false;
+    this.emittedAny = false;
     this.onSentence = onSentence || (() => {});
     this.onMemory = onMemory || (() => {});
     this.onMood = onMood || (() => {});
@@ -138,11 +143,13 @@ export class SentenceChunker {
 
       if (splitIdx === -1) break;
 
-      const sentence = this.pendingSpeech.slice(0, splitIdx).trim();
-      this.pendingSpeech = this.pendingSpeech.slice(splitIdx).replace(/^\s+/, '');
-      if (sentence) {
-        this.onSentence(sentence);
-      }
+      const consumed = this.pendingSpeech.slice(0, splitIdx);
+      const sentence = consumed.trim();
+      const rest = this.pendingSpeech.slice(splitIdx);
+      const lead = rest.match(/^\s*/)[0];
+      this.pendingSpeech = rest.slice(lead.length);
+      if (sentence) this._emitSentence(sentence);
+      if (consumed.endsWith('\n') || lead.includes('\n')) this.pendingBreak = true;
     }
   }
 
@@ -191,8 +198,15 @@ export class SentenceChunker {
     const tail = this.pendingSpeech.trim();
     this.pendingSpeech = '';
     if (tail) {
-      this.onSentence(tail);
+      this._emitSentence(tail);
     }
+  }
+
+  _emitSentence(sentence) {
+    if (this.pendingBreak && this.emittedAny) this.onTinBreak();
+    this.pendingBreak = false;
+    this.emittedAny = true;
+    this.onSentence(sentence);
   }
 
   getVisibleText() {

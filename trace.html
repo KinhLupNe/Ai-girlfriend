@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lym · Luồng xử lý</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="bar">
+        <span class="title">┌─ LUỒNG XỬ LÝ ─┐</span>
+        <span id="turn-head" class="turn-head"></span>
+        <span class="spacer"></span>
+        <label class="toggle" title="Bật khi chụp màn hình gửi Claude: chỉ còn bước, model, thời gian, lỗi">
+          <input type="checkbox" id="chk-hide" /> Ẩn nội dung
+        </label>
+        <button type="button" id="btn-copy" class="btn">Sao chép</button>
+      </header>
+
+      <div id="legend" class="legend"></div>
+      <section id="flow" class="flow"></section>
+      <section id="detail" class="detail"></section>
+      <div id="proactive-status" class="status"></div>
+
+      <section class="history">
+        <div class="history-head">├─ NHẬT KÝ (bấm một dòng để xem lại) ─┤</div>
+        <div id="history" class="history-list"></div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/trace/trace.js"></script>
+  </body>
+</html>

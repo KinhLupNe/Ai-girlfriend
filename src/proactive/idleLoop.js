@@ -84,7 +84,9 @@ export class IdleLoop {
       this.turnManager.presentProactiveTurn({
         reply: res.turn.reply,
         emotion: res.turn.emotion || 'neutral',
-        badge: res.turn.badge
+        badge: res.turn.badge,
+        // Main's id for this turn: voice and screen land on the right trace (2.3c).
+        turnId: res.turn.turnId
       });
     }
     if (Number(res?.nextDelayMs) > 0) this.lastDelayMs = Number(res.nextDelayMs);

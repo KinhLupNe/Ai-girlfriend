@@ -1,6 +1,14 @@
+// A pause between two of her messages, like someone typing the next one:
+// random 1 to 2.5 seconds (anh muốn 09/12/2026: vài giây, không lâu).
+export function randomTinPauseMs(rand = Math.random) {
+  return Math.round(1000 + Math.min(0.999999, Math.max(0, Number(rand()) || 0)) * 1500);
+}
+
 export class AudioQueue {
-  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio, providerOverride = '' } = {}) {
+  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio, onTinStart, providerOverride = '' } = {}) {
     this.api = api;
+    // Called when a message (tin) starts: the screen shows it as she says it.
+    this.onTinStart = onTinStart || (() => {});
     this.stage = stage;
     this.onSpeakingChange = onSpeakingChange || (() => {});
     this.onAllFinished = onAllFinished || (() => {});
@@ -37,6 +45,7 @@ export class AudioQueue {
   startTurn(turnId) {
     this.stopAndClear();
     this.activeTurnId = turnId;
+    this.lastTinIndex = null;
     this.streamDoneForTurn = false;
     this.firstAudioReported = false;
     this.spokenChunks = [];
@@ -50,19 +59,28 @@ export class AudioQueue {
     }
   }
 
-  enqueue(turnId, text, emotion) {
+  enqueue(turnId, text, emotion, { tinIndex = null } = {}) {
     const clean = String(text || '').trim();
     if (!clean || turnId !== this.activeTurnId) return;
     if (!this.ttsEnabled) return;
 
-    this.queue.push({ turnId, epoch: this.epoch, text: clean, emotion });
+    this.queue.push({ turnId, epoch: this.epoch, text: clean, emotion, tinIndex });
     if (this.draining) {
-      if (this.queue[0]) {
-        this._startSynthesis(this.queue[0]);
-      }
+      this._startSynthesis(this._nextTextItem());
     } else {
       this._drain();
     }
+  }
+
+  // Silence between two messages; skipped when the turn is interrupted.
+  enqueuePause(turnId, ms) {
+    if (turnId !== this.activeTurnId || !this.ttsEnabled) return;
+    this.queue.push({ turnId, epoch: this.epoch, pause: Math.max(0, Number(ms) || 0) });
+    if (!this.draining) this._drain();
+  }
+
+  _nextTextItem() {
+    return this.queue.find((q) => !q.pause) || null;
   }
 
   async _ensureAudioContext() {
@@ -88,7 +106,7 @@ export class AudioQueue {
   }
 
   _startSynthesis(item) {
-    if (!item || item.synthPromise) return;
+    if (!item || item.pause || item.synthPromise) return;
     const expectedEpoch = item.epoch;
     item.synthPromise = this.api
       .synthesizeSpeech({
@@ -124,11 +142,24 @@ export class AudioQueue {
           continue;
         }
 
+        if (item.pause) {
+          // Prepare the next message's voice while she "types" it.
+          this._startSynthesis(this._nextTextItem());
+          await new Promise((r) => setTimeout(r, item.pause));
+          continue;
+        }
+        if (Number.isInteger(item.tinIndex) && item.tinIndex !== this.lastTinIndex) {
+          this.lastTinIndex = item.tinIndex;
+          try {
+            this.onTinStart(item.turnId, item.tinIndex);
+          } catch {
+            // the screen must never stop the voice
+          }
+        }
+
         // Synthesize current item, and prefetch immediate next item
         this._startSynthesis(item);
-        if (this.queue[0]) {
-          this._startSynthesis(this.queue[0]);
-        }
+        this._startSynthesis(this._nextTextItem());
 
         const res = await item.synthPromise;
         if (myEpoch !== this.epoch || item.epoch !== this.epoch || item.turnId !== this.activeTurnId) {
@@ -142,9 +173,7 @@ export class AudioQueue {
         }
 
         // Prefetch next queued sentence if it arrived while current item synthesized
-        if (this.queue[0]) {
-          this._startSynthesis(this.queue[0]);
-        }
+        this._startSynthesis(this._nextTextItem());
 
         if (!this.firstAudioReported) {
           this.firstAudioReported = true;

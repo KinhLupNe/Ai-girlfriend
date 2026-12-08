@@ -369,7 +369,14 @@ async function extractConversation({
       `Trích ký ức (${reason}): ${userRes.applied} thay đổi về anh, ${selfChanges.length} ký ức của em`,
       'info'
     );
-    return { ok: true, userOpsApplied: userRes.applied, selfOpsApplied: selfChanges.length };
+    return {
+      ok: true,
+      userOpsApplied: userRes.applied,
+      selfOpsApplied: selfChanges.length,
+      model: result?.model || '',
+      // For the "Lym ghi nhớ" lines in the trace window (2.3c).
+      changes: [...userRes.changes.map((c) => ({ target: 'user', ...c })), ...selfChanges.map((c) => ({ target: 'self', ...c }))]
+    };
   } catch (err) {
     try {
       store.appendMemoryLog(targetCharId, { kind: 'extract', reason, error: String(err?.message || err).slice(0, 160) });

@@ -185,6 +185,12 @@ function formatSelfItem(item) {
   return `- [${tagText}] ${item.text}`;
 }
 
+// Tools on: when he asks her to do something, she calls the tool in this very
+// turn before writing anything; never "để em bật" and nothing happens.
+const TOOL_FIRST_RULE =
+  '- Anh nhờ rõ làm việc (VD: "bật nhạc đi", "đổi bài", "mở giúp anh", "tìm cho anh") hoặc đồng ý rõ với việc em vừa rủ (VD: "ừ bật đi"): GỌI CÔNG CỤ NGAY trong lượt này, trước khi viết chữ; không trả lời kiểu "để em bật nha" mà không gọi công cụ.\n' +
+  '- Anh hỏi chuyện khác, không nhờ làm gì (hỏi giờ, kể chuyện, hỏi han): chỉ trả lời bằng lời, KHÔNG gọi công cụ nào, không tự bật, mở hay đổi gì. Không chắc anh có nhờ không thì hỏi anh trước.';
+
 function assembleChatContext({
   cfg = {},
   memory = {},
@@ -290,7 +296,10 @@ function assembleChatContext({
     '',
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
-    '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
+    // Measured 09/12/2026: with "the first line MUST start with the tag", 3.5 wrote
+    // "để em bật lên nha" instead of calling the tool. Act first, then talk.
+    toolsHint ? TOOL_FIRST_RULE : '',
+    '- Phần chữ (khi có) mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
     '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: 1–3 tin ngắn, mỗi tin một dòng, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện, hỏi chuyện của em hay hai người đang tán gẫu thì 2–3 tin. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu anh vừa kể điều mới đáng nhớ lâu dài về anh hoặc em vừa hứa gì, thêm 1 dòng cuối: [memory:gợi ý ngắn]. Không chắc thì bỏ qua.',
     '- Ở cuối phản hồi (sau câu trả lời, ẩn với người dùng), thêm đúng 1 dòng cảm nhận tâm trạng nếu cảm xúc thay đổi rõ rệt: [mood:dp,de,da|lý do ngắn <=12 từ] với dp từ -3 đến +3 (buồn/dỗi↔vui), de từ -2 đến +2 (mệt↔hào hứng), da từ -2 đến +2 (xa cách↔thân hơn). VD: [mood:+2,+1,+1|vui vì anh khen và quan tâm]. Nếu không đổi nhiều có thể bỏ qua.'
@@ -383,5 +392,6 @@ module.exports = {
   selectRelevantFacts,
   selectRelevantEpisodes,
   assembleChatContext,
-  FAREWELL_RULES
+  FAREWELL_RULES,
+  TOOL_FIRST_RULE
 };

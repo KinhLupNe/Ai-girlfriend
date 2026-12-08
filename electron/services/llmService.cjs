@@ -26,6 +26,7 @@ const proactiveService = require('./proactiveService.cjs');
 const reflectionService = require('./reflectionService.cjs');
 const appraisalService = require('./appraisalService.cjs');
 const { splitReplyMessages } = require('./replyMessages.cjs');
+const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine, toolActionOf } = require('./turnTrace.cjs');
 
 // The end of a chat turn does not wait for the parallel appraisal: Lym's last
 // sentence is spoken only when the turn ends, so any wait delays her voice
@@ -193,7 +194,9 @@ function proactiveShouldStaySilent(parsed) {
 // she must not open music or a web page nobody asked for (review 2.2I).
 function turnToolSchemas(payload = {}, cfg = {}) {
   if (payload?.isGreeting && payload.proactive) return [];
-  return toolRegistry.getEnabledToolSchemas(cfg);
+  // No gesture tool in chat (anh chọn 09/12/2026): the model called it on its own
+  // and each call cost a whole extra round; the app moves her from the emotion tag.
+  return toolRegistry.getEnabledToolSchemas(cfg).filter((t) => t?.function?.name !== 'vrm_action');
 }
 
 function parseStreamingCompleteText(rawText) {
@@ -655,6 +658,14 @@ async function runSingleLlmStreamRequest({
   }
 }
 
+// A round with only the gesture tool and text already written: the reply is
+// done, no need to ask the model again (saves a whole model call, 09/12/2026).
+function canSkipFollowUpRound(toolCalls = [], content = '') {
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  if (!calls.length || !calls.every((c) => c?.function?.name === 'vrm_action')) return false;
+  return String(content || '').replace(/\[[^\]]*\]/g, '').trim().length > 0;
+}
+
 async function streamChatTurn({
   turnId,
   payload = {},
@@ -664,8 +675,26 @@ async function streamChatTurn({
   onToolEvent,
   onVrmAction,
   // His line read by the separate chain (appraisalService.appraiseTurn), started by main.
-  appraisalPromise = null
+  appraisalPromise = null,
+  // Turn trace for the "luồng xử lý" window (2.3c): { stage(stageId, patch) }.
+  trace = null
 }) {
+  const tr = (stageId, patch) => {
+    try {
+      trace?.stage(stageId, patch);
+    } catch {
+      // the trace window never breaks a turn
+    }
+  };
+  // One line per attempt in the chat model's timeline (anh muốn 09/12/2026).
+  const noteModel = (evt) => {
+    try {
+      trace?.note?.('chat_model', attemptLine(evt));
+    } catch {
+      // trace only
+    }
+  };
+  tr('context', { state: 'running' });
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
   const targetConvId = memory.conversationId;
@@ -673,6 +702,7 @@ async function streamChatTurn({
   const badgePrefix = cfg.badgePrefix || 'Gatebox';
 
   if (!cfg.llmApiKey || !cfg.llmApiKey.trim()) {
+    tr('context', { state: 'error', error: 'chưa nhập API key' });
     const noKeyReply = `Hừ, anh chưa nhập LLM API Key đâu nhé đồ ngốc! Bấm nút cài đặt ⚙️ để dán key vào cho em đi.`;
     return {
       reply: noKeyReply,
@@ -707,7 +737,7 @@ async function streamChatTurn({
             ? '- Khi anh nhờ kiểm tra máy/file/script mới dùng run_powershell (chạy ngầm); nếu Safe Guard chặn thì nói thật cho anh.'
             : '',
           enabledTools.some((t) => t.function.name === 'youtube_action')
-            ? '- Với YouTube: LUÔN ưu tiên dùng youtube_action (home về trang chủ, browse mở nhạc/nổi bật/chủ đề, search/play tìm & phát ngay trên đúng 1 tab, control điều khiển player).'
+            ? '- Khi anh nhờ việc YouTube thì dùng youtube_action (home về trang chủ, browse mở nhạc/nổi bật/chủ đề, search/play tìm & phát ngay trên đúng 1 tab, control điều khiển player).'
             : '',
           enabledTools.some((t) => t.function.name === 'facebook_action')
             ? '- Với Facebook & Messenger: LUÔN ưu tiên dùng facebook_action. Khi nhắn tin/mở chat/gọi cho ai, gọi thẳng open_chat/send_message/call với recipient = đúng cách anh gọi (VD "mẹ", "thằng Hoàng"), không cần search trước. Nếu kết quả có needsChoice thì CHƯA có gì được gửi: đọc candidates, nếu chắc chắn đúng 1 người thì gọi lại kèm contact_name = đúng tên đó; nếu phân vân giữa nhiều người hoặc không thấy ai thì hỏi anh, không đoán.'
@@ -817,21 +847,36 @@ async function streamChatTurn({
     userContent = `[${nowInfo.time}] ${savedUserText}`;
   }
 
+  // While he is chatting with her (or she keeps him company at work), a line
+  // on how to reply (stage 2.2I addendum). Not on greeting/proactive turns.
+  const situationBlock = [
+    persona.situationBlock,
+    payload.isGreeting ? '' : proactiveService.conversationHint(pMode, pState, turnNow)
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   const messages = contextAssembler.buildTurnMessages({
     systemInstruction,
     historyMessages,
     userContent,
     personaCard: persona.personaCard,
-    // While he is chatting with her (or she keeps him company at work), a line
-    // on how to reply (stage 2.2I addendum). Not on greeting/proactive turns.
-    situationBlock: [
-      persona.situationBlock,
-      payload.isGreeting ? '' : proactiveService.conversationHint(pMode, pState, turnNow)
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
+    situationBlock,
     safetyBlock: persona.safetyBlock
   });
+  try {
+    const sections = contextSections({
+      systemInstruction,
+      historyMessages,
+      situationBlock,
+      personaCard: persona.personaCard,
+      safetyBlock: persona.safetyBlock,
+      userContent
+    });
+    const total = sections.reduce((n, s) => n + s.tokens, 0);
+    tr('context', { state: 'done', summary: `lời gửi model dài ~${total} token`, detail: { sections } });
+  } catch {
+    // trace only
+  }
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
   const modelName = (cfg.llmModel || 'google/gemini-2.5-flash').trim();
@@ -842,6 +887,9 @@ async function streamChatTurn({
     label: modelName
   };
   const fallbackTarget = resolveLlmFallbackTarget(cfg, baseUrl, modelName);
+  const modelEvents = [];
+  tr('chat_model', { state: 'running', model: modelName, summary: shortModel(modelName) });
+  noteModel({ type: 'call', model: modelName });
 
   const startedAt = Date.now();
   let firstTokenMs = null;
@@ -861,6 +909,13 @@ async function streamChatTurn({
     router: defaultRouter,
     canRetry: () => !emittedAnyDelta && toolsUsed.length === 0,
     onEvent: (evt) => {
+      modelEvents.push(evt);
+      if (evt.type === 'fallback' || evt.type === 'retry') noteModel(evt);
+      if (evt.type === 'fallback') {
+        tr('chat_model', { summary: `${shortModel(evt.from)} ${shortError(evt.error)} → thử ${shortModel(evt.to)}` });
+      } else if (evt.type === 'retry') {
+        tr('chat_model', { summary: `${shortModel(evt.target?.model || evt.target?.label)} ${shortError(evt.error)} → thử lại` });
+      }
       if (evt.type === 'retry') {
         telemetry.recordEvent(
           'llm',
@@ -887,7 +942,12 @@ async function streamChatTurn({
       const toolResultSummaries = [];
       let allowTools = enabledTools.length > 0;
 
+      let notedFirstText = false;
       const emitDelta = (delta) => {
+        if (!notedFirstText) {
+          notedFirstText = true;
+          noteModel({ type: 'first_text', model: target.model });
+        }
         if (replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk) {
           return;
         }
@@ -921,6 +981,7 @@ async function streamChatTurn({
                   hedgeAfterMs: FALLBACK_HEDGE_MS,
                   signal,
                   onHedge: () => {
+                    noteModel({ type: 'hedge', model: target.model, afterMs: FALLBACK_HEDGE_MS });
                     defaultRouter.record(target.model);
                     telemetry.recordEvent(
                       'llm',
@@ -1050,6 +1111,8 @@ async function streamChatTurn({
             fillerVi: ''
           };
           toolsUsed.push(toolName);
+          const toolStartedAt = Date.now();
+          noteModel({ type: 'tool_start', name: toolName, action: toolActionOf(tc.function?.arguments) });
 
           if (typeof onToolEvent === 'function') {
             onToolEvent({
@@ -1080,6 +1143,7 @@ async function streamChatTurn({
             toolOk = true;
           }
 
+          noteModel({ type: 'tool_end', name: toolName, ok: toolOk, ms: Date.now() - toolStartedAt });
           if (ACTION_TOOLS.has(toolName)) {
             actionToolsUsed.push(toolName);
             lastActionToolOk = toolOk;
@@ -1130,6 +1194,8 @@ async function streamChatTurn({
             content: resultJson
           });
         }
+        // Only a gesture, and she already said her line: the reply is complete.
+        if (canSkipFollowUpRound(res.toolCalls, res.content)) break;
       }
 
       return true;
@@ -1148,14 +1214,29 @@ async function streamChatTurn({
 
   const isSilentTurn =
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
+  try {
+    const desc = describeModelOutcome(outcome, modelEvents);
+    noteModel({ type: 'done', model: desc.model });
+    // "sau" counts from when he sent the line (the trace start), like the voice step.
+    const firstTextSince = Number.isFinite(firstTokenMs)
+      ? (Number(trace?.startedAt) ? startedAt + firstTokenMs - Number(trace.startedAt) : firstTokenMs)
+      : null;
+    const firstWord = firstTextSince != null ? ` · chữ đầu hiện sau ${(firstTextSince / 1000).toFixed(1)}s` : '';
+    const toolsNote = toolsUsed.length ? ` · dùng ${toolsUsed.length} công cụ` : '';
+    tr('chat_model', { state: 'done', model: desc.model, summary: `${desc.summary}${firstWord}${toolsNote}`, detail: { raw: rawAccumulated } });
+  } catch {
+    // trace only
+  }
   const parsed = parseStreamingCompleteText(rawAccumulated);
   // She chose not to bother him: nothing is saved, nothing changes.
   if (proactiveInput && proactiveShouldStaySilent(parsed)) {
+    tr('split', { state: 'done', summary: 'Lym chọn im ([SILENT])' });
     return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
   }
   // 1–3 short messages, one per line (bổ sung 3): saved as one row, shown as bubbles.
   const replyMessages = isSilentTurn ? [] : splitReplyMessages(parsed.reply);
   const finalReplyText = replyMessages.join('\n');
+  tr('split', { state: 'done', summary: isSilentTurn ? 'chỉ chạy công cụ, không nói gì' : `chia thành ${replyMessages.length} tin`, detail: { messages: replyMessages } });
   const savedAssistantContent = isSilentTurn
     ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
     : finalReplyText;
@@ -1171,6 +1252,7 @@ async function streamChatTurn({
       {
         role: 'assistant',
         content: savedAssistantContent,
+        tools: toolsUsed.filter((t) => t !== 'vrm_action'),
         time: nowInfo.time,
         date: nowInfo.date
       }
@@ -1544,6 +1626,7 @@ module.exports = {
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
+  canSkipFollowUpRound,
   APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
   fetchLlmModels,

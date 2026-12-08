@@ -7,6 +7,7 @@ import { SentenceChunker } from './voice/sentenceChunker.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
 import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
+import { showsOnHud } from './hud/hudPolicy.js';
 
 const api = window.lymAPI;
 
@@ -141,11 +142,13 @@ function scheduleBubbleFade(delayMs = 8000) {
 // Her reply in the bubble: 1–3 messages, one per line, revealed one after
 // another like the chat window (bổ sung 3).
 let bubbleReveal = null;
-function showReplyBubble(text, badgeText, turnId) {
+function showReplyBubble(text, badgeText, turnId, voicePaced = false) {
   if (!bubbleReveal || bubbleReveal.turnId !== turnId) {
     bubbleReveal?.revealer.dispose();
     const entry = { turnId, badge: badgeText };
     entry.revealer = new TinRevealer({ onRender: (tins) => showBubble(tins.join('\n'), entry.badge) });
+    // Voice on: each message shows as she starts saying it.
+    entry.revealer.setVoicePaced(voicePaced);
     bubbleReveal = entry;
   }
   bubbleReveal.badge = badgeText;
@@ -192,7 +195,7 @@ const turnManager = new TurnManager({
     const isVoiceTurn =
       state === TURN_STATES.LISTENING ||
       state === TURN_STATES.TRANSCRIBING ||
-      meta.source === 'voice';
+      showsOnHud(meta.source);
 
     if (state === TURN_STATES.LISTENING) {
       btnMic.classList.remove('vad-ready');
@@ -220,13 +223,13 @@ const turnManager = new TurnManager({
   },
   onUserMessage: (text, meta = {}) => {
     api.pushChatLive({ type: 'user', text, meta });
-    if (meta.source === 'voice') {
+    if (showsOnHud(meta.source)) {
       api.pushHudEvent({ type: 'user', text });
     }
   },
   onBubbleUpdate: (text, badge, meta = {}) => {
     const charName = config.characterName || 'Lym';
-    const isVoiceTurn = turnManager.activeSource === 'voice';
+    const isVoiceTurn = showsOnHud(turnManager.activeSource);
     if (meta.isPlaceholder) {
       if (text && text.includes('màn hình')) {
         const hint = `${charName} đang nhìn màn hình...`;
@@ -240,11 +243,13 @@ const turnManager = new TurnManager({
     if (isVoiceTurn) {
       api.pushHudEvent({ type: 'reply', text });
     }
-    api.pushChatLive({ type: 'stream', text, meta });
-    showReplyBubble(text, badge, meta.turnId ?? 'proactive');
+    // Voice on: the chat window and the bubble wait for the voice to reach each message.
+    const voicePaced = config.ttsEnabled !== false;
+    api.pushChatLive({ type: 'stream', text, meta: { ...meta, voicePaced } });
+    showReplyBubble(text, badge, meta.turnId ?? 'proactive', voicePaced);
   },
   onAssistantFinal: (text, emotion, meta = {}) => {
-    if (turnManager.activeSource === 'voice') {
+    if (showsOnHud(turnManager.activeSource)) {
       api.pushHudEvent({ type: 'reply', text });
     }
     api.pushChatLive({
@@ -253,9 +258,13 @@ const turnManager = new TurnManager({
       meta: { turnId: meta.turnId, emotion }
     });
   },
+  onTinStart: (turnId, index) => {
+    api.pushChatLive({ type: 'tins', turnId, shown: index + 1 });
+    if (bubbleReveal && bubbleReveal.turnId === turnId) bubbleReveal.revealer.allow(index + 1);
+  },
   onBubbleFade: (ms) => {
     scheduleBubbleFade(ms);
-    if (turnManager.activeSource === 'voice') {
+    if (showsOnHud(turnManager.activeSource)) {
       api.pushHudEvent({ type: 'fade', delayMs: ms });
     }
   },

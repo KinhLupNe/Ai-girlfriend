@@ -9,6 +9,7 @@ const telemetry = require('./telemetry.cjs');
 const safety = require('./safety.cjs');
 const wellbeingStore = require('./wellbeingStore.cjs');
 const appraisalService = require('./appraisalService.cjs');
+const { shortModel } = require('./turnTrace.cjs');
 
 // His finished Live line: a self-harm signal shows the fixed support card
 // (2.2I-AT). Returns whether it did.
@@ -273,11 +274,14 @@ async function appraiseLiveTurn({
   crisisShown = false,
   appraise = appraisalService.appraiseTurn,
   emit = () => {},
-  noteState = () => {}
+  noteState = () => {},
+  // The Live turn in the "luồng xử lý" window (2.3c), and its appraisal attempts.
+  traceKey = null,
+  onTrace = null
 } = {}) {
   let res = null;
   try {
-    res = await appraise({ cfg, userText, history });
+    res = await appraise({ cfg, userText, history, onTrace });
   } catch {
     res = null;
   }
@@ -290,11 +294,101 @@ async function appraiseLiveTurn({
     }
     if (late.state) noteState(late.state);
     telemetry.recordEvent('live', `anh: ${appraisal ? `${appraisal.state}|${appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
-    emit({ type: 'user_appraisal', appraisal });
+    emit(traceKey ? { type: 'user_appraisal', appraisal, traceKey } : { type: 'user_appraisal', appraisal });
   } catch {
     // a late reading must never break the live session
   }
   return late;
+}
+
+// One spoken Live turn in the "luồng xử lý" window (2.3c, 09/12/2026):
+// his speech → the Live model (first sound after he stops) → its voice →
+// appraisal → mood/proactive. Emits { op: start|stage|finish, key, … }.
+function createLiveTraceTracker({ emit = () => {}, now = () => Date.now(), model = '', voiceLabel = () => 'giọng Live' } = {}) {
+  let key = null;
+  let seq = 0;
+  let startedAt = 0;
+  let lastInputAt = 0;
+  let inputLen = 0;
+  let firstOutAt = 0;
+  let audioOn = false;
+  // Booleans, not timestamps: a clock may start at 0.
+  let gotInput = false;
+  let gotOutput = false;
+  const modelName = () => String(typeof model === 'function' ? model() : model || '');
+  const sec = (ms) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+  const send = (e) => {
+    try {
+      emit(e);
+    } catch {
+      // the trace window never breaks Live
+    }
+  };
+  const stage = (stageId, patch) => send({ op: 'stage', key, stageId, patch });
+  const ensure = () => {
+    if (key) return;
+    startedAt = now();
+    key = `live-${startedAt}-${++seq}`;
+    lastInputAt = 0;
+    inputLen = 0;
+    firstOutAt = 0;
+    audioOn = false;
+    gotInput = false;
+    gotOutput = false;
+    send({ op: 'start', key, kind: 'live', title: 'anh nói (Live)' });
+  };
+  const startVoice = () => {
+    if (audioOn) return;
+    audioOn = true;
+    stage('voice', { state: 'running', summary: voiceLabel() });
+  };
+  return {
+    currentKey: () => key,
+    onInput(len) {
+      ensure();
+      if (gotOutput) return;
+      gotInput = true;
+      inputLen = Number(len) || 0;
+      lastInputAt = now();
+      stage('user_text', { state: 'running', summary: `anh nói ${inputLen} ký tự` });
+    },
+    onOutput(kind = 'audio') {
+      ensure();
+      if (!gotOutput) {
+        gotOutput = true;
+        firstOutAt = now();
+        if (gotInput) stage('user_text', { state: 'done', summary: `anh nói ${inputLen} ký tự` });
+        const what = kind === 'audio' ? 'tiếng' : 'chữ';
+        stage('chat_model', {
+          state: 'done',
+          model: modelName(),
+          summary: gotInput
+            ? `${shortModel(modelName())} · có ${what} sau ${sec(firstOutAt - lastInputAt)} từ lúc anh ngừng nói`
+            : `${shortModel(modelName())} · tự nói`
+        });
+      }
+      if (kind === 'audio') startVoice();
+    },
+    onTurnEnd({ interrupted = false, hasUserText = false } = {}) {
+      if (!key) return;
+      if (gotInput && !gotOutput) stage('user_text', { state: 'done', summary: `anh nói ${inputLen} ký tự` });
+      if (!gotOutput) {
+        stage('chat_model', { state: 'error', error: interrupted ? 'anh nói chen trước khi Lym trả lời' : 'Live không trả lời' });
+      } else if (audioOn) {
+        stage(
+          'voice',
+          interrupted
+            ? { state: 'error', error: 'anh nói chen, Lym dừng', summary: voiceLabel() }
+            : { state: 'done', summary: `${voiceLabel()} · nói xong sau ${sec(now() - startedAt)}` }
+        );
+      }
+      stage('appraisal', hasUserText ? { state: 'running' } : { state: 'done', summary: 'không có câu của anh để chấm' });
+      if (!hasUserText) stage('mood_proactive', { state: 'done', summary: 'không đổi' });
+      const done = key;
+      key = null;
+      send({ op: 'finish', key: done, opts: {} });
+    }
+  };
 }
 
 class LiveSessionManager {
@@ -321,7 +415,9 @@ class LiveSessionManager {
       onMemoryUpdated: () => {},
       onMoodUpdated: () => {},
       onScreenCapture: null,
-      onConsolidate: () => {}
+      onConsolidate: () => {},
+      // Live turns for the "luồng xử lý" window (2.3c).
+      onTrace: () => {}
     };
   }
 
@@ -520,6 +616,7 @@ class LiveSessionManager {
       if (content.modelTurn?.parts && Array.isArray(content.modelTurn.parts)) {
         for (const part of content.modelTurn.parts) {
           if (part?.inlineData?.data) {
+            this._liveTracer().onOutput('audio');
             this._emit({
               type: 'audio',
               base64: part.inlineData.data,
@@ -531,6 +628,7 @@ class LiveSessionManager {
 
       if (content.inputTranscription?.text) {
         this.currentInputTranscript += content.inputTranscription.text;
+        this._liveTracer().onInput(this.currentInputTranscript.trim().length);
         this._emit({
           type: 'input_transcript',
           text: this.currentInputTranscript.trim()
@@ -539,6 +637,7 @@ class LiveSessionManager {
 
       if (content.outputTranscription?.text) {
         this.currentOutputTranscript += content.outputTranscription.text;
+        this._liveTracer().onOutput('text');
         this._emit({
           type: 'output_transcript',
           text: this.currentOutputTranscript.trim()
@@ -571,7 +670,20 @@ class LiveSessionManager {
     }
   }
 
+  _liveTracer() {
+    if (!this.liveTrace) {
+      this.liveTrace = createLiveTraceTracker({
+        emit: (e) => this.callbacks.onTrace?.(e),
+        model: () => this.activeModel,
+        voiceLabel: () =>
+          this.activeCfg?.liveOutputVoiceMode === 'minimax' ? 'giọng app đọc lại chữ của Live' : 'giọng Live'
+      });
+    }
+    return this.liveTrace;
+  }
+
   _persistTurnTranscripts({ interrupted = false, interactionStatus = '' } = {}) {
+    const traceKey = this._liveTracer().currentKey();
     const userText = this.currentInputTranscript.trim();
     const assistantText = this.currentOutputTranscript.trim();
     this.currentInputTranscript = '';
@@ -605,7 +717,9 @@ class LiveSessionManager {
             history,
             crisisShown,
             emit: (evt) => this._emit(evt),
-            noteState: (state) => moodService.noteUserState(charId, cfg.personality, state)
+            noteState: (state) => moodService.noteUserState(charId, cfg.personality, state),
+            traceKey,
+            onTrace: traceKey ? (info) => this.callbacks.onTrace?.({ op: 'appraisal', key: traceKey, info }) : null
           });
         }
         const updatedMood = moodService.updateAfterTurn({
@@ -631,6 +745,8 @@ class LiveSessionManager {
         });
       }
     }
+
+    this._liveTracer().onTurnEnd({ interrupted, hasUserText: Boolean(userText) });
 
     if (!interrupted) {
       this._emit({
@@ -763,6 +879,7 @@ class LiveSessionManager {
     }
     try {
       this.currentInputTranscript = clean;
+      this._liveTracer().onInput(clean.length);
       this._emit({ type: 'input_transcript', text: clean });
       this.session.sendRealtimeInput({ text: clean });
       return { ok: true };
@@ -898,6 +1015,7 @@ module.exports = {
   liveToolSchemas,
   handleSafetyToolCall,
   appraiseLiveTurn,
+  createLiveTraceTracker,
   buildLiveConnectConfig,
   configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
   connect: (cfg, opts) => liveSession.connect(cfg, opts),

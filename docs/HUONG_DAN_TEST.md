@@ -151,6 +151,34 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ---
 
+## Cửa sổ luồng xử lý (2.3c)
+
+### 2.5 Xem từng bước của một lượt
+
+- **Để làm gì:** anh tự thấy mỗi lượt chạy qua bước nào, model nào trả lời, bước nào lỗi và vì sao, khỏi phải nhờ đọc log.
+- **Làm:** bấm nút `⧉` trên đầu khung chat (hoặc Cài đặt → Thống kê và nhật ký → "⧉ Xem luồng xử lý"). Để cửa sổ mở, gõ cho Lym "chán quá em nói chuyện với anh đi".
+- **Đúng khi:**
+  - Các khối sáng dần theo thứ tự: tin của anh → ghép ngữ cảnh → model chat → tách tin → giọng đọc → màn hình. Khối đang chờ màu xanh dương nhấp nháy, có bộ đếm giây; xong thì xanh lá kèm thời gian.
+  - Hàng "song song" có chấm câu (ví dụ "Gemma 26B · buon|ru_noi_chuyen") và tâm trạng/chủ động (ví dụ "kiểu: chat").
+  - Mỗi con số có chữ đi kèm: "mất X" là bước đó tốn bao lâu, "sau X" là tính từ lúc anh gửi tin. Ví dụ khối model chat: "mất 2.3s · 3.5 Flash Lite · chữ đầu hiện sau 1.9s"; khối giọng đọc: "Edge (MiniMax lỗi nên dùng dự phòng) · nghe tiếng đầu sau 8.9s · đọc xong sau 18.7s".
+  - Khi Google bận, khối model chat ghi kiểu "3.5 Flash Lite hết giờ → 3.1 Flash Lite".
+  - Dòng vàng "chủ động: …" cho biết lần kiểm gần nhất, ví dụ "bị chặn (anh đang gõ)".
+  - Lym tự nhắn thì có một lượt "Lym tự nhắn", khối chủ động ghi "followup lần 1/3".
+- **Sai khi:** cửa sổ trống dù đã gõ; khối quay mãi không xong khi Lym đã trả lời xong; lượt lỗi mà không có khối đỏ.
+- **Thêm (09/12):** bấm khối "model chat" thì ô chi tiết có mục "diễn biến": mỗi dòng một mốc tính từ lúc anh gửi, ví dụ "+9.2s  3.5 Flash Lite im 8 giây → chuyển sang 3.1 Flash Lite", "+31.0s  3.1 Flash Lite bắt đầu có chữ"; mục này vẫn hiện khi bật "Ẩn nội dung". Nói qua Live thì có lượt "anh nói (Live)": câu anh nói → model Live (có tiếng sau bao lâu từ lúc anh ngừng nói) → giọng → chấm câu → tâm trạng/chủ động. Khối đang chạy phát sáng, mũi tên có chấm sáng chạy vào khối đang chạy, khối vừa xong loé xanh, khối lỗi rung và có quầng đỏ, nhánh song song màu tím.
+
+### 2.6 Ẩn nội dung, sao chép, xem lại
+
+- **Để làm gì:** chụp màn hình hay chép gửi Claude mà không lộ chuyện riêng.
+- **Làm:** bấm vào khối "model chat". Bỏ chọn "Ẩn nội dung" rồi chọn lại. Bấm "Sao chép" rồi dán vào Notepad. Bấm một dòng cũ ở NHẬT KÝ.
+- **Đúng khi:**
+  - Đang ẩn: ô chi tiết chỉ ghi "Nội dung đang ẩn"; bản dán chỉ có tên bước, model, thời gian, lỗi, không có câu anh gõ hay câu Lym trả lời.
+  - Bỏ ẩn: thấy câu trả lời thô của model (còn tag), prompt chia theo phần kèm số token ở khối ghép ngữ cảnh.
+  - Bấm dòng cũ thì hiện lại đúng lượt đó; tắt app mở lại vẫn còn khoảng 30 lượt gần nhất.
+- **Sai khi:** bản chép lúc đang ẩn vẫn có câu chat; "Ẩn nội dung" tự tắt sau khi mở lại cửa sổ.
+
+---
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
@@ -682,7 +710,7 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 - **Để làm gì:** anh rủ tán gẫu thì Lym nói như người nhắn tin thật: nhắn 2–3 tin liền, tự kể chuyện của mình, hỏi cụ thể; anh im thì Lym bắt chuyện lại vài lần rồi thôi.
 - **Làm:** gõ "chán quá em nói chuyện với anh đi", nói qua lại 1–2 câu, rồi im (vẫn ngồi máy, không gõ, không dùng chuột) khoảng 10 phút.
 - **Đúng khi:**
-  - Mỗi lượt Lym hiện 1–3 khung riêng, khung sau hiện sau khung trước khoảng 1–2 giây, giữa chừng có "đang gõ…". Giọng đọc theo đúng thứ tự.
+  - Mỗi lượt Lym hiện 1–3 khung riêng. Bật giọng: Lym đọc xong tin trước, nghỉ ngẫu nhiên 1–2,5 giây (hiện "đang gõ…"), rồi tin sau mới hiện và được đọc; đọc đủ từ tin đầu tới tin cuối. Tắt giọng: tin sau hiện sau khoảng 1–4 giây.
   - Lym tự kể một chuyện cụ thể của mình rồi mới hỏi, ví dụ "Chán hả, để em kể anh nghe cái này" / "Hồi chiều em nghe đi nghe lại một bài acoustic…" / "Chiều nay anh làm gì mà chán thế?".
   - Anh im khoảng 1 phút: Lym nhắn lần 1 (nối chuyện). Khoảng 3 phút sau: lần 2 (chuyện khác hoặc hỏi cụ thể). Khoảng 5 phút sau: lần 3 (kiểu "anh bận à, lát rảnh nói tiếp nhé"). Sau đó thôi.
   - Anh nói một câu bất kỳ là Lym đếm lại từ đầu.

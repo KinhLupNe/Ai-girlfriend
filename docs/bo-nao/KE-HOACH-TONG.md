@@ -285,6 +285,16 @@ Vì sao thứ tự này:
 
 ---
 
+### Chặng 2.2M: Quyết việc trước khi nói (K8, ý số 8) 📝 kế hoạch chờ duyệt
+
+**Xây khối:** **K8 Nói và soát**: một bước riêng quyết "anh có nhờ làm việc không, việc gì" bằng Gemini Decision 1, chạy song song với câu trả lời.
+
+**Căn cứ:** ý số 8 của kiến trúc (Social World Model, PersonaOS); đo 09/12 trên 10 lượt thật: làm đúng 10/10 (hiện tại 7/10), câu thường không chậm hơn. Cũng đã đo dùng Decision để chấm câu: kém 3.1 (17/22 so với 21/22, đoán thừa nhiều, có lần chấm nhầm khủng hoảng) nên không đổi.
+
+**Anh sẽ thấy:** anh nhờ bật nhạc thì Lym bật thật, không còn "em đổi rồi nè" suông; anh hỏi giờ thì Lym không tự đổi bài.
+
+**Tài liệu:** [thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md)
+
 ### Giai đoạn 3: Một Lym, nhiều người nghe ⬜
 
 **Xây khối:**
@@ -386,7 +396,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 |---|---|
 | Để model suy trạng thái nhiều bước mỗi câu (PersonaOS, SPIN) | Gấp 2–3 lần lượt gọi, chậm tiếng nói, lợi đo được rất nhỏ (0,03 điểm) |
 | Dùng model để soát câu trước khi nói | Thêm lượt gọi và độ trễ; luật bắt được phần quan trọng |
-| Tách bước "chọn hành động" thành một lần gọi model | Như trên. Chỉ giữ ý: vài việc quan trọng do code quyết |
+| ~~Tách bước "chọn hành động" thành một lần gọi model~~ | **Đưa lại vào kế hoạch 09/12/2026** (chặng 2.2M): gói của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 giây). Đo trên prompt thật: làm đúng 10/10 so với 7/10, câu thường không chậm hơn. [Thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) |
 | Điểm tính cách dạng số (Big Five, trọng số Jung) | Lym có ba preset và hai thanh trượt; thêm số không thêm giá trị |
 | Thử đề xuất sửa lõi trên bản sao đóng băng | Cần nhiều lượt gọi; thay bằng anh duyệt và luôn khôi phục được |
 | Cây mức riêng tư nhiều tầng | Ba mức (chỉ anh, người nhà, ai cũng được) cộng ngoại lệ từng mẩu là đủ |
@@ -397,6 +407,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **09/12/2026:** anh gửi danh sách model của gói; xem lại các mục từng gạt "không đáng" với điều kiện không được chậm hơn. Ý số 8 đưa lại vào kế hoạch (chặng 2.2M) sau khi đo; chấm câu bằng Decision 1 thì đo kém hơn 3.1 nên giữ 3.1.
 - **08/12/2026:** giai đoạn 1 xong, anh thử thấy ổn, merge vào `main`. Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
 - **08/12/2026:** anh chốt: "phần các tính cách khác để sau cùng dự án, tôi muốn bộ não phải hoàn chỉnh trước đã". Phần tsundere, lầy lội và màn sửa lõi chuyển thành giai đoạn 6 (cuối); các giai đoạn sau giai đoạn 1 được đánh số lại (chủ động 2, nhiều người nghe 3, lớn lên 4, để xa 5). Thêm bước "tóm tắt cho anh" sau mỗi giai đoạn.
 - **08/12/2026:** tạo file. Viết lại cùng ngày theo kiến trúc 9 khối, sau khi anh hỏi "có dựng theo kiến trúc trong nghiên cứu không". Thêm sơ đồ khối, dòng chảy mỗi lượt, ba luật, bảng bộ não đầy tới đâu, khối và căn cứ của từng giai đoạn.

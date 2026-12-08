@@ -53,17 +53,33 @@ async function appraiseTurn({
   cfg = {},
   userText = '',
   history = [],
+  // For the trace window (2.3c): { model, errors, ms, appraisal }. Never breaks the result.
+  onTrace = null,
   llmCaller = (args) =>
     callMemoryLlm({ ...args, cfg, chain: resolveAppraisalChain(cfg), moduleName: 'appraisal', maxTokens: MAX_TOKENS, timeoutMs: TIMEOUT_MS })
 } = {}) {
   if (!String(userText || '').trim()) return null;
+  const startedAt = Date.now();
+  const report = (info) => {
+    try {
+      if (typeof onTrace === 'function') onTrace({ ms: Date.now() - startedAt, ...info });
+    } catch {
+      // the trace window must never change the appraisal
+    }
+  };
   try {
     const res = await llmCaller({ messages: buildAppraisalMessages({ userText, history }) });
-    if (!res || res.ok === false) return null;
+    const errors = Array.isArray(res?.errors) ? res.errors : [];
+    if (!res || res.ok === false) {
+      report({ model: '', errors, appraisal: null, raw: '' });
+      return null;
+    }
     const content = typeof res === 'string' ? res : res.content || '';
     const appraisal = userAppraisal.parseAppraisal(content);
+    report({ model: res.model || '', errors, appraisal: appraisal || null, raw: content });
     return appraisal ? { appraisal, model: res.model || '' } : null;
-  } catch {
+  } catch (err) {
+    report({ model: '', errors: [String(err?.message || err)], appraisal: null, raw: '' });
     return null;
   }
 }

@@ -162,7 +162,109 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // After his chat turn: what he said about Lym's proactive talk (hẹn sau, đừng
 // nhắn, rủ nói chuyện, ngồi cùng; read by the model) updates the state, and the
 // idle loop is told when to ask next (stage 2.2I addendum).
-function applyProactiveSignals(appraisal, cfg) {
+// Turn traces for the "luồng xử lý" window (stage 2.3c): each step of a turn,
+// which model answered, what failed. Kept on this machine only.
+const {
+  createTurnTraceStore,
+  redactTrace,
+  shortModel,
+  shortError,
+  proactiveSummary,
+  attemptLine,
+  memorySummary,
+  memoryChangeLines
+} = require('./services/turnTrace.cjs');
+let traceWindow = null;
+const turnTraces = createTurnTraceStore({
+  filePath: path.join(telemetry.getLogDir(), 'turn-traces.json'),
+  onChange: (id) => {
+    if (traceWindow && !traceWindow.isDestroyed()) traceWindow.webContents.send('trace:updated', { id });
+  }
+});
+
+// Background memory jobs as "Lym ghi nhớ" turns (anh muốn 09/12/2026). Jobs
+// within 90 seconds of each other share one turn.
+let memoryTrace = { id: null, at: 0 };
+function traceMemory(stageId, patch) {
+  try {
+    const nowTs = Date.now();
+    if (!memoryTrace.id || nowTs - memoryTrace.at > 90 * 1000 || !turnTraces.get(memoryTrace.id)) {
+      memoryTrace = { id: turnTraces.start({ kind: 'memory', turnId: `mem-${nowTs}`, title: 'Lym ghi nhớ' }), at: nowTs };
+    }
+    memoryTrace.at = nowTs;
+    turnTraces.stage(memoryTrace.id, stageId, patch);
+    turnTraces.finish(memoryTrace.id);
+  } catch {
+    // trace only
+  }
+}
+
+// The appraisal chain's attempts, as one line: "3.1 Flash Lite 503 quá tải → Gemma 26B · buon|ru_noi_chuyen".
+function traceAppraisal(turnId, info = {}) {
+  try {
+    const fails = (Array.isArray(info.errors) ? info.errors : []).map((e) => {
+      const text = String(e);
+      const i = text.indexOf(': ');
+      const model = i > 0 ? shortModel(text.slice(0, i)) : '';
+      const reason = i > 0 ? text.slice(i + 2) : text;
+      return `${model} ${/bỏ qua/.test(reason) ? 'đang nghỉ' : shortError(reason)}`.trim();
+    });
+    const a = info.appraisal;
+    const steps = [...fails];
+    if (info.model) steps.push(shortModel(info.model));
+    turnTraces.stage(turnId, 'appraisal', {
+      state: a ? 'done' : 'error',
+      model: info.model || '',
+      summary: `${steps.join(' → ') || 'không model nào'}${a ? ` · ${a.state}|${a.cues.join(',')}` : ''}`,
+      error: a ? '' : info.model ? 'không đọc được nhãn' : 'cả chuỗi lỗi',
+      detail: { raw: info.raw || '', errors: info.errors || [] }
+    });
+  } catch {
+    // trace only
+  }
+}
+
+// The renderer uses the same turn id as main for chat turns and proactive
+// messages. Anything else it speaks (screen comments) has no trace.
+function resolveVoiceTrace(turnId) {
+  try {
+    const direct = turnTraces.get(turnId);
+    return direct && !direct.fromFile ? direct.id : null;
+  } catch {
+    return null;
+  }
+}
+
+// End of a turn as the renderer saw it: first audio and total time.
+function traceLatency(entry = {}) {
+  try {
+    const id = resolveVoiceTrace(entry.turnId);
+    if (!id) return;
+    const t = turnTraces.get(id);
+    const voice = t?.stages?.voice;
+    // Times as "sau X" from when he sent the line (the trace start). The
+    // renderer reports times from its own turn start; turn them into clock time.
+    const nowTs = Date.now();
+    const sec = (ms) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+    const total = Number(entry.totalMs) || 0;
+    const provider = String(voice?.summary || '').split(' · ')[0];
+    if (Number.isFinite(entry.ttsFirstAudioMs)) {
+      const firstAudioAt = nowTs - total + entry.ttsFirstAudioMs;
+      turnTraces.stage(id, 'voice', {
+        state: voice?.state === 'error' ? 'error' : 'done',
+        summary: `${provider ? `${provider} · ` : ''}nghe tiếng đầu sau ${sec(firstAudioAt - t.startedAt)} · đọc xong sau ${sec(nowTs - t.startedAt)}`
+      });
+    } else if (!voice || voice.state === 'pending' || voice.state === 'running') {
+      turnTraces.stage(id, 'voice', { state: 'done', summary: 'không đọc (giọng đang tắt hoặc lỗi)' });
+    }
+    const n = (String(t?.stages?.split?.summary || '').match(/(\d+) tin/) || [])[1];
+    turnTraces.stage(id, 'screen', { state: 'done', summary: `hiện xong${n ? ` ${n} tin` : ''} · cả lượt ${sec(nowTs - t.startedAt)}` });
+  } catch {
+    // trace only
+  }
+}
+
+function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false) {
   try {
     const proactive = require('./services/proactiveService.cjs');
     const store = require('./services/proactiveStore.cjs').defaultStore();
@@ -171,8 +273,15 @@ function applyProactiveSignals(appraisal, cfg) {
     store.write(state);
     const mode = proactive.modeOf(state, nowTs, cfg);
     if (appraisal?.cues?.length) telemetry.recordEvent('proactive', `kiểu: ${mode}`, 'info');
+    const delayMs = proactive.nextDelayFor(state, cfg, nowTs);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs), mode });
+      mainWindow.webContents.send('proactive:reschedule', { delayMs, mode });
+    }
+    if (traceTurnId != null) {
+      turnTraces.stage(traceTurnId, 'mood_proactive', {
+        state: 'done',
+        summary: `kiểu: ${mode} · lần kiểm chủ động tới: ${Math.round(delayMs / 1000)}s nữa${late ? ' (nhãn chấm câu về muộn)' : ''}`
+      });
     }
   } catch {
     // the proactive loop must never break a chat turn
@@ -295,9 +404,16 @@ async function runBackgroundExtraction(charId, convId, reason) {
       setImmediate(() => runBackgroundExtraction(charId, convId, rerunReason));
     }
     if (res?.ok && !res.skipped) {
+      traceMemory('mem_extract', {
+        state: 'done',
+        model: res.model || '',
+        summary: memorySummary(res.changes),
+        detail: { 'các mục': memoryChangeLines(res.changes) }
+      });
       extractionFailures.delete(key);
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
     } else if (res && !res.ok && !res.skipped && charId && convId) {
+      traceMemory('mem_extract', { state: 'error', error: String(res.reason || res.message || 'lỗi').slice(0, 80), summary: 'sẽ thử lại sau' });
       // Models busy / bad output: keep the cursor and try again later, backing off 5 → 15 → 60 min.
       const fails = (extractionFailures.get(key) || 0) + 1;
       extractionFailures.set(key, fails);
@@ -358,9 +474,15 @@ function maybeRunBackgroundConsolidation(charId, convId) {
         force: false
       });
       if (res?.ok) {
+        traceMemory('mem_consolidate', {
+          state: 'done',
+          summary: `nén ${res.compressedMessages || 0} tin cũ thành tóm tắt${res.episodeAdded ? ', thêm 1 mục nhật ký' : ''}`
+        });
         broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
         maybeRunReflection(charId);
+      } else if (res && !res.skipped) {
+        traceMemory('mem_consolidate', { state: 'error', error: String(res.error || res.reason || 'lỗi').slice(0, 80) });
       }
     } catch (err) {
       telemetry.recordEvent('memory', `Auto-consolidation error: ${err.message}`, 'warn');
@@ -391,6 +513,10 @@ function maybeRunReflection(charId) {
         loadCurrentSelf: () => require('./services/selfMemoryStore.cjs').read(charId)?.currentSelf?.text || ''
       });
       telemetry.recordEvent('memory', `Tự ngẫm: ${res.ok ? `${res.added} nhận định chờ duyệt` : `hoãn (${res.reason})`}`, res.ok ? 'info' : 'warn');
+      traceMemory(
+        'mem_reflect',
+        res.ok ? { state: 'done', summary: `${res.added} nhận định chờ anh duyệt trong Cài đặt` } : { state: 'error', error: `hoãn (${res.reason})` }
+      );
       if (res.ok && res.added > 0) {
         broadcastToWindows('memory:updated', memoryStore.loadMemory());
         // One small line on the HUD; nothing is said into the chat.
@@ -674,6 +800,37 @@ function toggleChatWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('chat:window-state', { open: true });
   }
+  return { open: true };
+}
+
+// The "luồng xử lý" window (2.3c): one at a time; opening again brings it forward.
+function openTraceWindow() {
+  if (traceWindow && !traceWindow.isDestroyed()) {
+    if (traceWindow.isMinimized()) traceWindow.restore();
+    traceWindow.show();
+    traceWindow.focus();
+    return { open: true };
+  }
+  traceWindow = new BrowserWindow({
+    width: 1000,
+    height: 660,
+    minWidth: 640,
+    minHeight: 420,
+    backgroundColor: '#0d1117',
+    autoHideMenuBar: true,
+    show: false,
+    title: 'Lym · Luồng xử lý',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  traceWindow.loadFile(path.join(APP_ROOT, 'dist', 'trace.html'));
+  traceWindow.once('ready-to-show', () => traceWindow?.show());
+  traceWindow.on('closed', () => {
+    traceWindow = null;
+  });
   return { open: true };
 }
 
@@ -1446,6 +1603,17 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    turnTraces.start({
+      kind: payload.isGreeting ? 'greeting' : 'chat',
+      turnId,
+      title: payload.isGreeting ? 'Lym chào' : payload.attachScreen ? 'anh gõ + màn hình' : 'anh gõ'
+    });
+    if (!payload.isGreeting) {
+      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `anh gõ ${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
+      // The appraisal chain only runs on a line with words in it.
+      if (String(payload.text || '').trim()) turnTraces.stage(turnId, 'appraisal', { state: 'running' });
+      else turnTraces.stage(turnId, 'appraisal', { state: 'done', summary: 'không có chữ để chấm' });
+    }
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
     const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
     if (cardShownBefore) showSupportCard();
@@ -1458,7 +1626,8 @@ function registerIpcHandlers() {
       : appraisalService.appraiseTurn({
           cfg,
           userText: payload.text || '',
-          history: memoryStore.loadMemory().recentMessages || []
+          history: memoryStore.loadMemory().recentMessages || [],
+          onTrace: (info) => traceAppraisal(turnId, info)
         });
 
     // One automatic retry when the model servers are overloaded or slow, but
@@ -1496,11 +1665,17 @@ function registerIpcHandlers() {
             mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
           }
         },
-        appraisalPromise
+        appraisalPromise,
+        trace: {
+          startedAt: turnTraces.get(turnId)?.startedAt,
+          stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch),
+          note: (stageId, text) => turnTraces.note(turnId, stageId, text)
+        }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         onRetry: (kind) => {
           telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
+          turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'whole_retry', kind, delayMs: 5000 }));
           if (hudWindow && !hudWindow.isDestroyed()) {
             hudWindow.webContents.send('hud:event', { type: 'toast', text: '⏳ Máy chủ AI đang bận, em thử lại một lần nhé…', ms: 6000 });
           }
@@ -1508,7 +1683,7 @@ function registerIpcHandlers() {
       });
       // The model read a crisis in his line that the keyword net missed.
       if (result.supportCardNow) showSupportCard();
-      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg);
+      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg, turnId);
       if (result.appraisalPending) {
         // The chain answered after the reply: apply what it read now.
         appraisalPromise.then((res) => {
@@ -1522,8 +1697,8 @@ function registerIpcHandlers() {
           }
           if (late.state) moodService.noteUserState(result.targetCharId, cfg.personality, late.state);
           telemetry.recordEvent('llm', `anh (về muộn): ${res?.appraisal ? `${res.appraisal.state}|${res.appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
-          applyProactiveSignals(res?.appraisal || null, cfg);
-        }, () => applyProactiveSignals(null, cfg));
+          applyProactiveSignals(res?.appraisal || null, cfg, turnId, true);
+        }, () => applyProactiveSignals(null, cfg, turnId, true));
       }
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
@@ -1533,11 +1708,15 @@ function registerIpcHandlers() {
         isFarewell: Boolean(result.isFarewell)
       });
       maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+      turnTraces.finish(turnId);
       return { ok: true, ...result };
     } catch (err) {
       if (controller.signal.aborted || err.name === 'AbortError') {
+        turnTraces.finish(turnId, { aborted: true });
         return { ok: false, aborted: true, turnId };
       }
+      turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'give_up', error: err.message }));
+      turnTraces.finish(turnId, { error: shortError(err.message) });
       telemetry.recordError({ module: 'llm', message: err.message });
       // A sentence he understands; the technical detail stays in the log.
       const kind = llmErrors.classifyLlmError(err.message);
@@ -1640,10 +1819,26 @@ function registerIpcHandlers() {
   ipcMain.handle('tts:synthesize', async (_event, payload = {}) => {
     const cfg = loadRuntimeTtsConfig();
     const controller = getOrCreateTurnController(payload.turnId);
+    const voiceTrace = resolveVoiceTrace(payload.turnId);
+    if (voiceTrace && !turnTraces.get(voiceTrace)?.stages?.voice) turnTraces.stage(voiceTrace, 'voice', { state: 'running' });
     const res = await ttsService.synthesizeSpeech(payload.text, cfg, controller.signal, {
       providerOverride: payload.providerOverride,
       emotion: payload.emotion
     });
+    // Cut off (he spoke over her, a new turn started): the voice step ends here.
+    if (voiceTrace && res.aborted && turnTraces.get(voiceTrace)?.stages?.voice?.state === 'running') {
+      turnTraces.stage(voiceTrace, 'voice', { state: 'error', error: 'đã ngắt' });
+    }
+    if (voiceTrace && !res.aborted) {
+      const name = { edge: 'Edge', minimax: 'MiniMax' }[res.provider] || res.provider || '';
+      turnTraces.stage(
+        voiceTrace,
+        'voice',
+        res.ok
+          ? { model: res.provider || '', summary: res.usedFallback ? `${name} (MiniMax lỗi nên dùng dự phòng)` : name }
+          : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
+      );
+    }
     if (!res.ok && !res.aborted) {
       telemetry.recordError({ module: 'tts', message: res.error });
     }
@@ -1812,9 +2007,22 @@ function registerIpcHandlers() {
   ipcMain.handle('llm:model-status', () => require('./services/modelRouter.cjs').defaultRouter.snapshot());
   ipcMain.handle('telemetry:clear', () => {
     telemetry.clear({ clearFiles: true });
+    turnTraces.clear();
     return telemetry.getSnapshot();
   });
-  ipcMain.on('telemetry:record-latency', (_event, entry) => telemetry.recordLatency(entry));
+  // "Luồng xử lý" window (2.3c). Content only when the window asks for it
+  // with "Ẩn nội dung" off; the list never carries content.
+  ipcMain.handle('trace:list', () => turnTraces.list());
+  ipcMain.handle('trace:get', (_event, id, opts = {}) => {
+    const t = turnTraces.get(id);
+    return opts?.hideContent === false ? t : redactTrace(t);
+  });
+  ipcMain.handle('trace:proactive-status', () => turnTraces.proactiveStatus());
+  ipcMain.handle('trace:open-window', () => openTraceWindow());
+  ipcMain.on('telemetry:record-latency', (_event, entry) => {
+    telemetry.recordLatency(entry);
+    traceLatency(entry);
+  });
   ipcMain.on('telemetry:record-error', (_event, entry) => telemetry.recordError(entry));
   ipcMain.handle('telemetry:open-log-dir', async () => {
     const dir = telemetry.getLogDir();
@@ -1896,6 +2104,14 @@ function registerIpcHandlers() {
       const fullscreen = await require('./services/busyCheck.cjs').foregroundFullscreen({ pid: process.pid });
       check = proactive.canSpeak({ ...base, fullscreen });
     }
+    // The trace window shows the latest check, allowed or not (2.3c).
+    turnTraces.setProactiveStatus({
+      ok: Boolean(check.ok),
+      reason: check.reason,
+      mode: check.mode || proactive.modeOf(state, nowTs, cfg),
+      followUpIndex: check.followUpIndex || 0,
+      nextDelayMs
+    });
     if (!check.ok) {
       if (check.reason === 'chat_over' || check.reason === 'followups_done') {
         // He went quiet for good: the chat is over, back to the normal pace.
@@ -1925,19 +2141,35 @@ function registerIpcHandlers() {
         });
     const controller = new AbortController();
     proactiveController = controller;
+    turnTraces.start({ kind: 'proactive', turnId: nowTs, title: 'Lym tự nhắn' });
+    turnTraces.stage(nowTs, 'proactive', {
+      state: 'done',
+      summary: proactiveSummary({ mode: check.mode, followUpIndex: check.followUpIndex, topics }),
+      detail: { topics: topics.map((t) => `(${t.kind}) ${t.text}`) }
+    });
     try {
       const result = await llmService.streamChatTurn({
         turnId: nowTs,
         payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
-        signal: controller.signal
+        signal: controller.signal,
+        trace: {
+          startedAt: turnTraces.get(nowTs)?.startedAt,
+          stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch),
+          note: (stageId, text) => turnTraces.note(nowTs, stageId, text)
+        }
       });
       if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
         telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
+        turnTraces.stage(nowTs, 'screen', { state: 'error', error: 'anh vừa nói, bỏ tin này' });
+        turnTraces.finish(nowTs);
         return { spoke: false, reason: 'user_spoke', nextDelayMs };
       }
       if (result.proactiveSilent) {
         telemetry.recordEvent('proactive', 'model chọn im', 'info');
+        turnTraces.stage(nowTs, 'screen', { state: 'done', summary: 'không hiện (Lym chọn im)' });
+        turnTraces.stage(nowTs, 'voice', { state: 'done', summary: 'không đọc' });
+        turnTraces.finish(nowTs);
         // A silent company line or follow-up still uses its slot: it costs a
         // model call, and the follow-up must not be retried every minute.
         if (check.mode === 'buddy' || check.mode === 'followup') {
@@ -1951,11 +2183,16 @@ function registerIpcHandlers() {
       store.write(state);
       nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
       telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');
+      turnTraces.finish(nowTs);
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       return { spoke: true, turn: result, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
     } catch (err) {
-      if (controller.signal.aborted || err?.name === 'AbortError') return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      if (controller.signal.aborted || err?.name === 'AbortError') {
+        turnTraces.finish(nowTs, { aborted: true });
+        return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      }
+      turnTraces.finish(nowTs, { error: shortError(err.message) });
       telemetry.recordError({ module: 'proactive', message: err.message });
       return { spoke: false, reason: 'error', nextDelayMs };
     } finally {
@@ -1981,7 +2218,7 @@ function registerIpcHandlers() {
       // He spoke in Live: it counts as answering Lym's proactive message.
       if (evt?.type === 'user_turn') noteUserTurn();
       // The separate chain read his spoken line: hẹn sau, rủ nói chuyện… update the proactive loop.
-      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig());
+      if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig(), evt.traceKey || null);
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1994,6 +2231,17 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
     },
     onMoodUpdated: (mood) => broadcastToWindows('mood:updated', mood || loadActiveMood()),
+    // A spoken Live turn in the "luồng xử lý" window (2.3c).
+    onTrace: (evt = {}) => {
+      try {
+        if (evt.op === 'start') turnTraces.start({ kind: 'live', turnId: evt.key, title: 'anh nói (Live)' });
+        else if (evt.op === 'stage') turnTraces.stage(evt.key, evt.stageId, evt.patch);
+        else if (evt.op === 'finish') turnTraces.finish(evt.key, evt.opts || {});
+        else if (evt.op === 'appraisal') traceAppraisal(evt.key, evt.info);
+      } catch {
+        // trace only
+      }
+    },
     onConsolidate: (charId, convId, opts = {}) => {
       maybeRunBackgroundExtraction(charId, convId, opts);
       maybeRunBackgroundConsolidation(charId, convId);
@@ -2097,6 +2345,7 @@ app.on('before-quit', () => {
 });
 
 app.on('will-quit', () => {
+  turnTraces.flush();
   try {
     globalShortcut.unregisterAll();
   } catch {

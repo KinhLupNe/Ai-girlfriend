@@ -201,7 +201,7 @@ async function callMemoryLlm({
       } catch {
         // usage accounting must never break memory work
       }
-      return { ok: true, content, model };
+      return { ok: true, content, model, errors };
     } catch (err) {
       if (err?.name === 'AbortError') router?.markTimeout?.(model);
       else router?.markFailure(model, err);

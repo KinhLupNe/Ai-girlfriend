@@ -80,3 +80,10 @@ test('rà soát: chỉ bỏ qua ngẫu nhiên ở kiểu thường; tới giờ 
   await loop.tick();
   assert.equal(calls.tries.length, 1);
 });
+
+test('rà soát Q2: tin chủ động hiện dưới đúng số lượt của main, để giọng đọc ghi đúng lượt trong cửa sổ luồng', async () => {
+  const turn = { reply: 'Anh ơi', emotion: 'happy', badge: 'x', turnId: 1796700000000 };
+  const { loop, calls } = await makeLoop({ result: { spoke: true, turn, nextDelayMs: 60000 } });
+  await loop.tick();
+  assert.equal(calls.presented[0].turnId, 1796700000000);
+});

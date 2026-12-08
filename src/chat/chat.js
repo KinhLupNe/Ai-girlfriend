@@ -1,5 +1,7 @@
 import './chat.css';
 import { TinRevealer, splitTins } from './tinPacing.js';
+import { isHiddenHistoryRow } from './historyFilter.js';
+import { toolNoteText } from './toolNotes.js';
 
 const api = window.lymAPI;
 
@@ -167,6 +169,13 @@ function getActiveCharObj() {
   );
 }
 
+function el2(tag, cls, text) {
+  const n = document.createElement(tag);
+  n.className = cls;
+  n.textContent = text;
+  return n;
+}
+
 function scrollToBottom() {
   chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
 }
@@ -213,7 +222,7 @@ function renderHistory(messages = []) {
     return;
   }
 
-  const visible = messages.slice(-60);
+  const visible = messages.filter((m) => !isHiddenHistoryRow(m)).slice(-60);
   let lastTs = 0;
   let lastDate = '';
 
@@ -234,6 +243,9 @@ function renderHistory(messages = []) {
     lastTs = curTs || lastTs;
     lastDate = curDate || lastDate;
 
+    // Tools she really used for this reply: one small line above it.
+    const note = m.role === 'assistant' ? toolNoteText(m.tools) : '';
+    if (note) chatMessagesEl.appendChild(el2('div', 'tool-note', note));
     // A reply of hers is 1–3 messages, one per line: one bubble each.
     const parts = m.role === 'user' ? [m.content] : splitTins(m.content);
     (parts.length ? parts : [m.content]).forEach((content, i) => {
@@ -305,7 +317,7 @@ function renderReplyTins(reply, tins, { typing }) {
   scrollToBottom();
 }
 
-function upsertAssistantStream(text, { turnId, emotion } = {}, { final = false } = {}) {
+function upsertAssistantStream(text, { turnId, emotion, voicePaced = false } = {}, { final = false } = {}) {
   const empty = chatMessagesEl.querySelector('.empty-state');
   if (empty) empty.remove();
 
@@ -314,6 +326,8 @@ function upsertAssistantStream(text, { turnId, emotion } = {}, { final = false }
     finishActiveReply();
     const reply = { turnId: id, emotion, time: formatTimeShort(), rows: [], typingRow: null, final: false };
     reply.revealer = new TinRevealer({ onRender: (tins, meta) => renderReplyTins(reply, tins, meta) });
+    // Voice on: each message shows when she starts saying it.
+    reply.revealer.setVoicePaced(voicePaced);
     activeReply = reply;
   }
   if (final) activeReply.final = true;
@@ -667,6 +681,7 @@ btnPinChat.addEventListener('click', async () => {
 });
 
 btnCloseChat.addEventListener('click', () => api.closeChatWindow());
+document.getElementById('btn-open-trace')?.addEventListener('click', () => api.openTraceWindow?.());
 
 btnOpenConvList.addEventListener('click', () => showView('conversations'));
 btnBackToChat.addEventListener('click', () => showView('chat'));
@@ -725,11 +740,23 @@ api.onMemoryUpdated((mem) => {
 api.onChatLiveEvent((ev = {}) => {
   if (ev.type === 'state') {
     updateStateUi(ev.state, ev.hint);
+    // Turn over (voice done or cut): show whatever is left.
+    if (ev.state === 'IDLE' && activeReply?.final) finishActiveReply();
+  } else if (ev.type === 'tins') {
+    if (activeReply && activeReply.turnId === (ev.turnId ?? 'proactive')) activeReply.revealer.allow(ev.shown);
   } else if (ev.type === 'mic') {
     btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {
     appendUserMessage(ev.text, ev.meta);
   } else if (ev.type === 'tool') {
+    // Finished a real tool: keep a line in the chat (redrawn from history later).
+    if (ev.phase === 'end' && ev.ok !== false) {
+      const note = toolNoteText([ev.toolName]);
+      if (note) {
+        chatMessagesEl.appendChild(el2('div', 'tool-note', note));
+        scrollToBottom();
+      }
+    }
     if (ev.phase === 'start') {
       liveThinkingBar.classList.remove('hidden');
       liveThinkingText.textContent = `🔧 ${ev.label || ev.toolName || 'tool'}...`;

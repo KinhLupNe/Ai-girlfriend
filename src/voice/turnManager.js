@@ -1,5 +1,6 @@
 import { SentenceChunker } from './sentenceChunker.js';
-import { AudioQueue } from './audioQueue.js';
+import { AudioQueue, randomTinPauseMs } from './audioQueue.js';
+import { gestureForEmotion } from './emotionGesture.js';
 import { VadController } from './vadController.js';
 
 export const TURN_STATES = {
@@ -22,7 +23,9 @@ export class TurnManager {
     onBubbleFade,
     onMicVolume,
     onUserMessage,
-    onAssistantFinal
+    onAssistantFinal,
+    // A message (tin) of her reply starts being spoken: show it now.
+    onTinStart
   } = {}) {
     this.api = api;
     this.stage = stage;
@@ -32,6 +35,7 @@ export class TurnManager {
     this.onMicVolume = onMicVolume || (() => {});
     this.onUserMessage = onUserMessage || (() => {});
     this.onAssistantFinal = onAssistantFinal || (() => {});
+    this.onTinStart = onTinStart || (() => {});
 
     this.state = TURN_STATES.IDLE;
     this.activeSource = null;
@@ -46,6 +50,7 @@ export class TurnManager {
     this.audioQueue = new AudioQueue({
       api,
       stage,
+      onTinStart: (turnId, index) => this.onTinStart(turnId, index),
       onSpeakingChange: (speaking) => {
         this.vad.setAiSpeaking(speaking);
         if (speaking && this.state === TURN_STATES.THINKING) {
@@ -306,17 +311,30 @@ export class TurnManager {
       this.turnMetrics.llmStartTs = performance.now();
     }
 
+    let tinIndex = 0;
+    let gestured = false;
     const chunker = new SentenceChunker({
       onEmotion: (emotion) => {
         if (turnId !== this.activeTurnId) return;
         this.stage?.setEmotion(emotion, 9);
+        // One movement per reply, picked from her emotion tag.
+        if (!gestured) {
+          gestured = true;
+          this._gestureFor(emotion, isGreeting);
+        }
       },
       onSentence: (sentence) => {
         if (turnId !== this.activeTurnId) return;
         if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
           this.turnMetrics.ttsStartTs = performance.now();
         }
-        this.audioQueue.enqueue(turnId, sentence, chunker.emotion);
+        this.audioQueue.enqueue(turnId, sentence, chunker.emotion, { tinIndex });
+      },
+      // Between two of her messages: a short random pause, like typing the next one.
+      onTinBreak: () => {
+        if (turnId !== this.activeTurnId) return;
+        tinIndex += 1;
+        this.audioQueue.enqueuePause(turnId, randomTinPauseMs());
       },
       onMemory: () => {}
     });
@@ -359,6 +377,7 @@ export class TurnManager {
     const fallbackSuffix = res.usedFallback ? ' · dự phòng' : '';
     if (!chunker.getVisibleText() && res.reply) {
       this.stage?.setEmotion(res.emotion || 'neutral', 9);
+      if (!gestured) this._gestureFor(res.emotion, isGreeting);
       this.onBubbleUpdate(
         res.reply,
         (res.badge || `${badgePrefix} · ${res.emotion}`) + fallbackSuffix,
@@ -372,7 +391,7 @@ export class TurnManager {
       if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
         this.turnMetrics.ttsStartTs = performance.now();
       }
-      this.audioQueue.enqueue(turnId, res.reply, res.emotion);
+      this._enqueueTins(turnId, res.reply, res.emotion);
     } else {
       chunker.finish();
       const finalText = chunker.getVisibleText() || res.reply;
@@ -405,11 +424,32 @@ export class TurnManager {
     }
   }
 
-  presentProactiveTurn({ reply, emotion = 'neutral', badge } = {}) {
+  _gestureFor(emotion, isGreeting) {
+    try {
+      const g = gestureForEmotion(emotion, { isGreeting });
+      if (g !== 'none') this.stage?.playGesture?.(g, 2.5);
+    } catch {
+      // a gesture must never break a turn
+    }
+  }
+
+  // Her whole reply at once (not streamed): each message in turn, a short
+  // random pause between them.
+  _enqueueTins(turnId, text, emotion) {
+    const tins = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    tins.forEach((tin, i) => {
+      if (i > 0) this.audioQueue.enqueuePause(turnId, randomTinPauseMs());
+      this.audioQueue.enqueue(turnId, tin, emotion, { tinIndex: i });
+    });
+  }
+
+  presentProactiveTurn({ reply, emotion = 'neutral', badge, turnId: givenTurnId } = {}) {
     const clean = String(reply || '').trim();
     if (!clean || this.isBusy()) return false;
 
-    const turnId = ++this.turnSeq;
+    // Main's id when it has one (proactive message), so the trace window
+    // records its voice and screen on the right turn.
+    const turnId = Number.isFinite(givenTurnId) ? givenTurnId : ++this.turnSeq;
     this.activeTurnId = turnId;
     this.activeSource = 'vision';
     const badgePrefix = this.config.badgePrefix || 'Gatebox';
@@ -426,6 +466,7 @@ export class TurnManager {
     };
 
     this.stage?.setEmotion(emotion, 8);
+    this._gestureFor(emotion, false);
     this.onBubbleUpdate(clean, badge || `${badgePrefix} · ${emotion}`, {
       isPlaceholder: false,
       turnId,
@@ -438,9 +479,7 @@ export class TurnManager {
       this._setState(TURN_STATES.SPEAKING);
       this.fillerSpokenForTurn = false;
     this.audioQueue.startTurn(turnId);
-      for (const tin of clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
-        this.audioQueue.enqueue(turnId, tin, emotion);
-      }
+      this._enqueueTins(turnId, clean, emotion);
       this.audioQueue.markStreamDone(turnId);
     } else {
       this._finishTurnMetrics();
