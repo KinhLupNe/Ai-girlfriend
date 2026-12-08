@@ -30,7 +30,7 @@ Dựa trên:
 1. **Vòng chờ kiểu Amica:**
    - chờ một khoảng ngẫu nhiên theo tần suất anh chọn;
    - 25% số lần bỏ qua, không nói;
-   - không nói trong giờ yên lặng.
+   - không nói trong giờ yên lặng, nếu anh có đặt.
 2. **Chỉ nói khi tất cả đều đúng** (code kiểm, vì đây là sự thật về máy và thời gian, không phải đọc câu chữ):
    - từ lúc mở app anh đã nói ít nhất một câu;
    - anh im với Lym đủ lâu;
@@ -57,7 +57,7 @@ Dựa trên:
    - Mỗi chuyện dùng một lần.
    - Lời dặn cố định: không nói "nhớ anh", không trách anh im, không hỏi dồn, anh không đáp cũng không sao.
 5. **Hiện ra như tin chào lúc mở app:** bong bóng, khung chat, giọng nói (nếu anh bật giọng), VRM đổi biểu cảm. Lịch sử ghi một dòng "(Em chủ động bắt chuyện)".
-6. **Cài đặt:** công tắc, tần suất, giờ yên lặng.
+6. **Cài đặt:** công tắc, tần suất, giờ yên lặng (mặc định tắt; anh tự đặt nếu muốn).
 
 ### C. Lym tự ngẫm, anh duyệt
 
@@ -113,8 +113,10 @@ Dựa trên:
 
 ## Quyết định của người làm (anh đổi được khi duyệt)
 
-- Chủ động mặc định **bật, tần suất Ít**, giờ yên lặng **23:00–07:00**.
+- **Anh chốt 08/12/2026:**
+  - chủ động mặc định **bật, tần suất Nhiều** (20–45 phút, tối đa 6 tin mỗi ngày);
+  - tin hiện **chữ và giọng**;
+  - **không có giờ yên lặng mặc định**, anh tự đặt trong Cài đặt nếu muốn. Đêm khuya đã có gói an toàn nhắc ngủ.
 - Khoảng "ở máy mà không bận" là 45 giây – 15 phút. Đây là suy luận, chưa có số liệu.
 - Ngưỡng tự ngẫm (15 điểm, 24 giờ, tối đa 3 nhận định mỗi lần) là suy luận. Generative Agents dùng 150 trên thang 1–10 cho rất nhiều quan sát; nhật ký của Lym ít hơn nhiều.
 - Vòng chủ động không chạy khi chế độ nhìn màn hình đang bật, để hai kiểu tự nói không chồng lên nhau.
-- Tin chủ động có giọng nói nếu anh đang bật giọng, giống lời chào lúc mở app.

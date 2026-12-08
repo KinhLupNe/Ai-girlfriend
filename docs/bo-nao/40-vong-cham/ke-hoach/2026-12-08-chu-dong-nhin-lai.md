@@ -64,7 +64,7 @@
 - `buildProactiveBlock(topics)` → khối prompt "[EM CHỦ ĐỘNG BẮT CHUYỆN]".
 
 - [ ] Viết test hỏng:
-  - Giờ yên lặng 23:00–07:00 (gồm qua nửa đêm) → `quiet_hours`.
+  - Không đặt giờ yên lặng (mặc định) → không chặn theo giờ; đặt 23:00–07:00 (qua nửa đêm) → `quiet_hours`.
   - Đủ trần trong ngày → `cap`; sang ngày mới thì đếm lại.
   - Tin trước chưa được đáp → `awaiting_reply`.
   - Máy rảnh < 45 giây → `busy`; > 15 phút → `away`; toàn màn hình → `fullscreen`.
@@ -95,7 +95,7 @@
 
 **File:**
 - Tạo: `src/proactive/idleLoop.js` (theo mẫu `src/vision/screenWatcher.js`): hẹn giờ, 25% bỏ qua, gọi `proactive:try` rồi `turnManager.presentProactiveTurn`. Chỉ chạy ở cửa sổ chính.
-- Sửa: `src/main.js` (khởi động vòng, báo "anh đã nói" sau câu đầu), `src/chat/chat.js` (báo đang gõ: gõ trong 60 giây gần nhất thì coi là bận), `settings.html` + `src/settings/settings.js` (thẻ "Lym chủ động bắt chuyện": công tắc, Ít/Vừa/Nhiều, giờ yên lặng), `electron/services/configStore.cjs` (`proactiveEnabled:true`, `proactiveFrequency:'it'`, `proactiveQuietStart:'23:00'`, `proactiveQuietEnd:'07:00'`, có kiểm giá trị).
+- Sửa: `src/main.js` (khởi động vòng, báo "anh đã nói" sau câu đầu), `src/chat/chat.js` (báo đang gõ: gõ trong 60 giây gần nhất thì coi là bận), `settings.html` + `src/settings/settings.js` (thẻ "Lym chủ động bắt chuyện": công tắc, Ít/Vừa/Nhiều, giờ yên lặng tùy chọn), `electron/services/configStore.cjs` (`proactiveEnabled:true`, `proactiveFrequency:'nhieu'`, `proactiveQuietStart:''`, `proactiveQuietEnd:''` (rỗng là không có giờ yên lặng), có kiểm giá trị).
 - Test: `tests/idleLoop.test.cjs` (nạp ESM bằng `import()` như test bộ cắt câu), thêm vào test cấu hình.
 
 - [ ] Viết test hỏng:
