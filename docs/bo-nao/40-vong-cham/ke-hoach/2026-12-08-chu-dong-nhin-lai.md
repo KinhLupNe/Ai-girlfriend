@@ -250,3 +250,56 @@ Chốt nội dung theo báo cáo `01-nghien-cuu/ca-tinh-rieng/`.
   - prompt chat không còn dòng chấm;
   - kết quả muộn ghi được trạng thái của anh.
 - [ ] Làm; `npm test`; `npm run build`; thử thật tối đa 2 câu; commit.
+
+
+## Bổ sung 3: nhắn nhiều tin liên tiếp, bắt chuyện nhiều lần (09/12/2026, chờ anh duyệt)
+
+**Vì sao.** Anh muốn Lym trò chuyện như người: anh rủ nói chuyện thì Lym dẫn chuyện, kể chuyện của mình, hỏi cụ thể, nhắn 2–3 tin liền một lúc, và khi anh im thì bắt chuyện tiếp nhiều lần chứ không chỉ một. Anh đưa mẫu chat với một AI khác làm tham khảo (không chép vào repo). Anh chọn **cách A**: 1 lần gọi model, model viết sẵn 2–3 tin, app tách ra thành nhiều khung.
+
+Hiện tại:
+- Mỗi lượt Lym chỉ có 1 khung, luật bắt "1–3 câu ngắn" (`contextAssembler.cjs`).
+- Khi anh im lặng trong chế độ trò chuyện, Lym chỉ nhắn lại **1 lần**, sau 2–10 phút (`proactiveService.canSpeak`, `followUpAt`). Đây là chỗ thiết kế cũ chưa làm đúng ý anh.
+- Luật nhịp (`personaCore.TURN_RHYTHM`) chung chung, chưa có câu "anh rủ thì dẫn luôn", chưa cấm "anh muốn nói gì".
+
+### A. Nhắn 2–3 tin liên tiếp (một lần gọi model)
+
+- **Prompt**: thay "1-3 câu ngắn" bằng "1–3 tin nhắn ngắn, **mỗi tin một dòng**, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện hay hỏi chuyện của em thì 2–3 tin".
+- **Main** (`llmService.cjs`): tách câu trả lời đã bỏ tag thành các tin theo dòng, tối đa 3 (thừa thì gộp vào tin cuối). Lưu **một** dòng trong trí nhớ, các tin nối bằng xuống dòng, nên phần ghép ngữ cảnh, tóm tắt, trí nhớ không phải đổi. Kết quả trả thêm `messages: [...]`.
+- **Khung chat** (`src/chat/chat.js`): mỗi tin một khung. Tin sau hiện sau tin trước khoảng 0,7 giây + 30 ms mỗi chữ (tối đa 2,5 giây), giữa chừng hiện "đang gõ…". Lịch sử cũ cũng tách theo dòng khi vẽ lại.
+- **Bong bóng trên nhân vật** (`src/main.js`, `turnManager.js`): hiện tin đang được đọc. Giọng đọc đã đọc theo từng câu, đúng thứ tự, không đổi. Tắt giọng thì bong bóng đổi tin theo cùng nhịp với khung chat.
+- Tin Lym tự nhắn (chủ động) cũng được 1–2 tin.
+- Live là giọng nói nên không tách khung, chỉ nhận luật nhịp mới ở phần C.
+
+### B. Bắt chuyện nhiều lần khi anh im lặng (chế độ trò chuyện)
+
+- Tối đa **3 lần cho mỗi lần anh im**: lần 1 sau khoảng 1 phút im lặng, lần 2 sau lần 1 khoảng 3 phút, lần 3 sau lần 2 khoảng 5 phút. Anh nói một câu là đếm lại từ đầu.
+- Mỗi lần một kiểu, không lặp: lần 1 nối tiếp chuyện hoặc kể chuyện của em; lần 2 chuyện khác hoặc hỏi một điều cụ thể; lần 3 nhẹ nhàng kiểu "anh bận à, lát rảnh nói tiếp với em nhé" rồi thôi.
+- Sau 3 lần anh không trả lời: thôi nhắc, về kiểu bình thường (chắc anh đi vắng).
+- Giữ nguyên các chốt chặn đang có: anh đang gõ, toàn màn hình, đang Live, giờ yên lặng, máy để yên quá lâu, anh dùng máy liên tục dưới 15 giây.
+- Tốn tối đa 3 lượt 3.5 cho mỗi lần anh im. Lượt chủ động không gọi chuỗi chấm câu.
+- File: `proactiveService.cjs` (thay `followUpAt` bằng số lần và mốc lần cuối, hằng số thời gian), `main.cjs` (`proactive:try`).
+
+### C. Nhịp trò chuyện (prompt)
+
+- `TURN_RHYTHM` viết lại theo nhịp 2–3 tin: **phản ứng thật** (cảm thán, trêu nhẹ một chi tiết anh vừa nói) → **chuyện hoặc ý của em** → **một câu hỏi cụ thể** bám đúng điều anh nói (không phải lượt nào cũng hỏi).
+- Thêm: anh rủ nói chuyện hay hỏi "có gì vui" thì **dẫn luôn** bằng một chuyện cụ thể của em, không xin phép. Cấm các câu "anh muốn nói chuyện gì", "anh muốn nghe em kể không", "anh cảm thấy thế nào".
+- Kèm 2–3 ví dụ ngắn do mình viết (không chép mẫu của anh).
+- Trong chế độ trò chuyện, mỗi lượt luôn đưa cho Lym **một mẩu chuyện của Lym** (`pickSnippet`, chưa kể trong 24 giờ) để dùng nếu hợp, kể cả khi câu của anh không khớp từ khóa.
+- Không giả vờ làm được điều Lym không làm được (ví dụ "để em đọc repo của anh").
+- Bỏ dòng cũ trong khối chủ động bắt ghi `[anh:binh_thuong|]`, vì model chat không còn chấm câu.
+
+### Không làm lần này
+
+- Sửa lớn tính cách (dỗi, cà khịa nhiều hơn): để sau, chỉ có trêu nhẹ trong luật nhịp.
+- Lym tự nghĩ ra chuyện mới mỗi ngày (kho chuyện lớn dần): đã xếp ở giai đoạn 4.
+
+### Test viết trước
+
+- Tách tin: 3 dòng → 3 tin; 5 dòng → 3 tin (gộp cuối); dòng trống và tag bị bỏ; lưu một dòng trong trí nhớ.
+- Nhắc lại: im 1 phút → lần 1; chưa đủ 3 phút sau lần 1 → chưa; đủ → lần 2; sau lần 3 → không nhắc nữa; anh nói → đếm lại.
+- Prompt chat có "mỗi tin một dòng", có câu cấm "anh muốn nói chuyện gì"; khối chủ động không còn `[anh:`.
+- Khung chat: tách lịch sử theo dòng (kiểm bằng bản giả lập `dist/`).
+
+### Kiểm chứng
+
+`npm test`, `npm run build`, xem khung chat bằng bản giả lập. Thử thật tối đa 2 câu (ví dụ "chán quá em nói chuyện với anh đi" rồi im 1 phút), rồi cập nhật `HUONG_DAN_TEST.md` và báo cáo.
