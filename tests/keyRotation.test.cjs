@@ -102,3 +102,36 @@ test('Cài đặt hiện "Đang dùng key số N (…abcd)"', () => {
   assert.equal(kr.activeKeyLabel({ llmApiKey: K2, llmApiKeys: [K1, K2, K3] }), 'Đang dùng key số 2/3 (…2222)');
   assert.equal(kr.activeKeyLabel({ llmApiKey: K1, llmApiKeys: [K1] }), 'Đang dùng key số 1/1 (…1111)');
 });
+
+test('đổi key xong: bộ đếm và trạng thái nghỉ của mọi model được xoá (chúng thuộc key cũ)', () => {
+  const { createModelRouter } = require('../electron/services/modelRouter.cjs');
+  const router = createModelRouter({ storePath: null });
+  router.record('gemini-3.5-flash-lite');
+  router.markFailure('gemini-3.5-flash-lite', Object.assign(new Error('HTTP 429 RESOURCE_EXHAUSTED per day'), { status: 429 }));
+  assert.equal(router.isCoolingDown('gemini-3.5-flash-lite'), true);
+  router.resetAll();
+  assert.equal(router.isCoolingDown('gemini-3.5-flash-lite'), false);
+  assert.equal(router.usedInLastMinute('gemini-3.5-flash-lite'), 0);
+});
+
+test('thử lại một lần: lỗi key thì thử lại ngay (không đợi 5 giây) nếu đã đổi được key; quá tải thì vẫn đợi như cũ', async () => {
+  const { withOneRetry } = require('../electron/services/llmErrors.cjs');
+  const waits = [];
+  let n = 0;
+  const out = await withOneRetry(
+    async () => {
+      n += 1;
+      if (n === 1) throw new Error('LLM HTTP 429 RESOURCE_EXHAUSTED');
+      return 'ok';
+    },
+    { sleep: async (ms) => waits.push(ms), retryIf: (kind) => kind === 'quota', delayFor: (kind) => (kind === 'quota' ? 0 : 5000) }
+  );
+  assert.equal(out, 'ok');
+  assert.deepEqual(waits, [0]);
+  await assert.rejects(
+    withOneRetry(async () => {
+      throw new Error('LLM HTTP 429 RESOURCE_EXHAUSTED');
+    }, { sleep: async () => {}, retryIf: () => false }),
+    /429/
+  );
+});

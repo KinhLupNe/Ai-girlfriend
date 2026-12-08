@@ -34,14 +34,26 @@ function friendlyLlmError(kind) {
 
 // Run fn; on an overload/timeout/network error, wait once and try again.
 // canRetry() lets the caller refuse (the user aborted, or text already streamed).
-async function withOneRetry(fn, { delayMs = RETRY_DELAY_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), canRetry = () => true, onRetry = () => {} } = {}) {
+// retryIf(kind, err) widens which errors retry (2.3d: a key error once the key
+// was switched); delayFor(kind) sets the wait for that kind.
+async function withOneRetry(
+  fn,
+  {
+    delayMs = RETRY_DELAY_MS,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    canRetry = () => true,
+    onRetry = () => {},
+    retryIf = (kind) => shouldRetry(kind),
+    delayFor = () => delayMs
+  } = {}
+) {
   try {
     return await fn(0);
   } catch (err) {
     const kind = classifyLlmError(err?.message);
-    if (err?.name === 'AbortError' || !shouldRetry(kind) || !canRetry()) throw err;
+    if (err?.name === 'AbortError' || !retryIf(kind, err) || !canRetry()) throw err;
     onRetry(kind);
-    await sleep(delayMs);
+    await sleep(delayFor(kind));
     if (!canRetry()) throw err;
     return fn(1);
   }

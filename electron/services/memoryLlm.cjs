@@ -205,6 +205,8 @@ async function callMemoryLlm({
     } catch (err) {
       if (err?.name === 'AbortError') router?.markTimeout?.(model);
       else router?.markFailure(model, err);
+      // 2.3d: this key ran out or is bad → switch to the next key in the list.
+      if (err?.name !== 'AbortError') require('./keyRotation.cjs').noteKeyError(err?.message, apiKey);
       const reason = err?.name === 'AbortError' ? `timeout ${timeoutMs}ms` : err?.message || 'lỗi';
       errors.push(`${model}: ${String(reason).slice(0, 160)}`);
     } finally {

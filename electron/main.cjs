@@ -265,6 +265,24 @@ function traceLatency(entry = {}) {
   }
 }
 
+// 2.3d: key rotation. Only the last 4 characters of a key are ever shown.
+let lastChatTraceTurn = null;
+require('./services/keyRotation.cjs').setRotationHooks({
+  resetRouter: () => require('./services/modelRouter.cjs').defaultRouter.resetAll(),
+  onRotated: (e) => {
+    try {
+      telemetry.recordEvent('llm', `Đổi key: ${e.from} → ${e.to} (key số ${e.index}/${e.total}; ${shortError(e.reason)})`, 'warn');
+      if (lastChatTraceTurn != null) turnTraces.note(lastChatTraceTurn, 'chat_model', `key ${e.from} ${shortError(e.reason)} → đổi sang key số ${e.index} (${e.to})`);
+      if (hudWindow && !hudWindow.isDestroyed()) {
+        hudWindow.webContents.send('hud:event', { type: 'toast', text: `🔑 Key đang dùng lỗi (${shortError(e.reason)}), em chuyển sang key số ${e.index}`, ms: 6000 });
+      }
+      broadcastToWindows('config:updated', loadEffectiveConfig());
+    } catch {
+      // never break a turn
+    }
+  }
+});
+
 function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false) {
   try {
     const proactive = require('./services/proactiveService.cjs');
@@ -1604,6 +1622,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    lastChatTraceTurn = turnId;
     turnTraces.start({
       kind: payload.isGreeting ? 'greeting' : 'chat',
       turnId,
@@ -1649,10 +1668,12 @@ function registerIpcHandlers() {
     const llmErrors = require('./services/llmErrors.cjs');
     let streamedOrActed = false;
     try {
-      const result = await llmErrors.withOneRetry(() => llmService.streamChatTurn({
+      const KEY_KINDS = new Set(['quota', 'auth']);
+      const result = await llmErrors.withOneRetry((attempt) => llmService.streamChatTurn({
         turnId,
         payload,
-        cfg,
+        // 2.3d: a retry after a key switch reads the new key.
+        cfg: attempt ? loadEffectiveConfig() : cfg,
         signal: controller.signal,
         onDelta: (delta) => {
           streamedOrActed = true;
@@ -1688,7 +1709,16 @@ function registerIpcHandlers() {
         }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
+        // 2.3d: the key ran out or was bad and the app switched to another key: retry at once.
+        retryIf: (kind) =>
+          llmErrors.shouldRetry(kind) || (KEY_KINDS.has(kind) && loadEffectiveConfig().llmApiKey !== cfg.llmApiKey),
+        delayFor: (kind) => (KEY_KINDS.has(kind) ? 0 : 5000),
         onRetry: (kind) => {
+          if (KEY_KINDS.has(kind)) {
+            telemetry.recordEvent('llm', `Thử lại lượt chat bằng key mới (${kind})`, 'warn');
+            turnTraces.note(turnId, 'chat_model', 'key cũ lỗi → thử lại cả lượt ngay bằng key mới');
+            return;
+          }
           telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
           turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'whole_retry', kind, delayMs: 5000 }));
           if (hudWindow && !hudWindow.isDestroyed()) {

@@ -90,6 +90,10 @@ async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl =
       }, Math.max(1, timeoutMs));
     });
     const res = await Promise.race([call, timeout]);
+    // 2.3d: this key ran out or is bad → switch to the next key in the list.
+    if (res && !res.ok && [401, 403, 429].includes(Number(res.status))) {
+      require('./keyRotation.cjs').noteKeyError(`HTTP ${res.status}`, key);
+    }
     if (!res || !res.ok) return null;
     const json = await Promise.race([res.json(), timeout]);
     const parsed = parseActionDecision(json?.answers);

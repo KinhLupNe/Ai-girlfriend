@@ -268,9 +268,20 @@ function createModelRouter({ now = Date.now, limits = DEFAULT_MODEL_LIMITS, stor
     });
   }
 
+  // The key changed (2.3d): counts and cooldowns belonged to the old key.
+  function resetAll() {
+    for (const s of state.values()) {
+      s.recent = [];
+      s.dayCount = 0;
+      s.cooldownUntil = 0;
+    }
+    scheduleSave();
+  }
+
   return {
     flush,
     snapshot,
+    resetAll,
     record,
     usedInLastMinute,
     canUseForBackground,
