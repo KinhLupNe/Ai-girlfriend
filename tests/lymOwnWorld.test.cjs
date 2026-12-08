@@ -88,3 +88,9 @@ test('tin chủ động có loại "chuyện của em" lấy từ kho thật, kh
   assert.equal(topics.filter((t) => t.kind === 'own').length, 1);
   assert.doesNotMatch(proactive.buildProactiveBlock([], 'normal'), /kể một chuyện nhỏ của em/);
 });
+
+test('thử thật: mẩu của Lym không được chứa chữ giọng Nam (nha, hông, dzậy) để khỏi mồi model nói theo', () => {
+  for (const s of core.ownSnippets('sweet')) assert.doesNotMatch(s.noi_dung, /\b(nha|hông|dzậy)\b/i, s.id);
+  const pick = core.pickSnippet({ personality: 'sweet', userText: 'anh họp xong rồi nói chuyện với em nhé', opinions: [], recentIds: [], turnIndex: 1 });
+  assert.notEqual(pick?.id, 'nghi_nhe_nha');
+});
