@@ -323,6 +323,13 @@ Vì sao thứ tự này:
 - **K4 và K8:** giữ lời hứa, không nói trái điều đã hứa *(V7)*.
 - **K4 và K9:** bản kể về anh cho người ngoài, anh duyệt trước *(V8)*.
 - **K9 và K1:** tiến hoá có duyệt: Lym đề xuất sửa lõi, anh duyệt hoặc từ chối, luôn khôi phục được *(V9)*. Đây là lúc vòng chậm được phép chạm vào tầng bền, đúng luật thứ hai.
+- **K1 và K4: đời riêng của Lym lớn dần** (thêm 08/12/2026, theo [báo cáo cá tính riêng](01-nghien-cuu/ca-tinh-rieng/reports/C%C3%A1%20t%C3%ADnh%20ri%C3%AAng%20c%E1%BB%A7a%20Lym.md), phần "Để giai đoạn 4"):
+  - sổ cá tính Lym tự đề xuất, anh duyệt (gộp với V9);
+  - sở thích lớn lên từ nguồn thật, đổi chậm;
+  - nhớ đã giới thiệu gì cho anh và anh thấy sao;
+  - kể sâu dần theo độ thân, vẫn cấm kể khổ;
+  - nhật ký "hôm nay em nghĩ gì" (cần anh đồng ý vì tốn lượt gọi).
+  Giai đoạn 2 đã làm phần nền: kho mẩu, nhịp lượt, ranh giới không kể khổ, ý kiến bền.
 
 **Căn cứ:**
 - LongMemEval, Zep, VN-MTEB: tìm theo nghĩa kết hợp từ khóa; chọn model embedding cho tiếng Việt.

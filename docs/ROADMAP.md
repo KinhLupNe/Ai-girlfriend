@@ -317,6 +317,8 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ; im khi anh bận (đang gõ, toàn màn hình, đi vắng); có công tắc, tần suất, giờ yên lặng tùy chọn
 - [x] Tự ngẫm: rút ra nhận định về hai đứa từ nhật ký, có căn cứ, **anh duyệt** trước khi đưa vào prompt
 - [x] Sửa lỗi trí nhớ bỏ sót chuyện khi model trí nhớ trả rỗng hay sai mẫu
+- [x] Chủ động hai chiều: hẹn lại bằng lời, rủ nói chuyện thì giữ mạch, bầu bạn lúc làm việc, Lym tự chỉnh nhịp
+- [x] Lym có đời riêng: kho mẩu chuyện của em, nhịp lượt, không kể khổ, ý kiến bền ([nghiên cứu](bo-nao/01-nghien-cuu/ca-tinh-rieng/reports/C%C3%A1%20t%C3%ADnh%20ri%C3%AAng%20c%E1%BB%A7a%20Lym.md))
 
 #### 2.2I-AT — Gói an toàn nhỏ ⏳ (K2, đã merge)
 > [Báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](bo-nao/tom-tat/GD1b-goi-an-toan.md) · test: `HUONG_DAN_TEST.md` mục 7
@@ -426,6 +428,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: bổ sung 2.2I theo ý anh: chủ động hai chiều (hẹn lại bằng lời, rủ nói chuyện, bầu bạn lúc làm việc, tự chỉnh nhịp) và Lym có đời riêng (theo đợt nghiên cứu `bo-nao/01-nghien-cuu/ca-tinh-rieng/`: kho mẩu, nhịp lượt, ranh giới không kể khổ, ý kiến bền). Phần "đời riêng lớn dần" ghi vào giai đoạn 4. Rà soát 8 lỗi quan trọng, đã sửa; 398/398 test qua.
 - 2026-12-08: 2.2I (giai đoạn 2) code xong trên `feat/chu-dong-nhin-lai`: chủ động bắt chuyện, tự ngẫm có duyệt, sửa trí nhớ bỏ sót. Rà soát tìm 4 lỗi quan trọng, đã sửa; 360/360 test qua. Thử thật: lượt chủ động có lần model trả rỗng, đã sửa để Lym im. Chờ anh thử và đồng ý merge.
 - 2026-12-08: anh chỉ ra Lym đoán câu nói bằng if-else, trái nghiên cứu ("LLM chấm, code giữ trạng thái"). Đổi: model chat tự chấm câu của anh bằng nhãn ẩn `[anh:...]`, không tốn thêm lượt gọi; tình huống, dỗi, giận, làm lành, thẻ hỗ trợ theo nhãn AI; từ khóa chỉ còn làm lưới an toàn. Làm trên `feat/goi-an-toan`, commit `703bee0`.
 - 2026-12-08: 2.2I-AT (gói an toàn nhỏ, giai đoạn 1b) code xong trên `feat/goi-an-toan`. Anh chốt: nghỉ mắt sau 2 giờ, nói lo khi thức khuya 2 đêm liền, thống kê trong Cài đặt. Nhắc ngủ chuyển từ tình huống `thuc_khuya` của sweet sang gói an toàn cho mọi nhân vật. Rà soát tìm ra 2 lỗi nghiêm trọng (câu nói quá bật thẻ; thẻ phụ thuộc model trả lời), đã sửa. 283/283 test qua. Chờ anh thử và đồng ý merge.

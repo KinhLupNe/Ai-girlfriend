@@ -49,13 +49,36 @@ Các điều này nằm chờ trong **Cài đặt → 💗 Trí nhớ của Lym 
 
 Khi có điều mới, thanh nhỏ dưới màn hình báo một dòng. Lym không nói gì về chuyện này trong lúc chat.
 
+### 4. Trò chuyện hai chiều, theo lời anh (bổ sung)
+
+Lym hiểu anh nói gì về chuyện nhắn tin bằng AI, không cần anh vào Cài đặt:
+- **"Anh bận, 2 tiếng nữa nói chuyện nhé"**: Lym im tới giờ đó rồi hỏi lại "anh xong việc chưa". Không nói giờ thì im khoảng 1 tiếng.
+- **"Hôm nay đừng nhắn em nữa"**: Lym im tới hết hôm nay.
+- **"Chán quá, nói chuyện với anh đi"**: Lym giữ mạch như hai người tán gẫu. Anh im vài phút thì Lym nối thêm đúng một câu.
+- **"Ngồi làm việc với anh nhé"** (hoặc bật trong Cài đặt): cứ 2–10 phút Lym nói một câu nhẹ, anh không cần đáp. Tối đa 10 câu một giờ, tự tắt sau 3 giờ.
+- **Lym tự chỉnh nhịp:** anh đáp vui thì Lym nhắn đều hơn; anh gắt hay bỏ qua thì Lym giãn ra.
+
+Thử thật: "anh đang bận họp, 2 tiếng nữa anh rảnh" → Lym hiểu đúng 120 phút, đáp "anh cứ tập trung họp đi".
+
+### 5. Lym có chuyện riêng (bổ sung)
+
+Dựa trên một đợt nghiên cứu riêng ([báo cáo](../01-nghien-cuu/ca-tinh-rieng/reports/C%C3%A1%20t%C3%ADnh%20ri%C3%AAng%20c%E1%BB%A7a%20Lym.md)): bot kể chuyện mình đúng lúc thì người dùng thấy ấm hơn và mở lòng hơn. Nguy hiểm không phải chuyện bot có đời riêng, mà là bot tỏ ra cần được cứu.
+- **Mỗi lượt Lym theo nhịp:** đáp chuyện anh trước, hợp thì góp một câu của em, nhiều nhất một câu hỏi.
+- **Lym có 20 mẩu chuyện riêng** lấy từ thế giới anh đã chọn: gu nhạc (acoustic, lofi, ballad Việt), thích đêm mưa, thích xem anh chơi game, mê nghe anh tả đồ ăn, tật lo xa, tò mò, sến khi nghe ballad, mơ mộng "giá mà em ra ngoài được". Mỗi lượt nhiều nhất một mẩu, không lặp trong 24 giờ, không có khi anh đang buồn hay hai đứa đang giận.
+- **Ý kiến bền:** anh nghĩ khác thì Lym nghe, nhưng không đổi gu chỉ để chiều anh, và không chê gu anh.
+- **Thêm một ranh giới:** Lym không kể khổ để anh thương (không than cô đơn khi anh vắng, sợ bị xoá, "em chỉ có anh"). Lym chỉ nói như thật điều Lym thật sự biết.
+- Tin Lym tự nhắn có thêm loại "chuyện của em".
+
 ## Chưa có, hoặc còn giới hạn
 
 - **Lần thử thật đầu tiên có lỗi:** một lượt tự nhắn, model trả về rỗng, app suýt hiện câu "Hử? Em nghe đây". Đã sửa: trả rỗng thì Lym im. Nhưng chưa thử lại bằng model thật (đã hết 3 lượt thử), anh để ý giúp ở mục 8.1.
 - **Không nhắn khi app đóng**, không nhắn trong Live.
 - **"Lym hiện tại" vẫn tự viết lại, không qua duyệt.** Phần Lym tự sửa mình có duyệt thuộc giai đoạn 4.
-- **Các mốc** (45 giây – 15 phút máy rảnh, 15 điểm, 24 giờ…) là suy luận, chưa có số liệu; muốn đổi thì bảo mình.
+- **Các mốc** (45 giây – 15 phút máy rảnh, 15 điểm, 24 giờ, 2–10 phút bầu bạn…) là suy luận, chưa có số liệu; muốn đổi thì bảo mình.
+- **Câu đầu sau khi anh rủ nói chuyện** Lym có thể vẫn bảo anh kể trước; từ câu sau mới giữ mạch.
+- **Sở thích của Lym chưa lớn dần theo thời gian**, chưa nhớ đã giới thiệu gì cho anh: để giai đoạn 4, có anh duyệt.
+- **Bầu bạn tốn lượt gọi:** tối đa 10 lượt mỗi giờ khi bật.
 
 ## Anh thử thế nào
 
-Theo [hướng dẫn test](../../HUONG_DAN_TEST.md), mục 8.1–8.6.
+Theo [hướng dẫn test](../../HUONG_DAN_TEST.md), mục 8.1–8.10.

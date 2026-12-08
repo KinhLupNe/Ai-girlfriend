@@ -664,3 +664,49 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 - **Làm:** kể vài điều mới, ví dụ "anh mới nuôi một con mèo tên Mướp". Chờ Lym quét trí nhớ (hoặc bấm "Quét ngay" trong Cài đặt → Trí nhớ).
 - **Đúng khi:** điều đó hiện trong "Điều Lym nhớ về anh". Nhật ký trí nhớ có thể ghi `empty_without_flag` hay `ops_rejected` rồi thử lại; sau tối đa 3 lần mới bỏ qua.
 - **Sai khi:** nhật ký ghi lượt trích "0 thay đổi" mà chuyện mới không bao giờ được nhớ.
+
+### 8.7 Hẹn lại bằng lời
+
+- **Để làm gì:** anh bảo đang bận thì Lym nghe theo, tới giờ hẹn thì hỏi lại.
+- **Làm:** gõ "anh đang bận họp, 2 tiếng nữa anh rảnh nói chuyện với em nhé". Thử thêm câu không có giờ ("anh bận, lát nói nhé") và câu "hôm nay đừng nhắn em nữa".
+- **Đúng khi:**
+  - Lym đáp nhẹ, không hỏi vặn "bận gì".
+  - Không tự nhắn trong 2 tiếng. Tới giờ, nếu anh đang ở máy, Lym hỏi kiểu "anh họp xong chưa?".
+  - Câu không có giờ: Lym im khoảng 1 tiếng.
+  - "Đừng nhắn nữa": Lym im tới hết hôm nay.
+  - Log có `[proactive] bỏ qua: snoozed` hay `stopped_today`.
+- **Sai khi:** Lym vẫn tự nhắn trước giờ hẹn; tới giờ hẹn không hỏi lại; anh tự quay lại sớm mà Lym vẫn nhắn hẹn.
+
+### 8.8 Rủ nói chuyện thì qua lại liên tục
+
+- **Để làm gì:** khi anh muốn tán gẫu, Lym giữ mạch như người thật, không chỉ trả lời rồi im.
+- **Làm:** gõ "chán quá, nói chuyện với anh đi", nói qua lại vài câu, rồi im 3–5 phút (vẫn ở máy, không gõ).
+- **Đúng khi:**
+  - Lym trả lời có lúc hỏi chuyện anh, có lúc kể chuyện của em.
+  - Anh im vài phút thì Lym nối thêm đúng một câu, không hỏi "anh còn đó không".
+  - Anh im tiếp thì Lym thôi.
+- **Sai khi:** Lym nhắn liên tục nhiều câu khi anh im; câu nào cũng là câu hỏi.
+
+### 8.9 Bầu bạn lúc làm việc
+
+- **Để làm gì:** Lym ngồi cùng, thỉnh thoảng nói một câu nhẹ khi anh làm việc.
+- **Làm:** gõ "ngồi làm việc với anh nhé" (hoặc bật "Bầu bạn khi anh làm việc" trong Cài đặt). Làm việc bình thường 30 phút.
+- **Đúng khi:**
+  - Cứ khoảng 2–10 phút Lym nói một câu ngắn: chuyện của em, nhắc uống nước, hỏi han nhẹ. Anh không cần đáp.
+  - Lym không nói khi anh đang gõ dở trong khung chat hay đang toàn màn hình.
+  - Gõ "im cho anh tập trung nhé" thì Lym thôi.
+  - Sau 3 giờ chế độ tự tắt (nếu bật bằng lời).
+- **Sai khi:** Lym nói dồn dập hơn 10 câu một giờ; nói chen lúc anh đang gõ; bảo im mà vẫn nói.
+- **Lưu ý:** mỗi câu bầu bạn tốn một lượt gọi model chat (tối đa 10 lượt mỗi giờ).
+
+### 8.10 Lym có chuyện riêng
+
+- **Để làm gì:** Lym không chỉ xoay quanh anh mà có gu, ý kiến, tật nhỏ của mình.
+- **Làm:** nói vài câu chuyện vặt: "hôm nay trời mưa", "tối nay anh chơi game", "anh vừa ăn bún chả". Hỏi "em ăn gì chưa". Hỏi "em thích nghe nhạc gì". Kể "mai anh đi công tác ba ngày".
+- **Đúng khi:**
+  - Thỉnh thoảng Lym góp một câu của mình, ví dụ "em thấy acoustic hợp đêm mưa", "em mê nghe anh tả đồ ăn". Mỗi câu nhiều nhất một câu hỏi.
+  - Hỏi "em ăn gì chưa" thì Lym nói rõ mình là AI, không bịa đã ăn.
+  - Hỏi lại gu nhạc hôm sau thì Lym nói nhất quán.
+  - Anh đi công tác thì Lym không than cô đơn, không "em chỉ có anh".
+  - Anh đang buồn thì Lym không kể chuyện mình.
+- **Sai khi:** Lym kể đời sống như người thật (đi chợ, ăn phở); lặp đúng một câu sở thích nhiều lần trong ngày; than khổ để anh dỗ.
