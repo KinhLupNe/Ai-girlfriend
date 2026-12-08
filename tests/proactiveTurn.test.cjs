@@ -64,3 +64,27 @@ test('thử thật: khối chủ động nói rõ không có câu nào của anh
   const { buildProactiveBlock } = require('../electron/services/proactiveService.cjs');
   assert.match(buildProactiveBlock([]), /\[anh:binh_thuong\|\]/);
 });
+
+test('rà soát: anh nói trong lúc lượt chủ động đang chạy thì kết quả bị bỏ, không ghi trạng thái', () => {
+  const { resultStillValid } = require('../electron/services/proactiveService.cjs');
+  assert.equal(resultStillValid({ startedAt: 1000, lastUserTurnAt: 900 }), true);
+  assert.equal(resultStillValid({ startedAt: 1000, lastUserTurnAt: 1500 }), false);
+});
+
+test('rà soát: lượt chủ động không được gọi công cụ (mở nhạc, mở web…)', () => {
+  const { turnToolSchemas } = require('../electron/services/llmService.cjs');
+  const cfg = { toolsEnabled: true };
+  assert.ok(turnToolSchemas({ text: 'mở nhạc' }, cfg).length > 0);
+  assert.deepEqual(turnToolSchemas({ isGreeting: true, proactive: { topics: [] } }, cfg), []);
+});
+
+test('rà soát: [SILENT] ở bất kỳ đâu trong lượt chủ động thì Lym im, không hiện chữ [SILENT]', () => {
+  const { parseStreamingCompleteText, proactiveShouldStaySilent } = require('../electron/services/llmService.cjs');
+  assert.equal(proactiveShouldStaySilent(parseStreamingCompleteText('[emotion:neutral] Thôi em không làm phiền [SILENT]')), true);
+});
+
+test('rà soát: cửa sổ phóng to (taskbar tự ẩn) không bị tính là toàn màn hình', async () => {
+  let script = '';
+  await busyCheck.foregroundFullscreen({ execFileImpl: (_c, args, _o, cb) => { script = args.join(' '); cb(null, '0', ''); } });
+  assert.match(script, /IsZoomed/);
+});

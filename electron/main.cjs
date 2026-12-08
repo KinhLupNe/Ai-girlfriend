@@ -144,8 +144,11 @@ let lastUserTurnAt = 0;
 // Last time he typed in the chat window: Lym waits for his line (stage 2.2I).
 let lastTypingAt = 0;
 const TYPING_WINDOW_MS = 60 * 1000;
+// A proactive turn in flight: his own line cancels it (review 2.2I).
+let proactiveController = null;
 function noteUserTurn() {
   lastUserTurnAt = Date.now();
+  if (proactiveController) proactiveController.abort();
   try {
     const store = require('./services/proactiveStore.cjs').defaultStore();
     const state = store.read();
@@ -1839,12 +1842,19 @@ function registerIpcHandlers() {
           usedTopics: state.usedTopics,
           nowTs
         });
+    const controller = new AbortController();
+    proactiveController = controller;
     try {
       const result = await llmService.streamChatTurn({
         turnId: nowTs,
         payload: { isGreeting: true, proactive: { topics } },
-        cfg
+        cfg,
+        signal: controller.signal
       });
+      if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
+        telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
+        return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      }
       if (result.proactiveSilent) {
         telemetry.recordEvent('proactive', 'model chọn im', 'info');
         return { spoke: false, reason: 'model_silent', nextDelayMs };
@@ -1856,8 +1866,11 @@ function registerIpcHandlers() {
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       return { spoke: true, turn: result, nextDelayMs };
     } catch (err) {
+      if (controller.signal.aborted || err?.name === 'AbortError') return { spoke: false, reason: 'user_spoke', nextDelayMs };
       telemetry.recordError({ module: 'proactive', message: err.message });
       return { spoke: false, reason: 'error', nextDelayMs };
+    } finally {
+      if (proactiveController === controller) proactiveController = null;
     }
   });
 
@@ -1876,6 +1889,8 @@ function registerIpcHandlers() {
     onEvent: (evt) => {
       broadcastToWindows('live:event', evt);
       if (evt?.type === 'support_card') showSupportCard();
+      // He spoke in Live: it counts as answering Lym's proactive message.
+      if (evt?.type === 'user_turn') noteUserTurn();
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {

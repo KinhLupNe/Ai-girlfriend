@@ -553,6 +553,7 @@ class LiveSessionManager {
       if (rows.length > 0) {
         memoryStore.appendMessages(rows, this.activeCharId, this.activeConvId);
         if (userText) {
+          this._emit({ type: 'user_turn' });
           wellbeingStore.defaultStore().recordTurn(Date.now());
           if (handleInputTranscript(userText, (evt) => this._emit(evt))) {
             telemetry.recordEvent('live', 'safety: crisis', 'warn');

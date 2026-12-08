@@ -177,7 +177,14 @@ function isSilentReply(text) {
 // A proactive turn that says nothing real stays silent: never the stand-in
 // "Hử? Em nghe đây…" out of nowhere (found in the real-model check, 08/12).
 function proactiveShouldStaySilent(parsed) {
-  return Boolean(parsed?.empty) || isSilentReply(parsed?.reply);
+  return Boolean(parsed?.empty) || /\[silent\]/i.test(String(parsed?.reply || ''));
+}
+
+// Tools for this turn. Lym starting a conversation herself never uses tools:
+// she must not open music or a web page nobody asked for (review 2.2I).
+function turnToolSchemas(payload = {}, cfg = {}) {
+  if (payload?.isGreeting && payload.proactive) return [];
+  return toolRegistry.getEnabledToolSchemas(cfg);
 }
 
 function parseStreamingCompleteText(rawText) {
@@ -663,7 +670,7 @@ async function streamChatTurn({
     };
   }
 
-  const enabledTools = toolRegistry.getEnabledToolSchemas(cfg);
+  const enabledTools = turnToolSchemas(payload, cfg);
   const maxRounds = Math.max(2, Math.min(10, Math.round(Number(cfg.toolsMaxRounds ?? 6))));
   const replyMode = ['normal', 'brief', 'silent'].includes(cfg.toolsReplyMode)
     ? cfg.toolsReplyMode
@@ -1496,6 +1503,7 @@ module.exports = {
   proactiveTurnInput,
   isSilentReply,
   proactiveShouldStaySilent,
+  turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
   evaluateScreenWatch,

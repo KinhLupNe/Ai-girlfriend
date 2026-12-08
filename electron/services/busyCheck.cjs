@@ -21,11 +21,13 @@ public class LymFg {
   [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MI i);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   public static int Check(uint own) {
     IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return 0;
     uint pid; GetWindowThreadProcessId(h, out pid); if (pid == own) return 0;
     var sb = new StringBuilder(256); GetClassName(h, sb, 256); var c = sb.ToString();
     if (c == "WorkerW" || c == "Progman" || c == "Shell_TrayWnd") return 0;
+    if (IsZoomed(h)) return 0;
     RECT r; if (!GetWindowRect(h, out r)) return 0;
     var mi = new MI(); mi.cb = Marshal.SizeOf(mi);
     if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return 0;

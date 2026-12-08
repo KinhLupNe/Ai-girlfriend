@@ -189,3 +189,9 @@ test('nhận định đã duyệt vào prompt trong khối riêng; không có th
   const none = assembleChatContext({ cfg: { personality: 'sweet' }, memory: {}, nowInfo });
   assert.doesNotMatch(none.systemInstruction, /EM NGẪM VỀ HAI ĐỨA/);
 });
+
+test('rà soát: đoạn chat tắt chia sẻ trí nhớ thì không có khối nhận định', () => {
+  const nowInfo = { time: '15:00', date: '2026-12-08' };
+  const priv = assembleChatContext({ cfg: { personality: 'sweet' }, memory: { shareLongTermMemory: false }, nowInfo, reflections: ['X'] });
+  assert.doesNotMatch(priv.systemInstruction, /EM NGẪM VỀ HAI ĐỨA/);
+});

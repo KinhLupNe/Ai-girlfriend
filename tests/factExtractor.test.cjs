@@ -380,3 +380,38 @@ test('trích: lô quá dài so với ngân sách thì chỉ đánh dấu đã đ
   assert.ok(sent.includes('Anh: chuyện dài'), 'tin cũ nhất phải được gửi');
   assert.ok(pending(ctx) > 0, 'phần chưa gửi vẫn chờ lần sau');
 });
+
+test('rà soát: cắt theo ngân sách không tách câu anh với câu Lym cùng một lượt (chung ts)', async () => {
+  const long = 'chuyện dài '.repeat(140);
+  const msgs = [];
+  for (let i = 0; i < 5; i += 1) {
+    const ts = NOW - 10000 + i * 1000;
+    msgs.push({ role: 'user', content: `${long} ${i}`, time: '20:00', date: '08/12/2026', ts });
+    msgs.push({ role: 'assistant', content: `Em hứa sẽ nhớ ${i}. ${long}`, time: '20:00', date: '08/12/2026', ts });
+  }
+  const ctx = setup({ messages: msgs });
+  let sent = '';
+  for (const budget of [1100, 1300, 1500, 1700, 1900]) {
+    const c = setup({ messages: msgs });
+    await extractConversation({
+      charId: c.charId,
+      convId: c.convId,
+      cfg: c.cfg,
+      llmCaller: async ({ messages }) => {
+        sent = messages.map((m) => m.content).join('\n');
+        return { ok: true, content: '{"nothing_new":true}', model: 'm' };
+      },
+      store: c.store,
+      selfStore: c.self,
+      reason: 'turns',
+      now: () => NOW,
+      tokenBudget: budget
+    });
+    const left = c.store.getExtractionSlice(c.charId, c.convId, c.cfg).messages;
+    for (let i = 0; i < 5; i += 1) {
+      const mark = `Em hứa sẽ nhớ ${i}.`;
+      assert.ok(sent.includes(mark) || left.some((m) => String(m.content).startsWith(mark)), `budget ${budget}: câu Lym số ${i} bị mất`);
+    }
+  }
+  assert.ok(ctx);
+});

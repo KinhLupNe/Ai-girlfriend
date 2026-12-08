@@ -165,6 +165,11 @@ function afterProactive(state = emptyState(), { nowTs = Date.now(), topicKeys = 
   };
 }
 
+// He said something while the proactive turn was running: drop its result.
+function resultStillValid({ startedAt = 0, lastUserTurnAt = 0 } = {}) {
+  return !(Number(lastUserTurnAt) > Number(startedAt));
+}
+
 function afterUserTurn(state = emptyState()) {
   return { ...emptyState(), ...state, awaitingReply: false };
 }
@@ -182,5 +187,6 @@ module.exports = {
   pickTopics,
   buildProactiveBlock,
   afterProactive,
-  afterUserTurn
+  afterUserTurn,
+  resultStillValid
 };

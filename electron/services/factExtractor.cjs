@@ -286,6 +286,20 @@ async function extractConversation({
       sentCount -= 1;
       messages = build(shortened.slice(0, sentCount));
     }
+    // His line and Lym's reply share one ts: never cut between them, or the
+    // cursor (ts-based) would skip her reply for good. Keep whole ts groups;
+    // if even the first group does not fit, send that group anyway.
+    const tsAt = (i) => Number(shortened[i]?.ts) || 0;
+    if (sentCount < shortened.length && tsAt(sentCount) === tsAt(sentCount - 1)) {
+      let cut = sentCount;
+      while (cut > 0 && tsAt(cut) === tsAt(cut - 1)) cut -= 1;
+      if (cut === 0) {
+        cut = 1;
+        while (cut < shortened.length && tsAt(cut) === tsAt(0)) cut += 1;
+      }
+      sentCount = cut;
+      messages = build(shortened.slice(0, sentCount));
+    }
     const sentLastTs = sentCount < slice.messages.length ? Number(slice.messages[sentCount - 1].ts) || slice.lastTs : slice.lastTs;
     const allSent = sentCount === slice.messages.length;
 
