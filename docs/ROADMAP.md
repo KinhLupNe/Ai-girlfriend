@@ -14,13 +14,13 @@
 
 | | |
 |---|---|
-| **Bối cảnh (cập nhật 09/12/2026)** | Hai nhánh code xong, **chưa merge** (merge và push chỉ khi anh đồng ý): `feat/chu-dong-nhin-lai` (2.2I giai đoạn 2 cùng bổ sung 2–3: chấm câu tách chuỗi 3.1 → Gemma → 3.5; Lym nhắn 1–3 tin, nghỉ ngẫu nhiên giữa tin, bắt chuyện tối đa 3 lần) và `feat/cua-so-luong` cắt từ nhánh trên (2.3c cửa sổ luồng xử lý, có Live, diễn biến từng lần thử model, công cụ đã dùng, "Lym ghi nhớ"; cộng các sửa 09/12: gọi công cụ trước rồi nói, luật công cụ hẹp lại, cử chỉ nhân vật do app làm theo tag cảm xúc, ẩn dòng giữ chỗ, tin anh gõ hiện giữa màn hình). Phải merge nhánh 2.2I trước. |
-| **Đang làm** | **2.2M Quyết việc trước khi nói** (K8, ý số 8, Gemini Decision 1 chạy song song): anh duyệt 09/12, **code xong** trên nhánh `feat/quyet-viec` cắt từ `feat/cua-so-luong` (đúng 14/16 so với 10/16, câu thường không chậm hơn), đã rà soát và sửa, chờ anh thử. [Thiết kế](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md). Sổ tiến độ: commit theo task. |
-| **Xong, chờ anh thử** | **2.3d Đổi key tự động** (cùng nhánh `feat/quyet-viec`): danh sách nhiều key Gemini, key đang dùng hết lượt hay hỏng thì app tự chuyển sang key kế, giữ luôn key đó tới khi nó lại lỗi; lượt chat hỏng vì key được thử lại ngay bằng key mới. Thử thật: key giả đứng đầu → đổi sang key thật, trả lời sau 1 giây. [Kế hoạch](superpowers/plans/2026-12-09-doi-key-tu-dong.md) · [báo cáo](bao-cao/2026-12-09-2.3d-doi-key-tu-dong.md) · test: `HUONG_DAN_TEST.md` mục 2.8. |
+| **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` 09/12, chưa push** (anh bảo "merge đi"): 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). 514/514 test qua, build qua trên `main`. |
+| **Đang làm** | Không có việc dở. |
+| **Chờ anh thử** | 2.2M (`HUONG_DAN_TEST.md` mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
-| **Tiếp theo** | Anh thử app (2.2M mục 2.7, đổi key mục 2.8 và các sửa trước), merge lần lượt `feat/chu-dong-nhin-lai` → `feat/cua-so-luong` → `feat/quyet-viec`, rồi viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
+| **Tiếp theo** | Push `main` lên GitHub khi anh đồng ý; rồi viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
-| **Nhánh** | `main` chưa có 2.2I, 2.3c, 2.2M, 2.3d |
+| **Nhánh** | `main` có đủ 2.2I, 2.3c, 2.2M, 2.3d; chưa push |
 
 **Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
@@ -33,7 +33,7 @@
 Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đi kèm bất kỳ bước nào.
 
 **Đang chờ anh quyết hoặc làm:**
-- Thử giai đoạn 2 bằng app thật (`HUONG_DAN_TEST.md` mục 8), rồi đồng ý merge và push `feat/chu-dong-nhin-lai`.
+- Đồng ý push `main` lên GitHub.
 - `start.bat` dòng đầu bị gõ thừa thành `zz@echo off`.
 
 ---
@@ -53,16 +53,16 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.2G — Bộ não đợt 2: Tính cách ổn định | | ✅ Đã push | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2G-bo-nao-dot-2-tinh-cach.md) |
 | 2.2H — Bộ não đợt 3: Cảm xúc & quan hệ | | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md) · [kế hoạch](bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-lym-dot-3-cam-xuc-quan-he.md) · [báo cáo](bo-nao/20-tang-trung/cam-xuc-trang-thai/bao-cao/2026-12-08-2.2H-bo-nao-dot-3-cam-xuc-quan-he.md) |
 | 2.2K — Lõi nhân cách dày (K1 + K6) | | ✅ Đã merge | [thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](bo-nao/tom-tat/GD1-lym-la-ai.md) |
-| 2.2I — Lym chủ động và biết nhìn lại (K9, giai đoạn 2) | | ⏳ Code xong, chờ merge | [thiết kế](bo-nao/40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](bo-nao/40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) |
+| 2.2I — Lym chủ động và biết nhìn lại (K9, giai đoạn 2) | | ✅ Đã merge 09/12, chưa push | [thiết kế](bo-nao/40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](bo-nao/40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) |
 | 2.2I-AT — Gói an toàn nhỏ (K2) | | ✅ Đã merge | [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](bo-nao/tom-tat/GD1b-goi-an-toan.md) |
-| 2.2M — Quyết việc trước khi nói (K8, ý số 8) | | ⏳ Code xong trên `feat/quyet-viec`, đã rà soát và sửa, chờ merge | [thiết kế](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md) |
+| 2.2M — Quyết việc trước khi nói (K8, ý số 8) | | ✅ Đã merge 09/12, chưa push | [thiết kế](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md) |
 | 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 📝 Thiết kế xong, làm sau cùng | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) |
 | 2.2J — Nhớ theo nghĩa (K4) | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
 | 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
 | 2.3b — Thiết kế lại cửa sổ Cài đặt | | ✅ Đã push | [thiết kế](superpowers/specs/2026-12-08-settings-redesign-design.md) · [báo cáo](bao-cao/2026-12-08-2.3b-cai-dat-thiet-ke-lai.md) |
-| 2.3c — Cửa sổ luồng xử lý (xem từng bước của mỗi lượt) | | ⏳ Code xong trên `feat/cua-so-luong`, chờ merge (sau 2.2I) | [thiết kế](superpowers/specs/2026-12-09-cua-so-luong-xu-ly-design.md) · [kế hoạch](superpowers/plans/2026-12-09-cua-so-luong-xu-ly.md) · [báo cáo](bao-cao/2026-12-09-2.3c-cua-so-luong-xu-ly.md) |
-| 2.3d — Đổi key tự động (danh sách key Gemini) | | ⏳ Code xong trên `feat/quyet-viec`, chờ merge (sau 2.3c) | [kế hoạch](superpowers/plans/2026-12-09-doi-key-tu-dong.md) · [báo cáo](bao-cao/2026-12-09-2.3d-doi-key-tu-dong.md) |
+| 2.3c — Cửa sổ luồng xử lý (xem từng bước của mỗi lượt) | | ✅ Đã merge 09/12, chưa push | [thiết kế](superpowers/specs/2026-12-09-cua-so-luong-xu-ly-design.md) · [kế hoạch](superpowers/plans/2026-12-09-cua-so-luong-xu-ly.md) · [báo cáo](bao-cao/2026-12-09-2.3c-cua-so-luong-xu-ly.md) |
+| 2.3d — Đổi key tự động (danh sách key Gemini) | | ✅ Đã merge 09/12, chưa push | [kế hoạch](superpowers/plans/2026-12-09-doi-key-tu-dong.md) · [báo cáo](bao-cao/2026-12-09-2.3d-doi-key-tu-dong.md) |
 | 2.4 — Tính năng lớn & Cloud | v2.0.0 | ⬜ Chưa làm | |
 
 **Ghi chú phiên bản:**
@@ -317,7 +317,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Anh thử bằng app thật
 - [x] Merge vào `main` (08/12/2026)
 
-#### 2.2I — Lym chủ động và biết nhìn lại ⏳ (K9, code xong trên `feat/chu-dong-nhin-lai`, chờ merge)
+#### 2.2I — Lym chủ động và biết nhìn lại ✅ (K9, đã merge 09/12)
 > [Báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) · test: `HUONG_DAN_TEST.md` mục 8
 - [x] Lym tự bắt chuyện lúc anh rảnh, ưu tiên nhắc chuyện cũ; im khi anh bận (đang gõ, toàn màn hình, đi vắng); có công tắc, tần suất, giờ yên lặng tùy chọn
 - [x] Tự ngẫm: rút ra nhận định về hai đứa từ nhật ký, có căn cứ, **anh duyệt** trước khi đưa vào prompt
@@ -433,6 +433,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-09: anh bảo "merge đi": merge vào `main` lần lượt `feat/chu-dong-nhin-lai` (2.2I), `feat/cua-so-luong` (2.3c), `feat/quyet-viec` (2.2M, 2.3d). 514/514 test qua. Chưa push.
 - 2026-12-08: bổ sung 2.2I theo ý anh: chủ động hai chiều (hẹn lại bằng lời, rủ nói chuyện, bầu bạn lúc làm việc, tự chỉnh nhịp) và Lym có đời riêng (theo đợt nghiên cứu `bo-nao/01-nghien-cuu/ca-tinh-rieng/`: kho mẩu, nhịp lượt, ranh giới không kể khổ, ý kiến bền). Phần "đời riêng lớn dần" ghi vào giai đoạn 4. Rà soát 8 lỗi quan trọng, đã sửa; 398/398 test qua.
 - 2026-12-08: 2.2I (giai đoạn 2) code xong trên `feat/chu-dong-nhin-lai`: chủ động bắt chuyện, tự ngẫm có duyệt, sửa trí nhớ bỏ sót. Rà soát tìm 4 lỗi quan trọng, đã sửa; 360/360 test qua. Thử thật: lượt chủ động có lần model trả rỗng, đã sửa để Lym im. Chờ anh thử và đồng ý merge.
 - 2026-12-08: anh chỉ ra Lym đoán câu nói bằng if-else, trái nghiên cứu ("LLM chấm, code giữ trạng thái"). Đổi: model chat tự chấm câu của anh bằng nhãn ẩn `[anh:...]`, không tốn thêm lượt gọi; tình huống, dỗi, giận, làm lành, thẻ hỗ trợ theo nhãn AI; từ khóa chỉ còn làm lưới an toàn. Làm trên `feat/goi-an-toan`, commit `703bee0`.

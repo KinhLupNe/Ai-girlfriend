@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, code xong trên nhánh `feat/chu-dong-nhin-lai` (08/12/2026), chưa merge. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
+| **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, đã merge vào `main` 09/12/2026 (chưa push), cùng chặng 2.2M quyết việc trước khi nói. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
 | **Bước kế** | Viết kế hoạch **giai đoạn 3: Một Lym, nhiều người nghe** (đã có thiết kế) để anh duyệt |
-| **Chờ anh** | Thử giai đoạn 2 bằng app thật (hướng dẫn test mục 8), rồi đồng ý merge và push |
+| **Chờ anh** | Thử giai đoạn 2 và 2.2M bằng app thật (hướng dẫn test mục 8 và 2.7), đồng ý push `main` |
 
 ---
 
@@ -142,7 +142,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
-| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⏳ code xong, chờ merge |
+| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ✅ đã merge 09/12 |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
@@ -246,7 +246,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 2: Lym chủ động và biết nhìn lại ⏳ (code xong, chờ merge)
+### Giai đoạn 2: Lym chủ động và biết nhìn lại ✅ (đã merge 09/12)
 
 **Xây khối:** **K9 Vòng chậm**, đụng **K6** (biết anh đang rảnh hay bận).
 
@@ -285,7 +285,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Chặng 2.2M: Quyết việc trước khi nói (K8, ý số 8) ⏳ code xong, chờ merge
+### Chặng 2.2M: Quyết việc trước khi nói (K8, ý số 8) ✅ đã merge 09/12
 
 **Xây khối:** **K8 Nói và soát**: một bước riêng quyết "anh có nhờ làm việc không, việc gì" bằng Gemini Decision 1, chạy song song với câu trả lời.
 
