@@ -17,7 +17,7 @@
 | | |
 |---|---|
 | **Đang làm** | **Giai đoạn 1: Lym là ai** (khối K1 lõi nhân cách, K6 tình huống). **Code xong** trên nhánh `feat/loi-nhan-cach`, 253 test qua, đã rà soát và sửa. [Báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Bước kế** | Chạy lại bài đo sau khi hạn mức reset (15h giờ VN); anh thử bằng app thật (hướng dẫn test mục 6) và đọc 21 câu ở phụ lục báo cáo |
+| **Bước kế** | Anh thử bằng app thật (hướng dẫn test mục 6) và đọc 21 câu ở phụ lục báo cáo. Không chạy lại cả bài đo |
 | **Chờ anh** | Thử và đọc; đồng ý thì merge nhánh tài liệu và nhánh `feat/loi-nhan-cach` vào `main` |
 
 ---
@@ -128,7 +128,7 @@ Giai đoạn nào cũng qua bảy bước. Chỉ bước 4 mới đụng tới c
 2. **Thiết kế:** vì sao, làm gì, không làm gì, quyết định nào của ai, **dựa trên bài nào**.
 3. **Kế hoạch:** chia việc nhỏ. **Anh duyệt rồi mới làm.**
 4. **Làm:** trên nhánh riêng, viết bài kiểm tra trước rồi mới viết code.
-5. **Đo:** chạy bài đo trước và sau, có cờ tắt phần mới để đo riêng phần đóng góp của nó; anh đọc thử câu trả lời thật.
+5. **Đo, nhưng tiết kiệm:** anh dùng gói miễn phí và cần hạn mức để chat với Lym. Bài đo bằng model thật chỉ chạy vài câu để kiểm, thấy ổn thì dừng; thước đo chính là anh dùng thử.
 6. **Báo cáo:** đã làm gì, đo được gì, còn lỗi gì.
 7. **Merge:** chỉ khi anh đồng ý.
 

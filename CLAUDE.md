@@ -30,6 +30,7 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
 - **Dữ liệu chat và trí nhớ thật của anh** (`data/characters/…`): chỉ in số lượng, độ dài, cấu trúc. Không in nội dung.
 - **Không gửi email** hay thông tin cá nhân của anh ra dịch vụ ngoài.
 - **Không thêm thư viện** khi chưa hỏi.
+- **Tiết kiệm lượt gọi model.** Anh dùng gói Gemini miễn phí, và chính hạn mức đó anh dùng để chat với Lym mỗi ngày. Bài đo bằng model thật chỉ chạy vài câu để kiểm (ví dụ `--turns 3 --no-judge`), thấy ổn thì dừng. Không tự chạy cả bài 30 lượt hay cả bộ thăm dò; muốn chạy lớn thì hỏi anh trước và nói rõ tốn bao nhiêu lượt. Gặp lỗi 429 (hết hạn mức) thì dừng ngay.
 
 ## Kỹ thuật
 
@@ -38,7 +39,7 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
 | Chạy app | `start.bat` (chạy Electron từ source) |
 | Test | `npm test` (`node --test tests/`). Không gọi mạng, không ghi vào `data/` |
 | Build giao diện | `npm run build` (Vite) |
-| Đánh giá bằng model thật (tốn lượt gọi) | `npm run eval:goodbye`, `npm run eval:persona -- --model gemini-3.1-flash-lite` |
+| Đánh giá bằng model thật (tốn lượt gọi, xem quy tắc tiết kiệm ở trên) | `npm run eval:goodbye`, `npm run eval:persona -- --model gemini-3.1-flash-lite` |
 | Log | `data/logs/app.log` (giờ UTC), `data/logs/metrics.jsonl` |
 
 - **Mã nguồn:**

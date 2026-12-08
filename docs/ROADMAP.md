@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Vừa xong** | **2.2K code xong** (08/12/2026): lõi nhân cách sweet, bộ nhận diện tình huống, dỗi đùa và giận thật. 253 test qua. [Báo cáo](bo-nao/10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) |
-| **Tiếp theo** | Chạy lại bài đo 2.2K sau khi hạn mức reset; anh thử bằng app thật (`HUONG_DAN_TEST.md` mục 6). Sau đó: gói an toàn nhỏ hoặc giai đoạn 2 (tsundere, funny) theo [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md) |
+| **Tiếp theo** | Anh thử 2.2K bằng app thật (`HUONG_DAN_TEST.md` mục 6). Không chạy lại cả bài đo (tốn hạn mức anh dùng để chat). Sau đó: gói an toàn nhỏ hoặc giai đoạn 2 (tsundere, funny) theo [kế hoạch tổng bộ não](bo-nao/KE-HOACH-TONG.md) |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
 | **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
 | **Nhánh** | `feat/lym-dot-4` (tài liệu) → `feat/loi-nhan-cach` (code 2.2K, tạo từ nhánh tài liệu). Chưa merge; merge cả hai khi anh đồng ý |
