@@ -14,11 +14,13 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **2.2I Lym chủ động và biết nhìn lại (giai đoạn 2), code xong trên nhánh `feat/chu-dong-nhin-lai`, chưa merge** (08/12/2026): tự bắt chuyện, tự ngẫm có duyệt, sửa trí nhớ bỏ sót. Bổ sung 09/12: chấm câu tách sang chuỗi 3.1 → Gemma → 3.5, Lym nhắn 1–3 tin mỗi lượt và bắt chuyện tối đa 3 lần khi anh im. [Tóm tắt dễ đọc](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó 1b đã merge |
-| **Tiếp theo** | Viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
+| **Bối cảnh (cập nhật 09/12/2026)** | Hai nhánh code xong, **chưa merge** (merge và push chỉ khi anh đồng ý): `feat/chu-dong-nhin-lai` (2.2I giai đoạn 2 cùng bổ sung 2–3: chấm câu tách chuỗi 3.1 → Gemma → 3.5; Lym nhắn 1–3 tin, nghỉ ngẫu nhiên giữa tin, bắt chuyện tối đa 3 lần) và `feat/cua-so-luong` cắt từ nhánh trên (2.3c cửa sổ luồng xử lý, có Live, diễn biến từng lần thử model, công cụ đã dùng, "Lym ghi nhớ"; cộng các sửa 09/12: gọi công cụ trước rồi nói, luật công cụ hẹp lại, cử chỉ nhân vật do app làm theo tag cảm xúc, ẩn dòng giữ chỗ, tin anh gõ hiện giữa màn hình). Phải merge nhánh 2.2I trước. |
+| **Đang làm** | **2.2M Quyết việc trước khi nói** (K8, ý số 8, Gemini Decision 1 chạy song song): anh duyệt 09/12, làm trên nhánh `feat/quyet-viec` cắt từ `feat/cua-so-luong`. [Thiết kế](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md). Sổ tiến độ: commit theo task. |
+| **Chờ anh duyệt** | **2.3d Đổi key tự động**: danh sách nhiều key Gemini, key đang dùng lỗi (hết lượt, key hỏng) thì chuyển sang key kế và giữ luôn key đó tới khi nó lại lỗi. [Kế hoạch](superpowers/plans/2026-12-09-doi-key-tu-dong.md). |
+| **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
+| **Tiếp theo** | Sau 2.2M và đổi key: anh thử app, merge hai nhánh, rồi viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
-| **Thiết kế** | [loi-nhan-cach-design.md](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) |
-| **Nhánh** | `main` (đã merge `feat/lym-dot-4` và `feat/loi-nhan-cach`) |
+| **Nhánh** | `main` chưa có 2.2I, 2.3c, 2.2M |
 
 **Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
