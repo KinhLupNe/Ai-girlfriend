@@ -110,6 +110,14 @@
                     <button type="button" class="btn-secondary toggle-eye" data-target="cfg-llm-key">Hiện</button>
                   </div>
                 </label>
+                <label class="field">
+                  <span>Danh sách key dự phòng (mỗi dòng một key). Key đang dùng hết lượt hay bị khoá thì app tự chuyển sang key kế và giữ luôn key đó. Chỉ có ích khi các key thuộc dự án Google khác nhau.</span>
+                  <div class="secret-row">
+                    <textarea id="cfg-llm-keys" class="secret-text" rows="3" spellcheck="false" placeholder="AIza...&#10;AIza..."></textarea>
+                    <button type="button" class="btn-secondary" id="btn-toggle-llm-keys">Hiện</button>
+                  </div>
+                  <small id="llm-key-active" class="hint"></small>
+                </label>
               </div>
               <div class="field">
                 <span>Model chat (bấm để chọn)</span>
@@ -1044,6 +1052,10 @@
               <label class="checkbox-field">
                 <input id="cfg-tools-media-enabled" type="checkbox" />
                 <span>Điều khiển nhạc và âm lượng (phát/dừng, bài sau, bài trước, âm lượng, tắt tiếng)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="cfg-action-decision" type="checkbox" />
+                <span>Quyết việc trước khi nói (Gemini Decision 1): anh nhờ bật nhạc, tìm, nhắn… thì Lym làm thật; anh không nhờ thì Lym không tự làm. Chạy song song, không làm Lym chậm hơn</span>
               </label>
               <label class="checkbox-field">
                 <input id="cfg-tools-shell-enabled" type="checkbox" />

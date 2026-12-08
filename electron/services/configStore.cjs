@@ -144,6 +144,8 @@ const DEFAULT_CONFIG = {
   toolsShellEnabled: false,
   toolsShellSafeGuard: true,
   toolsShellConfirm: true,
+  // 2.2M: Gemini Decision 1 decides whether he asked for a job, in parallel.
+  actionDecisionEnabled: true,
   toolsWebEnabled: true,
   toolsMaxRounds: 6,
   toolsFillerEnabled: true,
@@ -348,6 +350,7 @@ function normalizeConfig(raw = {}) {
   merged.toolsShellEnabled = Boolean(merged.toolsShellEnabled);
   merged.toolsShellSafeGuard = merged.toolsShellSafeGuard !== false;
   merged.toolsShellConfirm = merged.toolsShellConfirm !== false;
+  merged.actionDecisionEnabled = merged.actionDecisionEnabled !== false;
   merged.toolsWebEnabled = merged.toolsWebEnabled !== false;
   merged.toolsMaxRounds = clampNum(Number(merged.toolsMaxRounds ?? 6), 2, 10);
   merged.toolsFillerEnabled = Boolean(merged.toolsFillerEnabled);
@@ -390,6 +393,10 @@ function normalizeConfig(raw = {}) {
     merged.liveThinkingLevel = 'low';
   }
   merged.liveApiKey = String(merged.liveApiKey || '').trim();
+  // 2.3d: list of Gemini keys; llmApiKey is the one in use and is always in the list.
+  merged.llmApiKey = String(merged.llmApiKey || '').trim();
+  merged.llmApiKeys = require('./keyRotation.cjs').normalizeKeyList(merged.llmApiKeys, merged.llmApiKey);
+  if (!merged.llmApiKey && merged.llmApiKeys.length) merged.llmApiKey = merged.llmApiKeys[0];
   if (!['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus'].includes(merged.liveVoice)) {
     merged.liveVoice = 'Aoede';
   }

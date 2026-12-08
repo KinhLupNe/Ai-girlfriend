@@ -203,6 +203,8 @@ async function runWithRetryAndFallback({
       if (router && target?.model && !isUserAborted(signal)) {
         if (err?.stalled) router.markTimeout?.(target.model, STALL_COOLDOWN_MS);
         else router.markFailure(target.model, err);
+        // 2.3d: this key ran out or is bad → switch to the next key in the list.
+        if (target?.apiKey) require('./keyRotation.cjs').noteKeyError(err?.message, target.apiKey);
       }
       throw err;
     }

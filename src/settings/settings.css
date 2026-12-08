@@ -1418,3 +1418,14 @@ button.status-card:hover {
   border-color: rgba(248, 113, 113, 0.35);
   color: #fecaca;
 }
+
+/* 2.3d: key list hidden like a password until "Hiện" */
+.secret-text {
+  flex: 1;
+  font-family: monospace;
+  -webkit-text-security: disc;
+}
+
+.secret-text.revealed {
+  -webkit-text-security: none;
+}

@@ -172,7 +172,8 @@ const {
   proactiveSummary,
   attemptLine,
   memorySummary,
-  memoryChangeLines
+  memoryChangeLines,
+  decisionSummary
 } = require('./services/turnTrace.cjs');
 let traceWindow = null;
 const turnTraces = createTurnTraceStore({
@@ -263,6 +264,24 @@ function traceLatency(entry = {}) {
     // trace only
   }
 }
+
+// 2.3d: key rotation. Only the last 4 characters of a key are ever shown.
+let lastChatTraceTurn = null;
+require('./services/keyRotation.cjs').setRotationHooks({
+  resetRouter: () => require('./services/modelRouter.cjs').defaultRouter.resetAll(),
+  onRotated: (e) => {
+    try {
+      telemetry.recordEvent('llm', `Đổi key: ${e.from} → ${e.to} (key số ${e.index}/${e.total}; ${e.why})`, 'warn');
+      if (lastChatTraceTurn != null) turnTraces.note(lastChatTraceTurn, 'chat_model', `key ${e.from} ${e.why} → đổi sang key số ${e.index} (${e.to})`);
+      if (hudWindow && !hudWindow.isDestroyed()) {
+        hudWindow.webContents.send('hud:event', { type: 'toast', text: `🔑 Key đang dùng ${e.why}, em chuyển sang key số ${e.index}`, ms: 6000 });
+      }
+      broadcastToWindows('config:updated', loadEffectiveConfig());
+    } catch {
+      // never break a turn
+    }
+  }
+});
 
 function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false) {
   try {
@@ -1603,6 +1622,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    lastChatTraceTurn = turnId;
     turnTraces.start({
       kind: payload.isGreeting ? 'greeting' : 'chat',
       turnId,
@@ -1630,15 +1650,30 @@ function registerIpcHandlers() {
           onTrace: (info) => traceAppraisal(turnId, info)
         });
 
+    // 2.2M (ý số 8): Gemini Decision 1 reads whether he asked for a job, in
+    // parallel with the reply; the turn only acts on it when it matters.
+    let actionDecisionPromise = null;
+    if (!payload.isGreeting && cfg.actionDecisionEnabled !== false && String(payload.text || '').trim()) {
+      turnTraces.stage(turnId, 'action_decision', { state: 'running' });
+      actionDecisionPromise = require('./services/decisionService.cjs')
+        .decideAction({ cfg, history: memoryStore.loadMemory().recentMessages || [], userText: payload.text || '' })
+        .then((d) => {
+          turnTraces.stage(turnId, 'action_decision', d ? { state: 'done', model: 'gemini-decision-1', summary: decisionSummary(d) } : { state: 'error', error: decisionSummary(null) });
+          return d;
+        });
+    }
+
     // One automatic retry when the model servers are overloaded or slow, but
     // only if nothing was shown or done yet (no text streamed, no tool run).
     const llmErrors = require('./services/llmErrors.cjs');
     let streamedOrActed = false;
     try {
-      const result = await llmErrors.withOneRetry(() => llmService.streamChatTurn({
+      const KEY_KINDS = new Set(['quota', 'auth']);
+      const result = await llmErrors.withOneRetry((attempt) => llmService.streamChatTurn({
         turnId,
         payload,
-        cfg,
+        // 2.3d: a retry after a key switch reads the new key.
+        cfg: attempt ? loadEffectiveConfig() : cfg,
         signal: controller.signal,
         onDelta: (delta) => {
           streamedOrActed = true;
@@ -1666,6 +1701,7 @@ function registerIpcHandlers() {
           }
         },
         appraisalPromise,
+        actionDecisionPromise,
         trace: {
           startedAt: turnTraces.get(turnId)?.startedAt,
           stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch),
@@ -1673,7 +1709,16 @@ function registerIpcHandlers() {
         }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
+        // 2.3d: the key ran out or was bad and the app switched to another key: retry at once.
+        retryIf: (kind) =>
+          llmErrors.shouldRetry(kind) || (KEY_KINDS.has(kind) && loadEffectiveConfig().llmApiKey !== cfg.llmApiKey),
+        delayFor: (kind) => (KEY_KINDS.has(kind) ? 0 : 5000),
         onRetry: (kind) => {
+          if (KEY_KINDS.has(kind)) {
+            telemetry.recordEvent('llm', `Thử lại lượt chat bằng key mới (${kind})`, 'warn');
+            turnTraces.note(turnId, 'chat_model', 'key cũ lỗi → thử lại cả lượt ngay bằng key mới');
+            return;
+          }
           telemetry.recordEvent('llm', `Tự thử lại lượt chat sau 5 giây (${kind})`, 'warn');
           turnTraces.note(turnId, 'chat_model', attemptLine({ type: 'whole_retry', kind, delayMs: 5000 }));
           if (hudWindow && !hudWindow.isDestroyed()) {

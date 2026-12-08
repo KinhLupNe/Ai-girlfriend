@@ -16,6 +16,8 @@ const STAGES = [
   { id: 'screen', label: 'màn hình', lane: 'main' },
   { id: 'appraisal', label: 'chấm câu', lane: 'side' },
   { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' },
+  // 2.2M: Decision 1 reads whether he asked for a job (ý số 8).
+  { id: 'action_decision', label: 'quyết việc', lane: 'side' },
   // "Lym ghi nhớ" turns: the background memory jobs (anh muốn 09/12/2026).
   { id: 'mem_extract', label: 'trích ký ức', lane: 'main' },
   { id: 'mem_consolidate', label: 'nén tin cũ', lane: 'main' },
@@ -172,6 +174,15 @@ function memoryChangeLines(changes = []) {
   });
 }
 
+const FAMILY_LABEL = { youtube: 'YouTube', web: 'tìm web', message: 'nhắn tin' };
+
+// One line for the "quyết việc" block: what Decision 1 read, how sure, how long.
+function decisionSummary(d) {
+  if (!d) return 'không quyết được (lỗi, chậm hoặc đang tắt)';
+  const what = d.asks ? `nhờ ${FAMILY_LABEL[d.family] || d.family}` : 'không nhờ việc gì';
+  return `${what} · chắc ${Math.round((Number(d.confidence) || 0) * 100)}% · ${((Number(d.ms) || 0) / 1000).toFixed(1)}s`;
+}
+
 // Why an attempt failed, in plain words: "im 8 giây", "báo lỗi 503 quá tải"…
 function whyFailed(error) {
   const m = String(error || '');
@@ -203,6 +214,14 @@ function attemptLine(evt = {}) {
       return `gọi công cụ ${toolLabel(evt.name)}${evt.action ? ` (${evt.action})` : ''}`;
     case 'tool_end':
       return `${toolLabel(evt.name)} ${evt.ok === false ? 'lỗi' : 'xong'} sau ${((Number(evt.ms) || 0) / 1000).toFixed(1)}s`;
+    case 'decision_force':
+      return `Decision: anh nhờ ${FAMILY_LABEL[evt.family] || evt.family} → gửi kèm đúng công cụ đó, bắt gọi`;
+    case 'decision_restart':
+      return `Decision: anh nhờ ${FAMILY_LABEL[evt.family] || evt.family} → huỷ, gửi lại bắt gọi`;
+    case 'decision_extra':
+      return `Decision: anh nhờ ${FAMILY_LABEL[evt.family] || evt.family} mà Lym chưa làm → thêm một vòng bắt gọi`;
+    case 'decision_block':
+      return `Decision: anh không nhờ → chặn ${toolLabel(evt.name)}`;
     case 'first_text':
       return `${shortModel(evt.model)} bắt đầu có chữ`;
     case 'done':
@@ -411,6 +430,7 @@ module.exports = {
   proactiveSummary,
   attemptLine,
   toolLabel,
+  decisionSummary,
   toolActionOf,
   memorySummary,
   memoryChangeLines
