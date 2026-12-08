@@ -129,12 +129,33 @@ function clone(v) {
   return v == null ? v : JSON.parse(JSON.stringify(v));
 }
 
+// Allow-list copy of the listener: no aliases, no other character's state.
+function publicListener(person, charId) {
+  const consent = person.consent && typeof person.consent === 'object' ? person.consent : {};
+  const states = person.states && typeof person.states === 'object' ? person.states : {};
+  const state = typeof charId === 'string' && charId && Object.prototype.hasOwnProperty.call(states, charId)
+    ? states[charId]
+    : null;
+  return {
+    id: person.id,
+    displayName: typeof person.displayName === 'string' ? person.displayName : '',
+    realName: typeof person.realName === 'string' ? person.realName : '',
+    gender: person.gender === 'm' || person.gender === 'f' ? person.gender : '',
+    frame: person.frame,
+    address: clone(person.address) || null,
+    deceased: person.deceased === true,
+    consent: { rememberFacts: consent.rememberFacts !== false, introAs: typeof consent.introAs === 'string' ? consent.introAs : '' },
+    state: clone(state)
+  };
+}
+
 // Resolves who is listening. A null personId means a stranger is speaking;
 // ids not in the people list are treated as strangers too (closed side).
 function resolveListeners(audience, people) {
   const list = Array.isArray(people?.people) ? people.people : [];
   const findPerson = (id) => list.find((p) => p && p.id === id) || null;
-  const personId = typeof audience?.personId === 'string' && audience.personId ? audience.personId : null;
+  const rawId = typeof audience?.personId === 'string' ? audience.personId : '';
+  const personId = rawId && rawId !== OWNER_ID ? rawId : null;
   const rawPresent = Array.isArray(audience?.present) ? audience.present : [];
   const present = [];
   for (const id of [OWNER_ID, ...rawPresent, personId || STRANGER_ID]) {
@@ -152,6 +173,16 @@ function resolveListeners(audience, people) {
       listeners.push(entry);
     }
     if (id === (personId || STRANGER_ID)) primary = entry;
+  }
+  // No guest left (e.g. personId 'owner'), or the speaker was not resolved:
+  // a stranger is listening (closed side), never the owner.
+  if (!primary) {
+    primary = listeners.find((l) => l.token === STRANGER_ID);
+    if (!primary) {
+      primary = { listener: { id: null, frame: 'stranger' }, person: null, token: STRANGER_ID };
+      listeners.push(primary);
+      if (!present.includes(STRANGER_ID)) present.push(STRANGER_ID);
+    }
   }
   return { present, listeners, primary };
 }
@@ -176,12 +207,14 @@ function buildAudienceView({
   const who = listeners.map((l) => l.listener);
   const personIds = who.map((l) => l.id).filter(Boolean);
   const tokens = listeners.map((l) => l.token);
-  const segmentStartTs = Number(audience.segmentStartTs);
+  // Only a real positive timestamp opens history; null, '', 0 or junk → none.
+  const seg = audience.segmentStartTs;
+  const segmentStartTs = typeof seg === 'number' && Number.isFinite(seg) && seg > 0 ? seg : null;
 
   // History: rows since this segment began that every listener was present for.
   const rows = Array.isArray(memory?.recentMessages) ? memory.recentMessages : [];
-  const history = Number.isFinite(segmentStartTs)
-    ? rows.filter((m) => m && Number.isFinite(m.ts) && m.ts >= segmentStartTs &&
+  const history = segmentStartTs !== null
+    ? rows.filter((m) => m && typeof m.ts === 'number' && Number.isFinite(m.ts) && m.ts >= segmentStartTs &&
         Array.isArray(m.present) && tokens.every((t) => m.present.includes(t)))
     : [];
 
@@ -216,7 +249,7 @@ function buildAudienceView({
 
   // Owner notes: the strictest frame present decides.
   const notes = people?.owner?.publicNotes || {};
-  const allFamily = who.every((l) => scopeOf(l) === 'family');
+  const allFamily = who.length > 0 && who.every((l) => scopeOf(l) === 'family');
   const ownerNotes = [allFamily ? notes.family : '', notes.anyone]
     .filter(isNonEmptyText).map((s) => s.trim()).join('\n');
 
@@ -238,12 +271,9 @@ function buildAudienceView({
     referTable[OWNER_ID] = referTerm(filteredDoc, primaryId, OWNER_ID, ownerName);
   }
 
-  const listenerOut = primary.person ? clone(primary.person) : { ...STRANGER_STUB };
-  if (listenerOut && listenerOut.states && charId && listenerOut.states[charId]) {
-    listenerOut.state = listenerOut.states[charId];
-  }
+  const listenerOut = primary.person ? publicListener(primary.person, charId) : { ...STRANGER_STUB };
 
-  return {
+  const view = {
     mode,
     listener: listenerOut,
     present,
@@ -257,8 +287,13 @@ function buildAudienceView({
     ownerNotes,
     relationLines,
     referTable,
-    moodLabel: genericMoodLabel(mood),
-    blocked: {
+    moodLabel: genericMoodLabel(mood)
+  };
+  // RAM only, for the leak check (10.4): not enumerable, so JSON.stringify,
+  // spread or a trace dump of the view never carries blocked texts.
+  Object.defineProperty(view, 'blocked', {
+    enumerable: false,
+    value: {
       counts: {
         facts: blockedFacts.length,
         episodes: allEpisodes.length - allowedEpisodes.length,
@@ -271,7 +306,8 @@ function buildAudienceView({
       },
       facts: blockedFacts
     }
-  };
+  });
+  return view;
 }
 
 module.exports = {

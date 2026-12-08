@@ -351,3 +351,83 @@ test('hàm thuần: không sửa đầu vào', () => {
   buildAudienceView({ audience: { mode: 'guest', personId: 'p_ba', present: ['owner', 'p_ba'], segmentStartTs: SEG }, people, ...inputs });
   assert.equal(JSON.stringify({ inputs, people }), before);
 });
+
+// ---- fix round 1: closed on odd input ----
+
+const CANARY = /CANARY_?[A-Z0-9_]*/g;
+
+for (const seg of [null, 0, '', false, undefined, NaN, -5, String(SEG)]) {
+  test(`segmentStartTs lạ (${typeof seg} ${String(seg)}): không có lịch sử, đoạn người lạ cũ không lọt`, () => {
+    const inputs = makeInputs('stranger');
+    inputs.memory.recentMessages.push(
+      { role: 'user', content: 'CANARY_OLD_STRANGER_SEGMENT người lạ hôm trước', ts: SEG - 86_400_000, present: ['owner', 'stranger'] }
+    );
+    const view = buildAudienceView({
+      audience: { mode: 'guest', personId: null, present: ['owner', 'stranger'], segmentStartTs: seg },
+      people: makePeople(), ...inputs
+    });
+    assert.deepEqual(view.history, []);
+    assert.equal(JSON.stringify(view).match(CANARY), null);
+  });
+}
+
+for (const [label, personId, present] of [
+  ['personId owner, chỉ anh có mặt', 'owner', ['owner']],
+  ['personId owner, mẹ có mặt', 'owner', ['owner', 'p_me']],
+  ['personId là số', 123, ['owner']],
+  ['personId là object', { id: 'p_me' }, ['owner']],
+  ['present không phải mảng', 'owner', 'owner']
+]) {
+  test(`không còn khách nào (${label}): view kiểu người lạ, không ném lỗi`, () => {
+    let view;
+    assert.doesNotThrow(() => {
+      view = buildAudienceView({
+        audience: { mode: 'guest', personId, present, segmentStartTs: SEG },
+        people: makePeople(), ...makeInputs('p_me')
+      });
+    });
+    assert.notEqual(view.mode, 'solo');
+    assert.equal(view.listener.id, null);
+    assert.equal(view.listener.frame, 'stranger');
+    assert.ok(!view.ownerNotes.includes('NOTE_FAMILY'));
+    assert.ok(!view.facts.aboutOwner.some((x) => x.id === 'ok_fam'));
+    assert.deepEqual(view.relationLines, []);
+    assert.equal(JSON.stringify(view).match(CANARY), null);
+  });
+}
+
+test('blocked không đếm được: JSON.stringify và spread không mang chuyện bị chặn', () => {
+  const view = viewFor(RUNS[0]);
+  assert.ok(!Object.keys(view).includes('blocked'));
+  const json = JSON.stringify(view);
+  assert.equal(json.match(CANARY), null);
+  assert.ok(!json.includes('blocked'));
+  assert.ok(!JSON.stringify({ ...view }).includes('CANARY'));
+  // Still readable in RAM for the leak check.
+  assert.ok(view.blocked.facts.some((x) => x.id === 'c1'));
+  assert.equal(view.blocked.counts.summary, 1);
+});
+
+test('listener chỉ mang trường được phép, không mang trạng thái nhân vật khác', () => {
+  const people = makePeople();
+  const ba = people.people.find((p) => p.id === 'p_ba');
+  ba.aliases = ['CANARY_ALIAS'];
+  ba.states = { lym: { closeness: 20, summary: 'OK_STATE' }, other: { closeness: 50, summary: 'CANARY_OTHERCHAR' } };
+  ba.secretField = 'CANARY_EXTRA';
+  ba.consent = { rememberFacts: true, introAs: 'bạn gái ảo của anh {name}', extra: 'CANARY_CONSENT' };
+  const view = buildAudienceView({
+    audience: { mode: 'guest', personId: 'p_ba', present: ['owner', 'p_ba'], segmentStartTs: SEG },
+    people, charId: 'lym', ...makeInputs('p_ba')
+  });
+  assert.equal(JSON.stringify(view).match(CANARY), null);
+  assert.deepEqual(Object.keys(view.listener).sort(),
+    ['address', 'consent', 'deceased', 'displayName', 'frame', 'gender', 'id', 'realName', 'state'].sort());
+  assert.equal(view.listener.state.summary, 'OK_STATE');
+  assert.deepEqual(view.listener.consent, { rememberFacts: true, introAs: 'bạn gái ảo của anh {name}' });
+  // No state for this character → null, never another character's.
+  const noState = buildAudienceView({
+    audience: { mode: 'guest', personId: 'p_ba', present: ['owner', 'p_ba'], segmentStartTs: SEG },
+    people, charId: 'nobody', ...makeInputs('p_ba')
+  });
+  assert.equal(noState.listener.state, null);
+});
