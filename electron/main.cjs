@@ -8,7 +8,8 @@ const {
   shell,
   nativeImage,
   desktopCapturer,
-  globalShortcut
+  globalShortcut,
+  powerMonitor
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -137,6 +138,20 @@ function broadcastToWindows(channel, payload) {
 // Fixed support card (2.2I-AT): chat window and HUD, independent of the model.
 // If the chat window is closed, open it and deliver the card once it has loaded
 // (after its own history render, hence the short delay).
+// Last time he said something to Lym (chat). Lym only starts a conversation
+// after he has spoken once since the app opened (stage 2.2I).
+let lastUserTurnAt = 0;
+function noteUserTurn() {
+  lastUserTurnAt = Date.now();
+  try {
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const state = store.read();
+    if (state.awaitingReply) store.write(require('./services/proactiveService.cjs').afterUserTurn(state));
+  } catch {
+    // the proactive loop must never break a chat turn
+  }
+}
+
 function showSupportCard() {
   const card = require('./services/safety.cjs').SUPPORT_CARD;
   const deliver = () => {
@@ -1349,6 +1364,7 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    if (!payload.isGreeting) noteUserTurn();
     if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
 
     try {
@@ -1723,6 +1739,69 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('usage:get', () => usageTracker.getSummary(loadConfig()));
+  // Lym starts a conversation on her own (stage 2.2I). The renderer's idle
+  // loop asks; main checks the clock, the machine and the daily cap, gathers
+  // topics, and runs a greeting-like turn. Returns when to ask again.
+  ipcMain.handle('proactive:try', async (_event, info = {}) => {
+    const cfg = loadEffectiveConfig();
+    const proactive = require('./services/proactiveService.cjs');
+    const store = require('./services/proactiveStore.cjs').defaultStore();
+    const nowTs = Date.now();
+    const nextDelayMs = proactive.nextDelayMs(cfg.proactiveFrequency);
+    let state = store.read();
+    const base = {
+      nowTs,
+      cfg,
+      state,
+      lastUserAt: lastUserTurnAt,
+      idleSec: powerMonitor.getSystemIdleTime(),
+      fullscreen: false,
+      lymBusy: Boolean(info.lymBusy) || activeTurnControllers.size > 0,
+      liveOn: Boolean(info.liveOn),
+      watchOn: Boolean(info.watchOn),
+      userSpokeSinceStart: lastUserTurnAt > 0
+    };
+    let check = proactive.canSpeak(base);
+    if (check.ok) {
+      const fullscreen = await require('./services/busyCheck.cjs').foregroundFullscreen({ pid: process.pid });
+      check = proactive.canSpeak({ ...base, fullscreen });
+    }
+    if (!check.ok) {
+      telemetry.recordEvent('proactive', `bỏ qua: ${check.reason}`, 'info');
+      return { spoke: false, reason: check.reason, nextDelayMs };
+    }
+    const mem = memoryStore.loadMemory();
+    const topics = mem.shareLongTermMemory === false
+      ? []
+      : proactive.pickTopics({
+          selfItems: mem.selfMemory?.items || [],
+          episodes: mem.episodes || [],
+          facts: mem.facts || [],
+          usedTopics: state.usedTopics,
+          nowTs
+        });
+    try {
+      const result = await llmService.streamChatTurn({
+        turnId: nowTs,
+        payload: { isGreeting: true, proactive: { topics } },
+        cfg
+      });
+      if (result.proactiveSilent) {
+        telemetry.recordEvent('proactive', 'model chọn im', 'info');
+        return { spoke: false, reason: 'model_silent', nextDelayMs };
+      }
+      state = proactive.afterProactive(store.read(), { nowTs, topicKeys: topics.map((t) => t.key) });
+      store.write(state);
+      telemetry.recordEvent('proactive', `nói (${topics.length} chuyện ứng viên)`, 'info');
+      broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+      broadcastToWindows('mood:updated', result.mood || loadActiveMood());
+      return { spoke: true, turn: result, nextDelayMs };
+    } catch (err) {
+      telemetry.recordError({ module: 'proactive', message: err.message });
+      return { spoke: false, reason: 'error', nextDelayMs };
+    }
+  });
+
   ipcMain.handle('wellbeing:get', () => require('./services/wellbeingStore.cjs').defaultStore().view(Date.now()));
   ipcMain.handle('usage:reset', () => {
     usageTracker.reset();

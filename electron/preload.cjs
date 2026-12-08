@@ -92,6 +92,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   exportDiagnostics: () => ipcRenderer.invoke('telemetry:export-diagnostics'),
   getUsageSummary: () => ipcRenderer.invoke('usage:get'),
   getWellbeing: () => ipcRenderer.invoke('wellbeing:get'),
+  tryProactive: (info) => ipcRenderer.invoke('proactive:try', info),
   resetUsage: () => ipcRenderer.invoke('usage:reset'),
   onOpsNotice: (handler) => subscribe('ops:notice', handler),
 

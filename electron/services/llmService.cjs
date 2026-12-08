@@ -22,6 +22,7 @@ const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
 const toolRegistry = require('./toolRegistry.cjs');
 const userAppraisal = require('./userAppraisal.cjs');
+const proactiveService = require('./proactiveService.cjs');
 
 let weatherCache = { text: '', fetchedAt: 0, city: '' };
 
@@ -156,6 +157,21 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
 const PSEUDO_TOOL_TAG_RE = /\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]/gi;
 // finish_reason values that mean the model ended its answer on purpose.
 const COMPLETE_FINISH_REASONS = new Set(['stop', 'tool_calls', 'function_call', 'end_turn']);
+
+// Lym speaks first (stage 2.2I): the history line and what the model gets.
+// payload = { isGreeting: true, proactive: { topics } } (not his turn).
+function proactiveTurnInput(payload = {}, time = '') {
+  if (!payload?.isGreeting || !payload.proactive) return null;
+  const topics = Array.isArray(payload.proactive.topics) ? payload.proactive.topics : [];
+  return {
+    savedUserText: '(Em chủ động bắt chuyện)',
+    userContent: `[${time}] ${proactiveService.buildProactiveBlock(topics)}`
+  };
+}
+
+function isSilentReply(text) {
+  return /^\s*(\[silent\])?\s*$/i.test(String(text || ''));
+}
 
 function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
@@ -739,7 +755,12 @@ async function streamChatTurn({
   let savedUserText = (payload.text || '').trim();
   let attachedScreen = false;
 
-  if (payload.isGreeting) {
+  const proactiveInput = proactiveTurnInput(payload, nowInfo.time);
+  if (proactiveInput) {
+    // Lym starts the conversation herself (stage 2.2I); handled like the greeting.
+    savedUserText = proactiveInput.savedUserText;
+    userContent = proactiveInput.userContent;
+  } else if (payload.isGreeting) {
     savedUserText = '(Anh vừa mở app lên gặp em)';
     userContent = `[${nowInfo.time}] Anh vừa mới bật app lên nhìn thấy em. Hãy chào anh một câu thật tự nhiên theo đúng tính cách (có thể nhắc tới giờ giấc hoặc thời tiết bên ngoài nếu hợp).`;
   } else if (payload.attachScreen) {
@@ -1086,6 +1107,10 @@ async function streamChatTurn({
   const isSilentTurn =
     replyMode === 'silent' && actionToolsUsed.length > 0 && lastActionToolOk;
   const parsed = parseStreamingCompleteText(rawAccumulated);
+  // She chose not to bother him: nothing is saved, nothing changes.
+  if (proactiveInput && isSilentReply(parsed.reply)) {
+    return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveSilent: true, emotion: parsed.emotion };
+  }
   const finalReplyText = isSilentTurn ? '' : parsed.reply;
   const savedAssistantContent = isSilentTurn
     ? `(Đã thực hiện: ${Array.from(new Set(actionToolsUsed)).join(', ')})`
@@ -1457,6 +1482,8 @@ module.exports = {
   fetchWeatherSummary,
   buildStreamingSystemInstruction,
   parseStreamingCompleteText,
+  proactiveTurnInput,
+  isSilentReply,
   parseVisionGatekeeperJson,
   streamChatTurn,
   evaluateScreenWatch,

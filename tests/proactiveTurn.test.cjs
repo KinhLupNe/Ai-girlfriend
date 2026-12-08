@@ -1,0 +1,51 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { proactiveTurnInput, isSilentReply } = require('../electron/services/llmService.cjs');
+const busyCheck = require('../electron/services/busyCheck.cjs');
+const { createProactiveStore } = require('../electron/services/proactiveStore.cjs');
+const { emptyState, afterProactive } = require('../electron/services/proactiveService.cjs');
+const { makeTempDir } = require('./helpers.cjs');
+
+test('lượt chủ động: lịch sử ghi "(Em chủ động bắt chuyện)", model nhận khối chủ động kèm giờ', () => {
+  const r = proactiveTurnInput({ isGreeting: true, proactive: { topics: [{ key: 'ep:e1', kind: 'episode', text: 'Anh đi phỏng vấn' }] } }, '15:00');
+  assert.equal(r.savedUserText, '(Em chủ động bắt chuyện)');
+  assert.match(r.userContent, /^\[15:00\] /);
+  assert.match(r.userContent, /EM CHỦ ĐỘNG BẮT CHUYỆN/);
+  assert.match(r.userContent, /Anh đi phỏng vấn/);
+  assert.equal(proactiveTurnInput({ isGreeting: true }, '15:00'), null);
+});
+
+test('lượt chủ động: model trả [SILENT] là im', () => {
+  assert.equal(isSilentReply('[SILENT]'), true);
+  assert.equal(isSilentReply('  [silent] '), true);
+  assert.equal(isSilentReply('Anh ơi, hôm qua phỏng vấn sao rồi?'), false);
+  assert.equal(isSilentReply(''), true);
+});
+
+test('kiểm toàn màn hình: PowerShell lỗi hay hết giờ thì coi như không bận; "1" là toàn màn hình', async () => {
+  const exec = (out, err = null) => (_cmd, _args, _opts, cb) => cb(err, out, '');
+  assert.equal(await busyCheck.foregroundFullscreen({ execFileImpl: exec('1\r\n') }), true);
+  assert.equal(await busyCheck.foregroundFullscreen({ execFileImpl: exec('0\r\n') }), false);
+  assert.equal(await busyCheck.foregroundFullscreen({ execFileImpl: exec('', new Error('timeout')) }), false);
+  assert.equal(await busyCheck.foregroundFullscreen({ execFileImpl: () => { throw new Error('no powershell'); } }), false);
+});
+
+test('kiểm toàn màn hình: bỏ qua cửa sổ của chính app (truyền pid vào script)', async () => {
+  let script = '';
+  await busyCheck.foregroundFullscreen({
+    pid: 4242,
+    execFileImpl: (_cmd, args, _opts, cb) => {
+      script = args.join(' ');
+      cb(null, '0', '');
+    }
+  });
+  assert.match(script, /4242/);
+});
+
+test('kho trạng thái chủ động: đọc lần đầu là rỗng, ghi rồi đọc lại đúng', () => {
+  const store = createProactiveStore({ dataDir: makeTempDir() });
+  assert.deepEqual(store.read(), emptyState());
+  const next = afterProactive(emptyState(), { nowTs: new Date(2026, 11, 8, 15).getTime(), topicKeys: ['ep:e1'] });
+  store.write(next);
+  assert.deepEqual(store.read(), next);
+});
