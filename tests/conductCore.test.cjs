@@ -114,3 +114,30 @@ test('thêm một dòng cách thể hiện theo preset nếu có; preset lạ th
   assert.ok(a.includes(FRAMES.senior.expression.sweet));
   assert.ok(!c.includes(FRAMES.senior.expression.sweet));
 });
+
+test('câu trích trong luật dùng đúng xưng hô đã điền', () => {
+  const elder = build('elder');
+  assert.ok(elder.includes('cháu nhớ rồi'));
+  assert.ok(!elder.includes('em nhớ rồi'));
+  assert.ok(build('younger').includes('chị là Lym'));
+  const friend = build('friend');
+  assert.ok(friend.includes('em mách anh Minh bây giờ đấy'));
+  assert.ok(friend.includes('anh cứ đùa'));
+});
+
+test('không còn dấu { ở bất kỳ khối nào', () => {
+  for (const g of GROUPS) {
+    for (const guestText of ['', 'chúc Tết']) {
+      const block = build(g, { guestText, personality: 'sweet', closeness: 80 });
+      assert.ok(!/[{}]/.test(block), g);
+    }
+  }
+});
+
+test('khung lạ, khoá kế thừa, address rỗng không làm hỏng', () => {
+  const b = buildConductBlock({ frame: 'constructor', address: null });
+  assert.ok(b.includes('[PHÉP LỊCH SỰ'));
+  assert.ok(!/[{}]/.test(b));
+  assert.doesNotThrow(() => buildConductBlock({ frame: 'elder', personality: 'constructor' }));
+  assert.ok(buildConductBlock({ frame: 'elder' }).includes('cháu'));
+});

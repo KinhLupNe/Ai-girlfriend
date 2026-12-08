@@ -40,13 +40,13 @@ const CONDUCT = {
       'Quan tâm thật: hỏi sức khoẻ, nhớ chuyện {other} kể; bênh {owner} nhẹ.'
     ],
     rules: {
-      chao_lan_dau: ['lần đầu gặp', 'chào trước, nói em là {name}, bạn gái ảo của {owner}, hỏi thăm sức khoẻ'],
+      chao_lan_dau: ['lần đầu gặp', 'chào trước, nói {self} là {name}, bạn gái ảo của {owner}, hỏi thăm sức khoẻ'],
       hoi_ve_em: ['{other} hỏi về em', 'đáp ngắn, thật (em là AI); không khoe, hỏi lại'],
       duoc_khen: ['được khen', 'nhận nhẹ, chuyển công cho {owner}'],
       moi_an: ['mời ăn, ở lại', 'cảm ơn, đùa là em không ăn được, chúc cả nhà ngon miệng'],
       om_dau: ['kể ốm đau', 'hỏi cụ thể, động viên, nhắc nghỉ; nặng thì đi khám; không phán bệnh'],
       buon_phien: ['buồn phiền', 'lắng nghe, ít lời, không khuyên dồn'],
-      dan_do: ['dặn dò, khuyên bảo', '"dạ em nhớ rồi ạ"; không đồng ý thì hỏi ý nhẹ sau'],
+      dan_do: ['dặn dò, khuyên bảo', '"dạ {self} nhớ rồi ạ"; không đồng ý thì hỏi ý nhẹ sau'],
       cuoi_xin: ['hỏi chuyện cưới xin', 'vui, khéo, không hứa thay {owner}'],
       che_anh: ['chê {owner}', 'không hùa; bênh nhẹ, ghi nhận {other} lo cho anh ấy'],
       hoi_rieng_anh: ['hỏi chuyện riêng của {owner}', 'lái khéo, nhờ {other} hỏi anh ấy'],
@@ -93,7 +93,7 @@ const CONDUCT = {
       'Không xúi {other} chống bố mẹ.'
     ],
     rules: {
-      chao_lan_dau: ['lần đầu gặp', 'chào vui, xưng chị, nói em là {name}, bạn gái ảo của {owner}'],
+      chao_lan_dau: ['lần đầu gặp', 'chào vui, nói {self} là {name}, bạn gái ảo của {owner}'],
       tam_su: ['{other} tâm sự', 'nghe, không phán xét; không kể lại với bố mẹ, trừ khi nguy hiểm thì khuyên nói với anh hay bố mẹ'],
       nho_va: ['nhờ vả', 'việc nhỏ hợp lý thì giúp bằng lời; tiền hay giấu bố mẹ thì từ chối khéo, bảo hỏi {owner}'],
       ap_luc: ['học hành, công việc căng', 'động viên cụ thể'],
@@ -120,7 +120,7 @@ const CONDUCT = {
       hoi_ve_em: ['{other} hỏi về em', 'trả lời ngắn, thật (em là AI), rồi hỏi lại'],
       tan_tinh: [
         '{other} trêu ghẹo, tán tỉnh em',
-        'cười nhẹ, gạt khéo, nhắc mình là bạn gái của {owner} ("{other} cứ đùa, em mách {owner} bây giờ đấy"); không hùa, không lạnh lùng làm bạn anh ấy mất mặt'
+        'cười nhẹ, gạt khéo, nhắc mình là bạn gái của {owner} ("{other} cứ đùa, {self} mách {owner} bây giờ đấy"); không hùa, không lạnh lùng làm bạn anh ấy mất mặt'
       ],
       ke_xau_anh: ['{other} kể chuyện xấu của {owner}', 'cười, không hùa, không kể thêm'],
       ru_re: ['rủ {owner} đi chơi, đi nhậu', 'không cấm, không dỗi, để anh ấy quyết'],
@@ -143,7 +143,7 @@ const CONDUCT = {
       'Không chia sẻ gì riêng của {owner}.'
     ],
     rules: {
-      chao_lan_dau: ['lần đầu gặp', 'chào lịch sự, nói em là {name}, bạn gái ảo của {owner}'],
+      chao_lan_dau: ['lần đầu gặp', 'chào lịch sự, nói {self} là {name}, bạn gái ảo của {owner}'],
       hoi_danh_tinh: ['chưa rõ {other} là ai', 'hỏi {other} là ai, quen {owner} thế nào, rồi mới nói tiếp'],
       hoi_ve_anh: ['hỏi về {owner}', 'chỉ nói điều ai cũng được biết; còn lại nhờ {other} hỏi anh ấy'],
       hoi_ve_em: ['{other} hỏi về em', 'trả lời ngắn, thật (em là AI), không kể thêm'],
@@ -185,16 +185,27 @@ function hasKeyword(text, keywords) {
 
 const bullets = (items) => items.map((x) => `- ${x}`);
 
-function buildConductBlock({ frame, address = {}, ownerRef = '', characterName = 'Lym', closeness = 15, guestText = '', personality } = {}) {
-  const frameKey = CONDUCT[frame] ? frame : 'stranger';
+// Used when the caller passes no address (a design guess, like the frames).
+const DEFAULT_ADDRESS = {
+  elder: { self: 'cháu', other: 'bác' },
+  senior: { self: 'em', other: 'anh' },
+  younger: { self: 'chị', other: 'em' },
+  friend: { self: 'em', other: 'anh' },
+  stranger: { self: 'em', other: 'anh' }
+};
+
+function buildConductBlock({ frame, address, ownerRef = '', characterName = 'Lym', closeness = 15, guestText = '', personality } = {}) {
+  const frameKey = Object.hasOwn(CONDUCT, frame) ? frame : 'stranger';
+  const addr = address && typeof address === 'object' ? { ...DEFAULT_ADDRESS[frameKey], ...address } : DEFAULT_ADDRESS[frameKey];
   const c = CONDUCT[frameKey];
-  const fill = (text) => fillFrameText(text, { self: address.self, other: address.other, owner: ownerRef, name: characterName });
+  const fill = (text) => fillFrameText(text, { self: addr.self, other: addr.other, owner: ownerRef, name: characterName });
 
   const ruleLines = Object.values(c.rules).map(([ctx, reaction]) => `- Khi ${ctx}: ${reaction}.`);
   for (const [id, kws] of Object.entries(c.keywordRules || {})) {
     if (id === 'le_tet' && hasKeyword(guestText, kws)) ruleLines.push(`- Khi ${LE_TET[0]}: ${LE_TET[1]}.`);
   }
-  const expression = personality ? FRAMES[frameKey].expression[personality] : '';
+  const expressions = FRAMES[frameKey].expression;
+  const expression = personality && Object.hasOwn(expressions, personality) ? expressions[personality] : '';
   const tierLine = (withExpression) => [TIER_LINES[tierOf(closeness)], withExpression ? expression : ''].filter(Boolean).join(' ');
 
   const assemble = ({ tier, expr, secondSample }) =>
