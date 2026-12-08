@@ -5,7 +5,8 @@
 
 const characterStore = require('./characterStore.cjs');
 const selfMemoryStore = require('./selfMemoryStore.cjs');
-const { callMemoryLlm } = require('./memoryLlm.cjs');
+const { callMemoryLlm, MEMORY_INPUT_TOKEN_BUDGET } = require('./memoryLlm.cjs');
+const { estimateMessagesTokens } = require('./usageTracker.cjs');
 const { selectRelevantFacts, tokenizeVietnamese } = require('./contextAssembler.cjs');
 const telemetry = require('./telemetry.cjs');
 
@@ -19,6 +20,8 @@ const activeExtractions = new Set();
 // A batch the model keeps answering with unusable JSON is skipped after this many
 // tries, so one bad batch cannot block every later message or burn quota forever.
 const MAX_INVALID_JSON_TRIES = 3;
+// Same per-line cap memoryLlm applies, so the budget estimate matches what is sent.
+const MAX_LINE_CHARS = 1500;
 const invalidJsonCounts = new Map(); // "root|char:conv|lastTs" -> failures
 const RETRY_DELAYS_MS = [5 * 60000, 15 * 60000, 60 * 60000];
 
@@ -54,10 +57,12 @@ function parseExtractionJson(rawText) {
   if (!cleaned) return null;
   const normalize = (obj) => {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-    if (!('user_ops' in obj) && !('self_ops' in obj)) return null;
+    const nothingNew = obj.nothing_new === true;
+    if (!('user_ops' in obj) && !('self_ops' in obj) && !nothingNew) return null;
     return {
       user_ops: Array.isArray(obj.user_ops) ? obj.user_ops : [],
-      self_ops: Array.isArray(obj.self_ops) ? obj.self_ops : []
+      self_ops: Array.isArray(obj.self_ops) ? obj.self_ops : [],
+      nothing_new: nothingNew
     };
   };
   try {
@@ -106,7 +111,7 @@ function buildExtractionMessages({
     '',
     'Chỉ trả về ĐÚNG 1 JSON object (không markdown) theo mẫu:',
     '{"user_ops":[{"op":"ADD|UPDATE|DELETE","id":"f1","text":"...","category":"profile|preference|relationship|rule|general","importance":3}],"self_ops":[{"op":"ADD|UPDATE|DELETE","id":"s1","kind":"promise","text":"...","date":"YYYY-MM-DD","status":"active|done"}]}',
-    'Không có gì đáng nhớ thì trả về {"user_ops":[],"self_ops":[]}.'
+    'Không có gì đáng nhớ thì trả về đúng {"nothing_new":true,"user_ops":[],"self_ops":[]}. Có ghi gì thì KHÔNG kèm "nothing_new".'
   ].join('\n');
 
   const factLines =
@@ -211,7 +216,8 @@ async function extractConversation({
   store = characterStore,
   selfStore = selfMemoryStore,
   reason = 'turns',
-  now = Date.now
+  now = Date.now,
+  tokenBudget = MEMORY_INPUT_TOKEN_BUDGET
 } = {}) {
   // Pin the target now: switching character/conversation mid-run must not redirect writes.
   const view = store.getCharacterMemoryView(charId, convId, cfg);
@@ -259,17 +265,29 @@ async function extractConversation({
       return { sid, kind: it.kind, text: it.text, date: it.date, status: it.status, locked: it.source === 'user' || it.pinned };
     });
 
-    const messages = buildExtractionMessages({
+    const build = (transcript) => buildExtractionMessages({
       charName: view.characterName || 'Lym',
       todayStr,
       weekdayStr,
       rollingSummary: slice.rollingSummary,
       contextLines: slice.contextMessages.map((m) => formatLine(m, view.characterName)),
-      transcript: slice.messages,
+      transcript,
       factsWithShortIds,
       selfWithShortIds,
       hints: slice.hints
     });
+    // Fit the transcript to the budget by dropping the NEWEST messages, so the
+    // cursor only moves past what the model really saw (memoryLlm would drop
+    // the oldest lines instead, and those would be skipped for good).
+    const shortened = slice.messages.map((m) => ({ ...m, content: String(m.content || '').slice(0, MAX_LINE_CHARS) }));
+    let sentCount = shortened.length;
+    let messages = build(shortened);
+    while (sentCount > 1 && estimateMessagesTokens(messages) > tokenBudget) {
+      sentCount -= 1;
+      messages = build(shortened.slice(0, sentCount));
+    }
+    const sentLastTs = sentCount < slice.messages.length ? Number(slice.messages[sentCount - 1].ts) || slice.lastTs : slice.lastTs;
+    const allSent = sentCount === slice.messages.length;
 
     const result = await llmCaller({ messages, cfg });
     // The character may have been deleted while the model was answering (runs can
@@ -285,32 +303,42 @@ async function extractConversation({
     }
     const content = typeof result === 'string' ? result : result?.content || '';
     const parsed = parseExtractionJson(content);
-    const failKey = `${store.charsRoot || ''}|${lockKey}|${slice.lastTs}`;
-    if (!parsed) {
+    const failKey = `${store.charsRoot || ''}|${lockKey}|${sentLastTs}`;
+    // A bad answer (broken JSON, empty without saying "nothing_new", or every
+    // op rejected) does not count as read: retry, and skip the batch only
+    // after MAX_INVALID_JSON_TRIES so it can never block memory for good.
+    const failBatch = (error, message) => {
       const tries = (invalidJsonCounts.get(failKey) || 0) + 1;
       if (tries >= MAX_INVALID_JSON_TRIES) {
         invalidJsonCounts.delete(failKey);
-        store.setExtractionCursor(targetCharId, targetConvId, slice.lastTs, cfg);
-        store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
+        store.setExtractionCursor(targetCharId, targetConvId, sentLastTs, cfg);
+        if (allSent) store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
         store.appendMemoryLog(targetCharId, { kind: 'extract', reason, error: 'skipped_batch', model: result?.model || '' });
-        telemetry.recordEvent('memory', `Bỏ qua 1 đoạn chat sau ${tries} lần model trả JSON hỏng`, 'warn');
+        telemetry.recordEvent('memory', `Bỏ qua 1 đoạn chat sau ${tries} lần model trả lời không dùng được (${error})`, 'warn');
         return { ok: false, skipped: true, reason: 'skipped_batch' };
       }
       invalidJsonCounts.set(failKey, tries);
-      store.appendMemoryLog(targetCharId, { kind: 'extract', reason, error: 'invalid_json', model: result?.model || '' });
-      telemetry.recordEvent('memory', 'Trích ký ức thất bại: JSON không hợp lệ', 'warn');
-      return { ok: false, reason: 'invalid_json' };
-    }
+      store.appendMemoryLog(targetCharId, { kind: 'extract', reason, error, model: result?.model || '' });
+      telemetry.recordEvent('memory', message, 'warn');
+      return { ok: false, reason: error };
+    };
+    if (!parsed) return failBatch('invalid_json', 'Trích ký ức thất bại: JSON không hợp lệ');
 
-    invalidJsonCounts.delete(failKey);
     const userRes = store.applyFactOps(
       { charId: targetCharId, ops: parsed.user_ops, shortIdMap, dateStr: dateLabel },
       cfg
     );
     const selfChanges = applySelfOps({ charId: targetCharId, ops: parsed.self_ops, selfIdMap, selfStore });
+    if (userRes.applied + selfChanges.length === 0 && !parsed.nothing_new) {
+      const gaveOps = parsed.user_ops.length + parsed.self_ops.length > 0;
+      return gaveOps
+        ? failBatch('ops_rejected', 'Trích ký ức thất bại: mọi thao tác model đưa ra đều không hợp lệ')
+        : failBatch('empty_without_flag', 'Trích ký ức thất bại: model trả rỗng mà không nói rõ là không có gì mới');
+    }
 
-    store.setExtractionCursor(targetCharId, targetConvId, slice.lastTs, cfg);
-    store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
+    invalidJsonCounts.delete(failKey);
+    store.setExtractionCursor(targetCharId, targetConvId, sentLastTs, cfg);
+    if (allSent) store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
     store.appendMemoryLog(targetCharId, {
       kind: 'extract',
       reason,

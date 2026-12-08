@@ -43,7 +43,7 @@ test('parseExtractionJson chịu ```json và chữ thừa', () => {
 });
 
 test('parseExtractionJson thiếu mảng thì coi là rỗng', () => {
-  assert.deepEqual(parseExtractionJson('{"user_ops":[]}'), { user_ops: [], self_ops: [] });
+  assert.deepEqual(parseExtractionJson('{"user_ops":[]}'), { user_ops: [], self_ops: [], nothing_new: false });
 });
 
 test('parseExtractionJson trả null khi rác', () => {
@@ -302,4 +302,81 @@ test('xóa lịch sử chat thì xóa luôn gợi ý ghi nhớ đang chờ', () 
   ctx.store.queueMemoryHint(ctx.charId, ctx.convId, 'Anh thích mèo', ctx.cfg);
   ctx.store.clearConversationMessages(ctx.charId, ctx.convId, ctx.cfg);
   assert.deepEqual(ctx.store.getExtractionSlice(ctx.charId, ctx.convId, ctx.cfg).hints, []);
+});
+
+// ---- Giai đoạn 2, Task 1: không coi lượt trích rỗng hay sai mẫu là đã đọc ----
+const runOnce = (ctx, content) =>
+  extractConversation({
+    charId: ctx.charId,
+    convId: ctx.convId,
+    cfg: ctx.cfg,
+    llmCaller: async () => ({ ok: true, content, model: 'm' }),
+    store: ctx.store,
+    selfStore: ctx.self,
+    reason: 'turns',
+    now: () => NOW
+  });
+const pending = (ctx) => ctx.store.getExtractionSlice(ctx.charId, ctx.convId, ctx.cfg).messages.length;
+
+test('trích: trả rỗng mà không nói rõ "nothing_new" thì chưa tính là đã đọc', async () => {
+  const ctx = setup({ messages: TURN('anh thích mèo', 'em cũng vậy', NOW - 1000) });
+  const res = await runOnce(ctx, '{"user_ops":[],"self_ops":[]}');
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'empty_without_flag');
+  assert.equal(pending(ctx), 2);
+});
+
+test('trích: "nothing_new": true thì tính là đã đọc', async () => {
+  const ctx = setup({ messages: TURN('ừ', 'dạ', NOW - 1000) });
+  const res = await runOnce(ctx, '{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  assert.equal(res.ok, true);
+  assert.equal(pending(ctx), 0);
+});
+
+test('trích: có thao tác mà bị loại hết (kind sai, thiếu chữ) thì chưa tính là đã đọc', async () => {
+  const ctx = setup({ messages: TURN('anh thích mèo', 'em cũng vậy', NOW - 1000) });
+  const res = await runOnce(ctx, JSON.stringify({ user_ops: [{ op: 'ADD' }], self_ops: [{ op: 'ADD', kind: 'xyz', text: 'a' }] }));
+  assert.equal(res.ok, false);
+  assert.equal(pending(ctx), 2);
+});
+
+test('trích: trả rỗng 3 lần liền thì bỏ qua lô (không kẹt mãi)', async () => {
+  const ctx = setup({ messages: TURN('anh thích mèo', 'em cũng vậy', NOW - 1000) });
+  await runOnce(ctx, '{"user_ops":[],"self_ops":[]}');
+  await runOnce(ctx, '{"user_ops":[],"self_ops":[]}');
+  const third = await runOnce(ctx, '{"user_ops":[],"self_ops":[]}');
+  assert.equal(third.reason, 'skipped_batch');
+  assert.equal(pending(ctx), 0);
+});
+
+test('trích: lời dặn model nói rõ cách trả "nothing_new"', () => {
+  const msgs = buildExtractionMessages({ charName: 'Lym', todayStr: '2026-12-08', transcript: [], factsWithShortIds: [], selfWithShortIds: [], hints: [], contextLines: [] });
+  assert.match(msgs[0].content + msgs[1].content, /"nothing_new":true/);
+});
+
+test('trích: lô quá dài so với ngân sách thì chỉ đánh dấu đã đọc tới tin cuối thực sự gửi đi', async () => {
+  const long = 'chuyện dài '.repeat(900);
+  const msgs = [];
+  for (let i = 0; i < 5; i += 1) msgs.push(...TURN(`${long} ${i}`, 'ừ', NOW - 10000 + i * 1000));
+  const ctx = setup({ messages: msgs });
+  let sent = '';
+  const res = await extractConversation({
+    charId: ctx.charId,
+    convId: ctx.convId,
+    cfg: ctx.cfg,
+    llmCaller: async ({ messages }) => {
+      sent = messages.map((m) => m.content).join('\n');
+      return { ok: true, content: '{"nothing_new":true}', model: 'm' };
+    },
+    store: ctx.store,
+    selfStore: ctx.self,
+    reason: 'turns',
+    now: () => NOW,
+    tokenBudget: 1500
+  });
+  assert.equal(res.ok, true);
+  const sentUser = (sent.match(/chuyện dài/g) || []).length;
+  assert.ok(sentUser > 0 && sentUser < 5 * 400, 'gửi được một phần, bắt đầu từ tin cũ nhất');
+  assert.ok(sent.includes('Anh: chuyện dài'), 'tin cũ nhất phải được gửi');
+  assert.ok(pending(ctx) > 0, 'phần chưa gửi vẫn chờ lần sau');
 });
