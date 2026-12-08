@@ -49,6 +49,63 @@ function redactTrace(trace) {
   return { ...trace, stages };
 }
 
+// "gemini-3.5-flash-lite" → "3.5 Flash Lite", "gemma-4-26b-a4b-it" → "Gemma 26B".
+function shortModel(model) {
+  const m = String(model || '').trim();
+  const gem = m.match(/gemini-(\d+(?:\.\d+)?)-(flash|pro)(-lite)?/i);
+  if (gem) return `${gem[1]} ${gem[2][0].toUpperCase()}${gem[2].slice(1)}${gem[3] ? ' Lite' : ''}`;
+  const gemma = m.match(/gemma-\d+-(\d+)b/i);
+  if (gemma) return `Gemma ${gemma[1]}B`;
+  return m;
+}
+
+// A failure reason short enough for a block: "503 quá tải", "hết giờ"…
+function shortError(message) {
+  const m = String(message || '');
+  const { classifyLlmError } = require('./llmErrors.cjs');
+  const code = (m.match(/HTTP (\d{3})/) || [])[1];
+  const kind = classifyLlmError(m);
+  if (kind === 'overload') return `${code || '503'} quá tải`;
+  if (kind === 'quota') return `${code || '429'} hết lượt`;
+  if (kind === 'timeout') return 'hết giờ';
+  if (kind === 'network') return 'mất mạng';
+  if (kind === 'auth') return `${code || '401'} khoá API`;
+  return code ? `lỗi ${code}` : m.slice(0, 80) || 'lỗi';
+}
+
+// The prompt sent to the chat model, part by part, with token counts.
+function contextSections({ systemInstruction = '', historyMessages = [], situationBlock = '', personaCard = '', safetyBlock = '', userContent = '' } = {}) {
+  const { estimateTokens } = require('./usageTracker.cjs');
+  const textOf = (c) =>
+    typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (p?.type === 'text' ? p.text : '[ảnh]')).join('\n') : '';
+  const history = (Array.isArray(historyMessages) ? historyMessages : [])
+    .map((m) => `${m.role === 'user' ? 'Anh' : 'Em'}: ${textOf(m.content)}`)
+    .join('\n');
+  return [
+    ['hệ thống', systemInstruction],
+    ['lịch sử', history],
+    ['tình huống', situationBlock],
+    ['thẻ vai', personaCard],
+    ['an toàn', safetyBlock],
+    ['câu của anh', textOf(userContent)]
+  ].map(([name, text]) => ({ name, text: String(text || ''), tokens: text ? estimateTokens(String(text)) : 0 }));
+}
+
+// Which chat model answered, and which failed before it and why.
+function describeModelOutcome(outcome, events = [], err = null) {
+  const fb = (Array.isArray(events) ? events : []).find((e) => e?.type === 'fallback');
+  const answered = outcome?.target?.model || '';
+  const steps = [];
+  if (fb) steps.push(`${shortModel(fb.from)} ${shortError(fb.error)}`);
+  if (err) {
+    const last = fb ? fb.to : '';
+    steps.push(last ? `${shortModel(last)} ${shortError(err.message || err)}` : shortError(err.message || err));
+    return { model: fb ? fb.to : '', summary: steps.join(' → '), error: shortError(err.message || err) };
+  }
+  steps.push(shortModel(answered));
+  return { model: answered, summary: steps.join(' → '), error: '' };
+}
+
 function createTurnTraceStore({
   filePath = null,
   max = DEFAULT_MAX,
@@ -65,7 +122,11 @@ function createTurnTraceStore({
   if (filePath) {
     try {
       const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      if (Array.isArray(raw?.traces)) traces = raw.traces.filter((t) => t && t.id && t.stages).slice(-max);
+      // Turns from an earlier run: viewable, but never matched by turnId again
+      // (the renderer restarts its turn counter at 1).
+      if (Array.isArray(raw?.traces)) {
+        traces = raw.traces.filter((t) => t && t.id && t.stages).slice(-max).map((t) => ({ ...t, fromFile: true }));
+      }
       if (raw?.proactiveStatus && typeof raw.proactiveStatus === 'object') proactive = raw.proactiveStatus;
     } catch {
       traces = [];
@@ -104,7 +165,7 @@ function createTurnTraceStore({
     const byId = traces.find((t) => t.id === ref);
     if (byId) return byId;
     for (let i = traces.length - 1; i >= 0; i--) {
-      if (String(traces[i].turnId) === String(ref)) return traces[i];
+      if (!traces[i].fromFile && String(traces[i].turnId) === String(ref)) return traces[i];
     }
     return null;
   }
@@ -147,17 +208,18 @@ function createTurnTraceStore({
     }
   }
 
-  function finish(ref, { aborted = false } = {}) {
+  function finish(ref, { aborted = false, error = '' } = {}) {
     try {
       const trace = resolve(ref);
       if (!trace) return;
       const t = now();
       trace.endedAt = t;
-      if (aborted) {
+      if (aborted || error) {
+        const reason = aborted ? 'đã huỷ' : cut(String(error), maxField);
         for (const st of Object.values(trace.stages)) {
-          if (st.state === 'running') Object.assign(st, { state: 'error', error: 'đã huỷ', endedAt: t });
+          if (st.state === 'running') Object.assign(st, { state: 'error', error: reason, endedAt: t });
         }
-        trace.aborted = true;
+        if (aborted) trace.aborted = true;
       }
       changed(trace.id);
     } catch {
@@ -186,4 +248,4 @@ function createTurnTraceStore({
   };
 }
 
-module.exports = { STAGES, createTurnTraceStore, redactTrace };
+module.exports = { STAGES, createTurnTraceStore, redactTrace, shortModel, shortError, contextSections, describeModelOutcome };

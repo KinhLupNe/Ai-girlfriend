@@ -162,7 +162,83 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // After his chat turn: what he said about Lym's proactive talk (hẹn sau, đừng
 // nhắn, rủ nói chuyện, ngồi cùng; read by the model) updates the state, and the
 // idle loop is told when to ask next (stage 2.2I addendum).
-function applyProactiveSignals(appraisal, cfg) {
+// Turn traces for the "luồng xử lý" window (stage 2.3c): each step of a turn,
+// which model answered, what failed. Kept on this machine only.
+const { createTurnTraceStore, redactTrace, shortModel, shortError } = require('./services/turnTrace.cjs');
+let traceWindow = null;
+const turnTraces = createTurnTraceStore({
+  filePath: path.join(telemetry.getLogDir(), 'turn-traces.json'),
+  onChange: (id) => {
+    if (traceWindow && !traceWindow.isDestroyed()) traceWindow.webContents.send('trace:updated', { id });
+  }
+});
+
+// The appraisal chain's attempts, as one line: "3.1 Flash Lite 503 quá tải → Gemma 26B · buon|ru_noi_chuyen".
+function traceAppraisal(turnId, info = {}) {
+  try {
+    const fails = (Array.isArray(info.errors) ? info.errors : []).map((e) => {
+      const text = String(e);
+      const i = text.indexOf(': ');
+      const model = i > 0 ? shortModel(text.slice(0, i)) : '';
+      const reason = i > 0 ? text.slice(i + 2) : text;
+      return `${model} ${/bỏ qua/.test(reason) ? 'đang nghỉ' : shortError(reason)}`.trim();
+    });
+    const a = info.appraisal;
+    const steps = [...fails];
+    if (info.model) steps.push(shortModel(info.model));
+    turnTraces.stage(turnId, 'appraisal', {
+      state: a ? 'done' : 'error',
+      model: info.model || '',
+      summary: `${steps.join(' → ') || 'không model nào'}${a ? ` · ${a.state}|${a.cues.join(',')}` : ''}`,
+      error: a ? '' : info.model ? 'không đọc được nhãn' : 'cả chuỗi lỗi',
+      detail: { raw: info.raw || '', errors: info.errors || [] }
+    });
+  } catch {
+    // trace only
+  }
+}
+
+// Renderer turn ids match chat traces; a proactive message is shown under
+// the renderer's own id, so its voice/screen report goes to the newest open
+// proactive trace instead.
+function resolveVoiceTrace(turnId) {
+  try {
+    const direct = turnTraces.get(turnId);
+    if (direct && !direct.fromFile) return direct.id;
+    const nowTs = Date.now();
+    const open = turnTraces
+      .list()
+      .find((t) => t.kind === 'proactive' && !t.fromFile && nowTs - t.startedAt < 3 * 60 * 1000 && t.stages?.screen?.state !== 'done');
+    return open ? open.id : null;
+  } catch {
+    return null;
+  }
+}
+
+// End of a turn as the renderer saw it: first audio and total time.
+function traceLatency(entry = {}) {
+  try {
+    const id = resolveVoiceTrace(entry.turnId);
+    if (!id) return;
+    const t = turnTraces.get(id);
+    const voice = t?.stages?.voice;
+    if (Number.isFinite(entry.ttsFirstAudioMs)) {
+      turnTraces.stage(id, 'voice', {
+        state: voice?.state === 'error' ? 'error' : 'done',
+        summary: `${voice?.summary ? `${voice.summary} · ` : ''}tiếng đầu ${(entry.ttsFirstAudioMs / 1000).toFixed(1)}s`
+      });
+    } else if (!voice || voice.state === 'pending' || voice.state === 'running') {
+      turnTraces.stage(id, 'voice', { state: 'done', summary: 'không đọc' });
+    }
+    const split = t?.stages?.split?.summary || '';
+    const total = Number.isFinite(entry.totalMs) ? ` · xong sau ${(entry.totalMs / 1000).toFixed(1)}s` : '';
+    turnTraces.stage(id, 'screen', { state: 'done', summary: `${split || 'đã hiện'}${total}` });
+  } catch {
+    // trace only
+  }
+}
+
+function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false) {
   try {
     const proactive = require('./services/proactiveService.cjs');
     const store = require('./services/proactiveStore.cjs').defaultStore();
@@ -171,8 +247,15 @@ function applyProactiveSignals(appraisal, cfg) {
     store.write(state);
     const mode = proactive.modeOf(state, nowTs, cfg);
     if (appraisal?.cues?.length) telemetry.recordEvent('proactive', `kiểu: ${mode}`, 'info');
+    const delayMs = proactive.nextDelayFor(state, cfg, nowTs);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('proactive:reschedule', { delayMs: proactive.nextDelayFor(state, cfg, nowTs), mode });
+      mainWindow.webContents.send('proactive:reschedule', { delayMs, mode });
+    }
+    if (traceTurnId != null) {
+      turnTraces.stage(traceTurnId, 'mood_proactive', {
+        state: 'done',
+        summary: `kiểu: ${mode} · kiểm lại sau ${Math.round(delayMs / 1000)}s${late ? ' (nhãn về muộn)' : ''}`
+      });
     }
   } catch {
     // the proactive loop must never break a chat turn
@@ -1446,6 +1529,15 @@ function registerIpcHandlers() {
     const turnId = payload.turnId ?? Date.now();
     const cfg = loadEffectiveConfig();
     const controller = getOrCreateTurnController(turnId);
+    turnTraces.start({
+      kind: payload.isGreeting ? 'greeting' : 'chat',
+      turnId,
+      title: payload.isGreeting ? 'Lym chào' : payload.attachScreen ? 'anh gõ + màn hình' : 'anh gõ'
+    });
+    if (!payload.isGreeting) {
+      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
+      turnTraces.stage(turnId, 'appraisal', { state: 'running' });
+    }
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
     const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
     if (cardShownBefore) showSupportCard();
@@ -1458,7 +1550,8 @@ function registerIpcHandlers() {
       : appraisalService.appraiseTurn({
           cfg,
           userText: payload.text || '',
-          history: memoryStore.loadMemory().recentMessages || []
+          history: memoryStore.loadMemory().recentMessages || [],
+          onTrace: (info) => traceAppraisal(turnId, info)
         });
 
     // One automatic retry when the model servers are overloaded or slow, but
@@ -1496,7 +1589,8 @@ function registerIpcHandlers() {
             mainWindow.webContents.send('vrm:tool-action', { turnId, ...action });
           }
         },
-        appraisalPromise
+        appraisalPromise,
+        trace: { stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch) }
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         onRetry: (kind) => {
@@ -1508,7 +1602,7 @@ function registerIpcHandlers() {
       });
       // The model read a crisis in his line that the keyword net missed.
       if (result.supportCardNow) showSupportCard();
-      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg);
+      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg, turnId);
       if (result.appraisalPending) {
         // The chain answered after the reply: apply what it read now.
         appraisalPromise.then((res) => {
@@ -1522,8 +1616,8 @@ function registerIpcHandlers() {
           }
           if (late.state) moodService.noteUserState(result.targetCharId, cfg.personality, late.state);
           telemetry.recordEvent('llm', `anh (về muộn): ${res?.appraisal ? `${res.appraisal.state}|${res.appraisal.cues.join(',')}` : 'không có nhãn'}`, 'info');
-          applyProactiveSignals(res?.appraisal || null, cfg);
-        }, () => applyProactiveSignals(null, cfg));
+          applyProactiveSignals(res?.appraisal || null, cfg, turnId, true);
+        }, () => applyProactiveSignals(null, cfg, turnId, true));
       }
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
@@ -1533,11 +1627,14 @@ function registerIpcHandlers() {
         isFarewell: Boolean(result.isFarewell)
       });
       maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+      turnTraces.finish(turnId);
       return { ok: true, ...result };
     } catch (err) {
       if (controller.signal.aborted || err.name === 'AbortError') {
+        turnTraces.finish(turnId, { aborted: true });
         return { ok: false, aborted: true, turnId };
       }
+      turnTraces.finish(turnId, { error: shortError(err.message) });
       telemetry.recordError({ module: 'llm', message: err.message });
       // A sentence he understands; the technical detail stays in the log.
       const kind = llmErrors.classifyLlmError(err.message);
@@ -1640,10 +1737,20 @@ function registerIpcHandlers() {
   ipcMain.handle('tts:synthesize', async (_event, payload = {}) => {
     const cfg = loadRuntimeTtsConfig();
     const controller = getOrCreateTurnController(payload.turnId);
+    const voiceTrace = resolveVoiceTrace(payload.turnId);
+    if (voiceTrace && !turnTraces.get(voiceTrace)?.stages?.voice) turnTraces.stage(voiceTrace, 'voice', { state: 'running' });
     const res = await ttsService.synthesizeSpeech(payload.text, cfg, controller.signal, {
       providerOverride: payload.providerOverride,
       emotion: payload.emotion
     });
+    if (voiceTrace && !res.aborted) {
+      const name = { edge: 'Edge', minimax: 'MiniMax' }[res.provider] || res.provider || '';
+      turnTraces.stage(
+        voiceTrace,
+        'voice',
+        res.ok ? { model: res.provider || '', summary: `${name}${res.usedFallback ? ' (dự phòng)' : ''}` } : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
+      );
+    }
     if (!res.ok && !res.aborted) {
       telemetry.recordError({ module: 'tts', message: res.error });
     }
@@ -1814,7 +1921,10 @@ function registerIpcHandlers() {
     telemetry.clear({ clearFiles: true });
     return telemetry.getSnapshot();
   });
-  ipcMain.on('telemetry:record-latency', (_event, entry) => telemetry.recordLatency(entry));
+  ipcMain.on('telemetry:record-latency', (_event, entry) => {
+    telemetry.recordLatency(entry);
+    traceLatency(entry);
+  });
   ipcMain.on('telemetry:record-error', (_event, entry) => telemetry.recordError(entry));
   ipcMain.handle('telemetry:open-log-dir', async () => {
     const dir = telemetry.getLogDir();

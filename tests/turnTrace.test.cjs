@@ -118,3 +118,26 @@ test('báo thay đổi cho cửa sổ mỗi khi một bước đổi', () => {
   store.stage(id, 'split', { state: 'done' });
   assert.ok(changed.filter((x) => x === id).length >= 2);
 });
+
+test('lượt lỗi hẳn: bước đang chờ thành lỗi kèm lý do ngắn', () => {
+  const { store } = clockStore();
+  const id = store.start({ kind: 'chat', turnId: 3, title: 'anh gõ' });
+  store.stage(id, 'chat_model', { state: 'running', summary: '3.5 Flash Lite hết giờ → thử 3.1 Flash Lite' });
+  store.finish(3, { error: '503 quá tải' });
+  const st = store.get(id).stages.chat_model;
+  assert.deepEqual([st.state, st.error, st.summary], ['error', '503 quá tải', '3.5 Flash Lite hết giờ → thử 3.1 Flash Lite']);
+});
+
+test('mở lại app: lượt cũ đọc từ file không bị nhận nhầm theo turnId (bộ đếm lượt đã đặt lại)', () => {
+  const dir = makeTempDir();
+  const filePath = path.join(dir, 'turn-traces.json');
+  const { store } = clockStore({ filePath });
+  const old = store.start({ kind: 'chat', turnId: 1, title: 'anh gõ' });
+  store.flush();
+  const again = createTurnTraceStore({ filePath, saveDelayMs: 0 });
+  again.stage(1, 'split', { state: 'done', summary: '2 tin' });
+  assert.equal(again.get(old).stages.split, undefined);
+  const fresh = again.start({ kind: 'chat', turnId: 1, title: 'anh gõ' });
+  again.stage(1, 'split', { state: 'done', summary: '2 tin' });
+  assert.equal(again.get(fresh).stages.split.summary, '2 tin');
+});
