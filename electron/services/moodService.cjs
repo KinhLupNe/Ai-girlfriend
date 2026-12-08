@@ -106,6 +106,28 @@ function dayDiff(dayA, dayB) {
   return Math.round((b - a) / 86400000);
 }
 
+// One conversation session (ends after rm.SESSION_GAP_MS of silence). Besides
+// closeness bookkeeping it remembers, for stage 2.2K: how often he snapped at
+// her, whether the one teasing pout was used, and which once-per-session
+// situations already fired.
+const EMPTY_SESSION = { startedAt: 0, valence: 0, turns: 0, snaps: 0, poutUsed: false, fired: [] };
+
+function viewSession(session, lastAt, nowTs = Date.now()) {
+  const s = { ...EMPTY_SESSION, ...(session && typeof session === 'object' ? session : {}) };
+  const turns = Number(s.turns) || 0;
+  const stale = !(Number(lastAt) > 0) || nowTs - Number(lastAt) >= rm.SESSION_GAP_MS;
+  if (stale || (turns === 0 && !s.startedAt)) {
+    return { isNew: true, turns: 0, snaps: 0, poutUsed: false, fired: [] };
+  }
+  return {
+    isNew: false,
+    turns,
+    snaps: Number(s.snaps) || 0,
+    poutUsed: Boolean(s.poutUsed),
+    fired: Array.isArray(s.fired) ? s.fired.filter((x) => typeof x === 'string') : []
+  };
+}
+
 function defaultRawState(personality = 'tsundere', nowTs = Date.now()) {
   const base = getBaseline(personality);
   return {
@@ -117,7 +139,7 @@ function defaultRawState(personality = 'tsundere', nowTs = Date.now()) {
     warmth: 0,
     emotion: null,
     relation: { ...rm.NORMAL_RELATION },
-    session: { startedAt: 0, valence: 0, turns: 0 },
+    session: { ...EMPTY_SESSION },
     closenessDay: '',
     gainedToday: 0,
     firstMetDay: '',
@@ -238,7 +260,7 @@ function applyTimeDecay(state, personality = 'tsundere', nowTs = Date.now()) {
   let absenceNote = '';
   if (elapsedHours >= 48) {
     absenceNote =
-      'Đã hơn hai ngày anh mới quay lại; em nhớ anh, có thể trách yêu đúng một câu rồi vui vẻ hỏi han anh.';
+      'Anh vắng mấy ngày mới quay lại; em nhớ anh, có thể dỗi yêu đúng một câu rồi mừng và hỏi thăm anh. Không hỏi anh đi đâu, không kể là em đã chờ.';
   } else if (elapsedHours >= 18) {
     absenceNote = 'Hơn một ngày rồi anh mới mở app gặp lại, em thấy hơi nhớ anh.';
   } else if (elapsedHours >= 4) {
@@ -330,6 +352,7 @@ function enrichMoodState(rawDecayed, personality = 'tsundere', nowTs = Date.now(
     warmth,
     emotion,
     relation: viewRelation(rawDecayed.relation, nowTs),
+    session: viewSession(rawDecayed.session, rawDecayed.lastInteractionAt, nowTs),
     firstMetDay,
     daysKnown,
     milestoneToday: firstMetDay ? rm.milestoneToday(firstMetDay, today) : null,
@@ -401,18 +424,35 @@ function analyzeUserSentiment(userText = '') {
 
 // What the user's current line says, read before the reply is written (the
 // mood state itself only updates after the reply).
-function turnFlags(userText = '') {
+function turnFlags(userText = '', { mood = null, nowTs = Date.now() } = {}) {
   const text = String(userText || '');
+  const sentiment = analyzeUserSentiment(text);
+  const userDistressed = sentiment.tired || rm.detectDistress(text);
+  const userSnapped = rm.detectSnap(text, { warm: sentiment.warm, hostile: sentiment.hostile });
+  // The third snap in a session turns into real anger on this very turn (plan
+  // decision Q7), unless he is down or she is already upset or cooling down.
+  const session = mood?.session;
+  const priorSnaps = session && !session.isNew ? Number(session.snaps) || 0 : 0;
+  const rel = mood?.relation || {};
+  const snapAnger =
+    Boolean(mood) &&
+    userSnapped &&
+    !userDistressed &&
+    (rel.state || 'normal') === 'normal' &&
+    nowTs >= (Number(rel.cooldownUntil) || 0) &&
+    priorSnaps + 1 >= rm.SNAPS_TO_ANGER;
   return {
     isFarewell: detectFarewell(text),
-    userDistressed: analyzeUserSentiment(text).tired || rm.detectDistress(text),
-    userApologized: rm.detectApology(text)
+    userDistressed,
+    userApologized: rm.detectApology(text),
+    userSnapped,
+    snapAnger
   };
 }
 
 function formatMoodPromptBlock(
   enrichedMood,
-  { isFarewell = false, userDistressed = false, userApologized = false } = {}
+  { isFarewell = false, userDistressed = false, userApologized = false, snapAnger = false } = {}
 ) {
   if (!enrichedMood) return '';
   const tier = enrichedMood.relationshipTier || getRelationshipTier(enrichedMood.affection);
@@ -425,6 +465,8 @@ function formatMoodPromptBlock(
     relationLine = '';
     comfortLine =
       '- Anh đang buồn hoặc mệt: gác chuyện dỗi và chuyện của em lại, an ủi và quan tâm anh trước.';
+  } else if (snapAnger) {
+    relationLine = rm.relationPromptLine({ state: 'hurt', intensity: 1 }, enrichedMood.personality);
   } else if (upset && userApologized) {
     relationLine = rm.relationPromptLine({ state: 'reconciling' }, enrichedMood.personality);
   } else if (upset && isFarewell) {
@@ -563,6 +605,8 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     llmMoodSignal = null,
     isGreeting = false,
     firstMetAt = null,
+    situationIds = [],
+    poutUsed = false,
     nowTs = Date.now()
   } = {}) {
     const base = getBaseline(personality);
@@ -597,25 +641,33 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     // Closeness moves once per conversation session (recommendation 8).
     let closeness = decayed.closeness;
     let gainedToday = raw.closenessDay === today ? Number(raw.gainedToday) || 0 : 0;
-    let session = { startedAt: 0, valence: 0, turns: 0, ...(raw.session || {}) };
-    if (session.turns > 0 && nowTs - lastAt >= rm.SESSION_GAP_MS) {
-      const closed = rm.closeSession({
-        closeness,
-        sessionValence: session.valence,
-        sessionTurns: session.turns,
-        gainedToday
-      });
-      closeness = closed.closeness;
-      if (closed.delta > 0) gainedToday += closed.delta;
-      session = { startedAt: 0, valence: 0, turns: 0 };
+    let session = { ...EMPTY_SESSION, ...(raw.session || {}) };
+    if (nowTs - lastAt >= rm.SESSION_GAP_MS) {
+      if (session.turns > 0) {
+        const closed = rm.closeSession({
+          closeness,
+          sessionValence: session.valence,
+          sessionTurns: session.turns,
+          gainedToday
+        });
+        closeness = closed.closeness;
+        if (closed.delta > 0) gainedToday += closed.delta;
+      }
+      session = { ...EMPTY_SESSION };
     }
-    if (!isGreeting) {
-      session = {
-        startedAt: session.startedAt || nowTs,
-        valence: (Number(session.valence) || 0) + valence,
-        turns: (Number(session.turns) || 0) + 1
-      };
-    }
+    const snapped = !isGreeting && rm.detectSnap(text, { warm: sentiment.warm, hostile });
+    const firedBefore = Array.isArray(session.fired) ? session.fired : [];
+    const firedNow = Array.isArray(situationIds) ? situationIds : [];
+    session = {
+      startedAt: session.startedAt || nowTs,
+      valence: (Number(session.valence) || 0) + (isGreeting ? 0 : valence),
+      turns: (Number(session.turns) || 0) + (isGreeting ? 0 : 1),
+      snaps: (Number(session.snaps) || 0) + (snapped ? 1 : 0),
+      poutUsed: Boolean(session.poutUsed) || Boolean(poutUsed),
+      fired: [...new Set([...firedBefore, ...firedNow])].filter((x) => typeof x === 'string')
+    };
+    // Snapping at her a third time in one session is real anger (spec 7.5).
+    const snapAnger = snapped && session.snaps >= rm.SNAPS_TO_ANGER;
     let warmth = rm.nextWarmth(raw.warmth, valence, elapsedHours);
 
     // Fast emotion from her own tag (recommendation 9).
@@ -646,10 +698,11 @@ function createMoodService({ dataDir = DATA_DIR } = {}) {
     // Sulking as a state machine (recommendation 11).
     const { rel, events: relEvents } = rm.advanceRelation(
       raw.relation,
-      { hostile: sulkTrigger, apology, distressed },
+      { hostile: sulkTrigger || snapAnger, apology, distressed },
       nowTs
     );
     if (relEvents.includes('reconciled')) {
+      session = { ...session, snaps: 0 };
       closeness = clamp(closeness + RECONCILE_BONUS, 0, 100);
       warmth = rm.clamp(Math.max(warmth, 0) + 0.1, -1, 1);
     }

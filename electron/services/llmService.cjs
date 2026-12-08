@@ -689,24 +689,41 @@ async function streamChatTurn({
 
   const weatherText = await fetchWeatherSummary(cfg.weatherCity);
   const currentMood = moodService.getMood(targetCharId, cfg.personality);
-  const persona = personaExpression.personaForTurn({ cfg, mood: currentMood });
+  const turnNow = Date.now();
+  const selfMemory = memoryStore.loadSelfMemoryForPrompt(targetCharId, payload.isGreeting ? '' : payload.text);
+  // Read this turn's line now: the mood state only updates after the reply,
+  // so "anh mệt quá", "anh xin lỗi" or a third snap must change this very prompt.
+  const turnFlags = payload.isGreeting
+    ? {}
+    : moodService.turnFlags(payload.text || '', { mood: currentMood, nowTs: turnNow });
+  const persona = personaExpression.personaForTurn({
+    cfg,
+    mood: currentMood,
+    userText: payload.isGreeting ? '' : payload.text || '',
+    isGreeting: Boolean(payload.isGreeting),
+    nowTs: turnNow,
+    selfItems: selfMemory?.items || [],
+    flags: turnFlags
+  });
   const assembled = contextAssembler.assembleChatContext({
     cfg,
     memory,
     currentUserText: payload.isGreeting ? '' : (payload.text || '').trim(),
     weatherText,
     sceneSummary: payload.sceneSummary || '',
-    // Read this turn's line now: the mood state only updates after the reply,
-    // so "anh mệt quá" or "anh xin lỗi" must change this very prompt.
-    moodBlock: moodService.formatMoodPromptBlock(
-      currentMood,
-      payload.isGreeting ? {} : moodService.turnFlags(payload.text || '')
-    ),
+    moodBlock: moodService.formatMoodPromptBlock(currentMood, turnFlags),
     expressionBlock: persona.expressionBlock,
+    coreBlock: persona.coreBlock,
     toolsHint,
     nowInfo,
-    selfMemory: memoryStore.loadSelfMemoryForPrompt(targetCharId, payload.isGreeting ? '' : payload.text)
+    selfMemory
   });
+  // Counts only: never the situation names or anything he said.
+  telemetry.recordEvent(
+    'llm',
+    `persona: lõi ${usageTracker.estimateTokens(persona.coreBlock)} token, tình huống ${persona.situationIds.length}`,
+    'info'
+  );
   memoryStore.recordContextUsage(targetCharId, targetConvId, assembled.stats.usedIds);
   const systemInstruction = assembled.systemInstruction;
   const historyMessages = assembled.historyMessages;
@@ -741,7 +758,8 @@ async function streamChatTurn({
     systemInstruction,
     historyMessages,
     userContent,
-    personaCard: persona.personaCard
+    personaCard: persona.personaCard,
+    situationBlock: persona.situationBlock
   });
 
   const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
@@ -1096,7 +1114,9 @@ async function streamChatTurn({
     assistantEmotion: parsed.emotion,
     llmMoodSignal: parsed.moodSignal,
     isGreeting: Boolean(payload.isGreeting),
-    firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt
+    firstMetAt: characterStore.getCharacter(targetCharId, cfg)?.createdAt,
+    situationIds: persona.situationIds,
+    poutUsed: persona.poutUsed
   });
   recordRelationshipEvents({
     charId: targetCharId,

@@ -1,6 +1,6 @@
 # Bộ não Lym, đợt 3: cảm xúc và quan hệ (thiết kế)
 
-Ngày: 2026-12-08 · Nguồn: `reports/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 8, 9, 11.
+Ngày: 2026-12-08 · Nguồn: `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 8, 9, 11.
 Thứ tự đã chốt: đợt 2 (xong) → **đợt 3** → đợt 4 (13, 10, 14) → đợt 5 (7).
 Nhận giọng và nói chuyện với người thân để riêng, không thuộc đợt này.
 

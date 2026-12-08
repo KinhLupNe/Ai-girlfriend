@@ -16,7 +16,7 @@
 
 **Tech Stack:** Electron 45, CommonJS, `node --test`, Vite cho Settings.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md`
+**Spec:** `docs/bo-nao/20-tang-trung/cam-xuc-trang-thai/thiet-ke/2026-12-08-lym-dot-3-cam-xuc-quan-he-design.md`
 
 ## Global Constraints
 

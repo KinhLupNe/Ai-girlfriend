@@ -1,6 +1,6 @@
 # Nâng cấp bộ não Lym: 5 bước đầu (thiết kế)
 
-Ngày: 2026-12-08 · Nguồn: `reports/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 1–5.
+Ngày: 2026-12-08 · Nguồn: `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 1–5.
 
 ## Vì sao làm
 

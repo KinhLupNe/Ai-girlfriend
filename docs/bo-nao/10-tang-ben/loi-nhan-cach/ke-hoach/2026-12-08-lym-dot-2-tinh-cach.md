@@ -12,7 +12,7 @@
 
 **Tech Stack:** Electron 45, CommonJS `.cjs`, `node --test`, Vite cho renderer Settings.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-lym-dot-2-tinh-cach-design.md`
+**Spec:** `docs/bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-lym-dot-2-tinh-cach-design.md`
 
 ## Global Constraints
 
@@ -366,7 +366,7 @@ git commit -m "feat(settings): thanh trượt tính cách, xem trước cách th
 
 **Files:**
 - Modify: `docs/HUONG_DAN_TEST.md` (mục Đợt 2: thay "sẽ có" bằng bước thật, nếu có chỗ khác kế hoạch)
-- Modify: `docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md` (mục "Số liệu")
+- Modify: `docs/bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md` (mục "Số liệu")
 
 - [ ] **Step 1: Chạy eval "sau"**
 
@@ -384,7 +384,7 @@ Run: `npm test`
 Expected: tất cả PASS.
 
 ```bash
-git add docs/HUONG_DAN_TEST.md docs/superpowers/plans/2026-12-08-lym-dot-2-tinh-cach.md
+git add docs/HUONG_DAN_TEST.md docs/bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot-2-tinh-cach.md
 git commit -m "docs: số liệu eval đợt 2 và hướng dẫn test"
 ```
 

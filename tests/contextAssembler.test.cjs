@@ -157,3 +157,19 @@ test('expressionBlock nằm sau moodBlock trong system instruction', () => {
   assert.ok(systemInstruction.includes('EXPRBLOCK'));
   assert.ok(systemInstruction.indexOf('EXPRBLOCK') > systemInstruction.indexOf('MOODBLOCK'));
 });
+
+test('coreBlock nằm ngay sau prompt preset, trong khối cố định', () => {
+  const { systemInstruction } = assembleChatContext({ cfg: { personality: 'sweet' }, coreBlock: 'Giọng: thử' });
+  const i = systemInstruction.indexOf('[BẢN THÂN EM - CỐ ĐỊNH]');
+  const j = systemInstruction.indexOf('Giọng: thử');
+  const k = systemInstruction.indexOf('[THỜI GIAN HIỆN TẠI]');
+  assert.ok(i >= 0 && i < j && j < k);
+});
+
+test('buildTurnMessages: dòng tình huống rồi thẻ nhắc vai rồi câu của anh; chạy cả với ảnh', () => {
+  const text = buildTurnMessages({ systemInstruction: 's', userContent: 'câu anh', personaCard: 'THẺ', situationBlock: 'TÌNH HUỐNG' });
+  assert.equal(text.at(-1).content, 'TÌNH HUỐNG\n\nTHẺ\n\ncâu anh');
+  const img = buildTurnMessages({ systemInstruction: 's', userContent: [{ type: 'text', text: 'câu anh' }, { type: 'image_url', image_url: { url: 'data:x' } }], personaCard: 'THẺ', situationBlock: 'TÌNH HUỐNG' });
+  assert.deepEqual(img.at(-1).content.slice(0, 3).map((p) => p.text), ['TÌNH HUỐNG', 'THẺ', 'câu anh']);
+  assert.equal(img.at(-1).content[3].type, 'image_url');
+});

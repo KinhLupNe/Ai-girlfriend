@@ -5,8 +5,9 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 ## Đọc trước tiên
 
 1. **`docs/ROADMAP.md`**: kế hoạch tổng. Mục "Đang làm" cho biết tính năng nào đang dở, ở nhánh nào, còn task nào.
-2. Thiết kế và kế hoạch của tính năng đang làm, theo link trong ROADMAP.
-3. Sổ tiến độ ở `.superpowers/sdd/<tên kế hoạch>/progress.md`, nếu có. Task có dòng `Task N: complete` là đã xong, đừng làm lại. Kiểm tra thêm bằng `git log`.
+2. **`docs/bo-nao/KE-HOACH-TONG.md`**: kế hoạch tổng của bộ não, trọng tâm dự án. Cho biết đang ở giai đoạn nào, bước kế là gì.
+3. Thiết kế và kế hoạch của tính năng đang làm, theo link trong hai file trên.
+4. Sổ tiến độ ở `.superpowers/sdd/<tên kế hoạch>/progress.md`, nếu có. Task có dòng `Task N: complete` là đã xong, đừng làm lại. Kiểm tra thêm bằng `git log`.
 
 ## Quy trình mỗi tính năng
 
@@ -18,6 +19,10 @@ App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói h
 6. **Cập nhật** `docs/ROADMAP.md` (trạng thái, link báo cáo, mục "Đang làm") và `docs/HUONG_DAN_TEST.md`.
 7. **Merge vào `main` và push chỉ khi anh đồng ý rõ ràng.**
 
+**Trước khi bắt đầu một giai đoạn mới: luôn viết kế hoạch trước, anh duyệt rồi mới làm** (anh chốt 08/12/2026). Kế hoạch phải dựa trên tài liệu nghiên cứu trong dự án (`docs/bo-nao/00-kien-truc/`, `docs/bo-nao/01-nghien-cuu/`) và code sẵn có: đọc code liên quan trước khi viết, ghi rõ dựa vào bài nào, dùng lại phần nào, sửa file nào. Chưa được duyệt thì không viết code.
+
+**Riêng bộ não Lym** (trọng tâm dự án): thiết kế, kế hoạch, báo cáo đặt trong `docs/bo-nao/<khối>/thiet-ke|ke-hoach|bao-cao/` thay cho các thư mục ở bước 1, 2, 5. Mỗi khi xong hoặc đổi một bước, cập nhật cả `docs/bo-nao/KE-HOACH-TONG.md`. **Xong mỗi giai đoạn bộ não thì viết thêm bản tóm tắt dễ đọc cho anh** ở `docs/bo-nao/tom-tat/GD<số>-<tên>.md`, bằng lời thường: Lym giờ làm được gì, ví dụ cụ thể, còn thiếu gì. Mẫu: `tom-tat/GD1-lym-la-ai.md`.
+
 Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhật ROADMAP ngay. Đừng đợi tới cuối.
 
 ## Quy tắc
@@ -27,6 +32,7 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
 - **Dữ liệu chat và trí nhớ thật của anh** (`data/characters/…`): chỉ in số lượng, độ dài, cấu trúc. Không in nội dung.
 - **Không gửi email** hay thông tin cá nhân của anh ra dịch vụ ngoài.
 - **Không thêm thư viện** khi chưa hỏi.
+- **Tiết kiệm lượt gọi model.** Anh dùng gói Gemini miễn phí, và chính hạn mức đó anh dùng để chat với Lym mỗi ngày. Bài đo bằng model thật chỉ chạy vài câu để kiểm (ví dụ `--turns 3 --no-judge`), thấy ổn thì dừng. Không tự chạy cả bài 30 lượt hay cả bộ thăm dò; muốn chạy lớn thì hỏi anh trước và nói rõ tốn bao nhiêu lượt. Gặp lỗi 429 (hết hạn mức) thì dừng ngay.
 
 ## Kỹ thuật
 
@@ -35,7 +41,7 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
 | Chạy app | `start.bat` (chạy Electron từ source) |
 | Test | `npm test` (`node --test tests/`). Không gọi mạng, không ghi vào `data/` |
 | Build giao diện | `npm run build` (Vite) |
-| Đánh giá bằng model thật (tốn lượt gọi) | `npm run eval:goodbye`, `npm run eval:persona -- --model gemini-3.1-flash-lite` |
+| Đánh giá bằng model thật (tốn lượt gọi, xem quy tắc tiết kiệm ở trên) | `npm run eval:goodbye`, `npm run eval:persona -- --model gemini-3.1-flash-lite` |
 | Log | `data/logs/app.log` (giờ UTC), `data/logs/metrics.jsonl` |
 
 - **Mã nguồn:**

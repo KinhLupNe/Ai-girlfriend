@@ -115,11 +115,11 @@ test('formatMoodPromptBlock thêm dòng tạm biệt khi isFarewell', () => {
   assert.ok(!formatMoodPromptBlock(m).includes('Anh đang chào tạm biệt'));
 });
 
-test('absenceNote 48h không còn "muốn trách yêu nhẹ một chút"', () => {
+test('absenceNote 48h: dỗi yêu một câu, không hỏi đi đâu, không kể em chờ, không đếm số ngày', () => {
   const decayed = applyTimeDecay({ lastInteractionAt: T0, pleasure: 0, energy: 0.5, affection: 50 }, 'tsundere', T0 + 50 * 3600000);
   assert.ok(!decayed.absenceNote.includes('muốn trách yêu nhẹ một chút'));
   assert.equal(
     decayed.absenceNote,
-    'Đã hơn hai ngày anh mới quay lại; em nhớ anh, có thể trách yêu đúng một câu rồi vui vẻ hỏi han anh.'
+    'Anh vắng mấy ngày mới quay lại; em nhớ anh, có thể dỗi yêu đúng một câu rồi mừng và hỏi thăm anh. Không hỏi anh đi đâu, không kể là em đã chờ.'
   );
 });

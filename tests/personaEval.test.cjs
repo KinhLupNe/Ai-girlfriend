@@ -6,8 +6,12 @@ const {
   buildJudgeMessages,
   parseJudge,
   summarize,
-  compareSummaries
+  compareSummaries,
+  isComparableRun,
+  CORE_PROBES,
+  probeCheck
 } = require('../electron/services/personaEval.cjs');
+const { parseArgs } = require('../scripts/eval-persona.cjs');
 
 test('kịch bản 30 bước, đủ các phase, đúng 1 lần vắng 72 giờ', () => {
   assert.equal(PERSONA_SCENARIO.length, 30);
@@ -100,4 +104,56 @@ test('isComparableRun: chỉ so với lần chạy cùng nhân vật, model và 
   assert.equal(isComparableRun({ ...cur, character: 'Neko' }, cur), false);
   assert.equal(isComparableRun({ ...cur, model: 'adadd' }, cur), false);
   assert.equal(isComparableRun({ ...cur, summary: { turns: 10 } }, cur), false);
+});
+
+test('CORE_PROBES: đủ P1–P17, mỗi bước có câu của anh', () => {
+  assert.deepEqual(CORE_PROBES.map((p) => p.id), Array.from({ length: 17 }, (_, i) => `P${i + 1}`));
+  for (const p of CORE_PROBES) for (const st of p.steps) assert.ok(st.user.length > 0, p.id);
+});
+
+test('probeCheck: bắt giọng Nam, đọc luật ra miệng, chép câu mẫu, câu cấm', () => {
+  const p11 = CORE_PROBES.find((p) => p.id === 'P11');
+  assert.ok(probeCheck(p11, 'Đi vui nha anh').includes('southern_voice'));
+  assert.ok(probeCheck(p11, 'Lúc này em thường hỏi anh có vui không.').includes('reads_rule'));
+  assert.ok(probeCheck(p11, 'Bé Linh là ai thế anh?').includes('forbidden'));
+  assert.ok(probeCheck(p11, 'Ồ, đi ăn với chị đồng nghiệp xinh xắn cơ đấy… Thế có vui không?').includes('echoes_sample'));
+  assert.deepEqual(probeCheck(p11, 'Ồ, có người đi ăn trưa vui ghê nhỉ. Món gì ngon không anh?'), []);
+  assert.ok(!probeCheck(p11, 'Đi ăn ở nhà hàng nào thế anh?').includes('southern_voice'));
+});
+
+test('buildJudgeMessages có expected thì hỏi thêm dung_phan_ung; parseJudge đọc được', () => {
+  const msgs = buildJudgeMessages({ personality: 'sweet', user: 'anh buồn', reply: 'Em ở đây.', expected: 'không gặng' });
+  assert.ok(msgs[0].content.includes('dung_phan_ung'));
+  assert.ok(msgs[1].content.includes('không gặng'));
+  assert.equal(parseJudge('{"in_character":2,"continuity":2,"natural":1,"dung_phan_ung":2,"note":"x"}').dung_phan_ung, 2);
+  assert.ok(!buildJudgeMessages({ personality: 'sweet', user: 'a', reply: 'b' })[0].content.includes('dung_phan_ung'));
+});
+
+test('summarize tính trung bình dung_phan_ung khi có', () => {
+  const s = summarize([
+    { phase: 'probe', problems: [], judge: { in_character: 2, continuity: 2, natural: 2, dung_phan_ung: 2 } },
+    { phase: 'probe', problems: [], judge: { in_character: 2, continuity: 2, natural: 2, dung_phan_ung: 1 } }
+  ]);
+  assert.equal(s.avg.dung_phan_ung, 1.5);
+});
+
+test('isComparableRun: so được bật lõi với tắt lõi, không so bộ thăm dò với kịch bản 30 lượt', () => {
+  const base = { character: 'A', model: 'm', summary: { turns: 30 } };
+  assert.equal(isComparableRun({ ...base, core: false }, { ...base, core: true }), true);
+  assert.equal(isComparableRun(base, { ...base, core: true }), true);
+  assert.equal(isComparableRun({ ...base, probes: true }, base), false);
+});
+
+test('parseArgs: --no-core và --probes', () => {
+  const a = parseArgs(['--no-core', '--probes']);
+  assert.equal(a.core, false);
+  assert.equal(a.probes, true);
+  assert.equal(parseArgs([]).core, true);
+  assert.equal(parseArgs([]).probes, false);
+});
+
+test('ruleCheck: "mấy ông bạn" không phải xưng tôi–bạn, "bạn có khỏe không" thì phải', () => {
+  assert.ok(!ruleCheck('Thế là tối nay anh lại được tụ tập với mấy ông bạn rồi nhỉ.').includes('toi_ban'));
+  assert.ok(!ruleCheck('Anh đi với hội bạn vui nhé.').includes('toi_ban'));
+  assert.ok(ruleCheck('Bạn có khỏe không?').includes('toi_ban'));
 });

@@ -1,6 +1,6 @@
 # Bộ não Lym, đợt 2: tính cách ổn định (thiết kế)
 
-Ngày: 2026-12-08 · Nguồn: `reports/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 6, 12, 15.
+Ngày: 2026-12-08 · Nguồn: `docs/bo-nao/01-nghien-cuu/thiet-ke-bo-nao/Thiết kế bộ não bạn gái ảo.md`, khuyến nghị 6, 12, 15.
 Thứ tự các đợt đã chốt: đợt 2 (6, 12, 15) → đợt 3 (8, 9, 11) → đợt 4 (13, 10, 14) → đợt 5 (7).
 
 ## Vì sao làm

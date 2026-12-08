@@ -5,6 +5,10 @@
 // Table content is a design guess (no tested table exists); the persona eval
 // (npm run eval:persona) is how it gets tuned.
 
+const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
+const personaCore = require('./personaCore.cjs');
+const { detectSituations, selectSituations, buildSituationBlock } = require('./situation.cjs');
+
 const PRESETS = ['tsundere', 'sweet', 'funny'];
 const TIERS = ['new', 'friendly', 'close', 'devoted'];
 const CARD_MAX_CHARS = 600;
@@ -121,13 +125,22 @@ function buildExpressionBlock({ personality = 'tsundere', tierId = 'friendly', s
   ].join('\n');
 }
 
-function buildPersonaCard({ personality = 'tsundere', characterName = 'Lym', tierId = 'friendly', sliders = {} } = {}) {
+// coreText and samples come from the thick core (stage 2.2K) when the preset
+// has one; otherwise the card is exactly as before.
+function buildPersonaCard({
+  personality = 'tsundere',
+  characterName = 'Lym',
+  tierId = 'friendly',
+  sliders = {},
+  coreText = null,
+  samples = null
+} = {}) {
   const p = expressionParts({ personality, tierId, sliders });
   const name = String(characterName || 'Lym').trim().slice(0, NAME_MAX_CHARS) || 'Lym';
-  const [s1, s2] = VOICE_SAMPLES[p.preset];
+  const [s1, s2] = Array.isArray(samples) && samples.length === 2 ? samples : VOICE_SAMPLES[p.preset];
   const card = [
     '[NHẮC VAI — chỉ để em giữ giọng, không đọc ra, không nhắc tới]:',
-    `Em là ${name}, ${CORE[p.preset]}.`,
+    `Em là ${name}, ${coreText || CORE[p.preset]}.`,
     `Lúc này: ${p.tierText}`,
     `Giọng mẫu: "${s1}" / "${s2}"`,
     'Luôn xưng em, gọi anh, 1–3 câu, không giọng trợ lý.'
@@ -136,18 +149,67 @@ function buildPersonaCard({ personality = 'tsundere', characterName = 'Lym', tie
 }
 
 // Everything one turn needs, from the effective config (personality, name,
-// expression sliders) and the current mood (closeness tier).
-function personaForTurn({ cfg = {}, mood = null } = {}) {
+// expression sliders), the current mood (closeness tier, session) and this
+// turn's line. The single entry point for chat, Live and the persona eval.
+// core=false gives exactly the pre-2.2K output (for eval --no-core).
+function personaForTurn({
+  cfg = {},
+  mood = null,
+  userText = '',
+  isGreeting = false,
+  nowTs = Date.now(),
+  selfItems = [],
+  flags = {},
+  core = true,
+  live = false
+} = {}) {
   const personality = cfg.personality;
+  const preset = presetOf(personality);
   const tierId = mood?.relationshipTier?.id;
   const sliders = normalizeSliders(
     { openness: cfg.expressionOpenness, teasing: cfg.expressionTeasing },
     personality
   );
-  return {
+  const out = {
     expressionBlock: buildExpressionBlock({ personality, tierId, sliders }),
-    personaCard: buildPersonaCard({ personality, characterName: cfg.characterName, tierId, sliders })
+    personaCard: buildPersonaCard({ personality, characterName: cfg.characterName, tierId, sliders }),
+    coreBlock: '',
+    situationBlock: '',
+    situationIds: [],
+    poutUsed: false,
+    liveRules: ''
   };
+  if (core === false) return out;
+
+  const name = String(cfg.characterName || 'Lym').trim() || 'Lym';
+  const basePrompt = String(cfg.systemPrompt || PERSONALITY_PROMPTS[preset] || '').replace(/\{\{NAME\}\}/g, name);
+  let picked = [];
+  if (!live && personaCore.hasThickCore(preset)) {
+    const matched = detectSituations({ userText, isGreeting, nowTs, mood, selfItems, flags, characterName: name });
+    const sel = selectSituations({ matched, mood, flags });
+    picked = sel.picked;
+    out.poutUsed = sel.poutUsed;
+  }
+  out.situationIds = picked.map((p) => p.id);
+  out.situationBlock = buildSituationBlock({ personality: preset, picked });
+  out.coreBlock = personaCore.buildCoreBlock({
+    personality: preset,
+    characterName: name,
+    basePrompt,
+    askedAboutHer: out.situationIds.includes('hoi_ve_em')
+  });
+  if (personaCore.hasThickCore(preset)) {
+    out.personaCard = buildPersonaCard({
+      personality,
+      characterName: cfg.characterName,
+      tierId,
+      sliders,
+      coreText: personaCore.cardCoreText(preset),
+      samples: personaCore.pickSamples({ personality: preset, turnIndex: mood?.totalTurns || 0, avoid: out.situationIds })
+    });
+  }
+  if (live) out.liveRules = personaCore.liveRulesBlock(preset);
+  return out;
 }
 
 module.exports = {

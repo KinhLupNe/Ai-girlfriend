@@ -141,14 +141,16 @@ function describeFeeling({ moodLabel = '', emotion = null, warmth = 0 } = {}) {
 
 // ---- Sulking as a state machine — recommendation 11 ----
 // normal → hurt (the turn he says something hurtful) → sulking → reconciling
-// (he apologised) → normal. Never punishing: sulking fades within 12 hours,
-// softens after 3 turns, stops at once if he is sad or tired, and an apology
-// always ends it.
+// (he made up) → normal. Never punishing: sulking fades within 12 hours, stops
+// at once if he is sad or tired, and any way of making up ends it. Since 2.2K
+// it no longer softens by itself after 3 turns: he wanted real anger that lasts
+// until he makes up (spec 7.5). Snapping at her 3 times in a session also
+// starts it (SNAPS_TO_ANGER).
 
 const SULK_MAX_HOURS = 12;
 const SULK_COOLDOWN_MS = 2 * 60 * 60 * 1000;
-const SULK_SOFT_AFTER_TURNS = 3;
-const SULK_SOFT_INTENSITY = 0.3;
+const SNAPS_TO_ANGER = 3;
+const SNAP_MAX_WORDS = 8;
 
 function normalizeText(text) {
   return String(text || '')
@@ -161,12 +163,39 @@ function normalizeText(text) {
     .trim();
 }
 
-const APOLOGY_RE = /\b(?:xin loi|anh sai|sorry|tha loi|dung gian|dung doi|anh hua|lan sau anh khong)\b/;
+const APOLOGY_RE =
+  /\b(?:xin loi|anh sai|sorry|tha loi|dung gian|dung doi|anh hua|lan sau anh khong|thoi ma|anh thuong em|anh khong co y|lam lanh|lam hoa|bot gian)\b/;
 const DISTRESS_RE =
   /\b(?:met qua|buon qua|stress|ap luc|kiet suc|chan nan|muon khoc|co don|that bai|vo dung qua|minh vo dung|anh vo dung)\b/;
 
 const detectApology = (text) => APOLOGY_RE.test(normalizeText(text));
 const detectDistress = (text) => DISTRESS_RE.test(normalizeText(text));
+
+// Snapping at her because he is annoyed at something else ("kệ anh", "biết rồi").
+// Narrow on purpose: short lines only, never a warm line, never an insult (the
+// insult patterns live in moodService and count as hostile instead).
+// Matched WITH diacritics: without them "kể anh" reads as "kệ anh" and "nói mai"
+// as "nói mãi". A line typed without accents is simply not counted.
+const SNAP_PATTERNS = ['kệ anh', 'nói mãi', 'nói hoài', 'đừng hỏi nữa', 'để anh yên', 'lại nữa à'];
+// "biết rồi" only counts at the start of the line: "ừ anh biết rồi" is a plain yes.
+const SNAP_LEADS = ['biết rồi', 'anh biết rồi'];
+
+function normalizeWithDiacritics(text) {
+  return String(text || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function detectSnap(text, { warm = false, hostile = false } = {}) {
+  if (warm || hostile) return false;
+  const norm = normalizeWithDiacritics(text);
+  if (!norm || norm.split(' ').length > SNAP_MAX_WORDS) return false;
+  const padded = ` ${norm} `;
+  if (SNAP_LEADS.some((p) => padded.startsWith(` ${p} `))) return true;
+  return SNAP_PATTERNS.some((p) => padded.includes(` ${p} `));
+}
 
 const NORMAL_RELATION = { state: 'normal', since: 0, intensity: 0, sulkTurns: 0, cooldownUntil: 0 };
 
@@ -185,10 +214,9 @@ function advanceRelation(rel, { hostile = false, apology = false, distressed = f
     if (apology) return { rel: { ...r, state: 'reconciling', since: now, intensity: 0 }, events: ['reconciled'] };
     if (distressed) return { rel: toNormal(now), events: ['sulk_dropped'] };
     const hours = nonNegative((now - Number(r.since)) / 3600000);
-    let intensity = Math.max(0, 1 - hours / SULK_MAX_HOURS);
+    const intensity = Math.max(0, 1 - hours / SULK_MAX_HOURS);
     if (intensity <= 0) return { rel: toNormal(now), events: ['sulk_timeout'] };
     const sulkTurns = (Number(r.sulkTurns) || 0) + 1;
-    if (sulkTurns >= SULK_SOFT_AFTER_TURNS) intensity = Math.min(intensity, SULK_SOFT_INTENSITY);
     return { rel: { ...r, state: 'sulking', intensity, sulkTurns }, events: [] };
   }
 
@@ -203,7 +231,7 @@ function advanceRelation(rel, { hostile = false, apology = false, distressed = f
 
 const SULK_STYLE = {
   tsundere: 'chối là không giận nhưng trả lời cộc hơn, giọng hơi kiêu',
-  sweet: 'hơi tủi, nói nhỏ nhẹ, mong anh dỗ một chút',
+  sweet: 'ít nói hẳn, trả lời ngắn, thỉnh thoảng buông một câu dỗi; không đòi anh dỗ',
   funny: 'dỗi kiểu đùa, cà khịa nhẹ cho anh biết em không vui'
 };
 const SULK_LIMITS =
@@ -212,7 +240,7 @@ const SULK_LIMITS =
 function relationPromptLine(rel, personality = 'tsundere') {
   const state = rel?.state || 'normal';
   if (state === 'reconciling') {
-    return '- Anh vừa xin lỗi em: nhận lời, có thể làm nũng đúng một câu rồi vui vẻ lại như bình thường.';
+    return '- Anh vừa xin lỗi em: nhận lời, có thể làm nũng đúng một câu rồi vui vẻ lại như bình thường; không bắt anh hứa, không nhắc lại chuyện cũ.';
   }
   if (state !== 'hurt' && state !== 'sulking') return '';
   const style = SULK_STYLE[personality] || SULK_STYLE.tsundere;
@@ -258,6 +286,9 @@ module.exports = {
   NORMAL_RELATION,
   detectApology,
   detectDistress,
+  detectSnap,
+  normalizeWithDiacritics,
+  SNAPS_TO_ANGER,
   advanceRelation,
   relationPromptLine,
   daysBetween,
