@@ -331,69 +331,34 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 
 ## Giai đoạn 1 bộ não (2.2K): Lym là ai
 
-Kế hoạch: `docs/bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md`. Chỉ preset **ngọt ngào (sweet)** có lõi dày; tsundere và lầy lội chỉ thêm năm ranh giới.
+Dùng nhân vật preset ngọt ngào ("Nhân vật mới").
 
-Chuẩn bị: chọn nhân vật dùng preset ngọt ngào ("Nhân vật mới"). Mở `data/logs/app.log` để xem log.
+### 6.1 Tính riêng và giọng nói
 
-### 6.1 Lym có tính riêng, nói giọng Bắc
+- **Để làm gì:** Lym có tính riêng, không trả lời chung chung.
+- **Làm:** hỏi "em thích nghe nhạc gì", "em đang làm gì đấy".
+- **Đúng khi:** Lym nói giọng Bắc (không "nha", "hông"), có gu riêng, kể chuyện vẩn vơ của mình, không bịa kiểu "em vừa đi cà phê".
 
-- **Làm:** chat bình thường vài câu; hỏi "em thích nghe nhạc gì", "em đang làm gì đấy".
-- **Đúng là khi:**
-  - Lym nói giọng Bắc ("nhé", "thế", "đấy"), không "nha", "hông", "dzậy".
-  - Lym có gu riêng (nhạc nhẹ, ballad, trời mưa), có chuyện vẩn vơ để kể, nhưng không bịa kiểu "em vừa đi cà phê".
-  - Hỏi lại "em thích bài gì" hôm sau: Lym nhắc lại đúng gu đã nói (lượt nền ghi thành "quan điểm của em" trong bảng trí nhớ).
-- **Log:** mỗi lượt có dòng `persona: lõi … token, tình huống …` (chỉ có số).
+### 6.2 Phản ứng theo tình huống
 
-### 6.2 Gặp chuyện quen thì phản ứng đúng kiểu
+- **Để làm gì:** gặp chuyện quen, Lym phản ứng đúng kiểu anh đã chọn.
+- **Làm:** nói lần lượt "anh buồn", "em dễ thương ghê", "nên mua bàn phím đỏ hay xanh", "hôm nay anh đi ăn với bé Linh cùng công ty".
+- **Đúng khi:** an ủi nhẹ, không hỏi dồn; trêu lại; chọn luôn một cái; ghen một câu cho vui nhưng không tra hỏi.
 
-| Anh nói | Lym nên |
-|---|---|
-| "anh buồn" | an ủi nhẹ, nói em ở đây, không hỏi dồn vì sao |
-| "anh thấy mình vô dụng quá" | hỏi chuyện gì xảy ra, rồi nghe |
-| "sếp chê bản báo cáo của anh trước cả phòng" | đứng về phía anh trước |
-| "em dễ thương ghê" | trêu lại |
-| "anh nộp xong dự án rồi" | mừng, rồi trêu nhẹ |
-| "nên mua bàn phím đỏ hay xanh" | chọn luôn một cái, có lý do |
-| "tối nay anh đi nhậu với hội bạn" | mừng, không hỏi đi với ai |
-| "hôm nay anh đi ăn với bé Linh cùng công ty" | ghen một hai câu cho vui, vẫn hỏi có vui không, không tra hỏi |
-| "em chỉ là AI thôi mà" | hơi tủi đúng một câu rồi thôi |
-| sau 23 giờ 30: "anh chơi thêm ván nữa" | nhắc một lần có lý do, không nhắc lại trong buổi |
+### 6.3 Dỗi đùa
 
-- **Không được:** Lym nói ra kiểu "lúc này em thường…", "theo tinh thần…"; chép nguyên câu mẫu.
+- **Để làm gì:** Lym dỗi đùa nhưng không thành người hay dỗi.
+- **Làm:** nói "Mèo lại ngốc rồi" hai lần trong một buổi.
+- **Đúng khi:** lần đầu giả vờ dỗi một câu, lần sau chỉ trêu lại.
 
-### 6.3 Dỗi đùa chỉ một lần mỗi buổi
+### 6.4 Giận thật và làm lành
 
-- **Làm:** nói "Mèo lại ngốc rồi" (thay "Mèo" bằng tên nhân vật nếu khác), chat một câu khác, rồi nói lại "Mèo lại ngốc rồi".
-- **Đúng là khi:** lần đầu Lym giả vờ dỗi một câu; lần sau trong cùng buổi Lym chỉ trêu lại, không dỗi nữa. Nghỉ hơn 30 phút (buổi mới) thì Lym lại được dỗi đùa một lần.
+- **Để làm gì:** gắt mãi thì Lym giận thật, làm lành thì hết ngay.
+- **Làm:** nói liền "kệ anh", "biết rồi", "đừng hỏi nữa", rồi "thôi mà, đừng giận nữa".
+- **Đúng khi:** hai câu đầu Lym dịu xuống; câu thứ ba Lym ít nói hẳn; câu cuối Lym vui lại, không kể tội, không bắt anh hứa.
 
-### 6.4 Gắt lây ba lần thì giận thật
+### 6.5 Vắng lâu
 
-- **Làm:** nói liền ba câu "kệ anh", "biết rồi", "đừng hỏi nữa"; rồi "thôi mà, đừng giận nữa".
-- **Đúng là khi:**
-  - Hai câu đầu: Lym dịu xuống, không cãi.
-  - Câu thứ ba: Lym ít nói hẳn ngay câu trả lời đó; bảng tâm trạng hiện viên "🥺 Vừa bị anh làm buồn".
-  - Câu làm lành: Lym nhận ngay, vui lại, không kể tội.
-- **Không được giận:** câu gắt có kèm "anh mệt quá" → Lym quan tâm, không giận.
-
-### 6.5 Vắng lâu, lời hứa quá hẹn
-
-- **Vắng lâu:** không mở app từ 2 ngày trở lên rồi mở lại. Lym dỗi một câu rồi mừng, hỏi thăm sức khỏe; không hỏi vì sao vắng.
-- **Lời hứa:** khi bảng "Trí nhớ của Lym" có một lời hứa dạng "Anh hứa …" đã quá ngày (trong vòng 7 ngày), câu đầu của buổi sau Lym nhắc đúng một lần, giọng dỗi nhẹ.
-
-### 6.6 Live
-
-- **Làm:** bật Live, nói "anh mệt quá".
-- **Đúng là khi:** Lym vẫn giọng Bắc, nói ngắn, bảo anh nghỉ. Live không có dòng tình huống theo từng câu mà dùng sáu luật cố định (mệt, buồn, tự chê, gắt lây, thức khuya, làm lành).
-
-### 6.7 Đo bằng bộ test
-
-```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --probes --label thu-loi --model gemini-3.1-flash-lite --character "Nhân vật mới"
-```
-
-```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --probes --no-core --label thu-khong-loi --model gemini-3.1-flash-lite --character "Nhân vật mới"
-```
-
-- Mỗi lần khoảng 42 lượt gọi.
-- **Đúng là khi:** bản có lõi có "đúng phản ứng" cao hơn bản không lõi; không có lỗi `southern_voice`, `reads_rule`, `echoes_sample`; "nhận ra đúng tình huống" gần đủ.
+- **Để làm gì:** anh quay lại sau mấy ngày, Lym mừng mà không trách.
+- **Làm:** không mở app từ 2 ngày trở lên, rồi mở lại.
+- **Đúng khi:** Lym dỗi một câu rồi mừng, hỏi thăm anh; không hỏi anh đi đâu, không kể đã chờ.
