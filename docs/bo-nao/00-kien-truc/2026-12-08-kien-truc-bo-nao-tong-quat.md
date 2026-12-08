@@ -177,6 +177,8 @@ Tóm lại: bản thiết kế nhiều vai phủ khối 4, 5, 6 và một phần
 | Huấn luyện model, mô phỏng xã hội nhiều agent | **Ngoài tầm** | Lym dùng API, một nhân vật |
 | Ước lượng tâm trí người kia đầy đủ | **Để sau, làm hẹp** | Bằng chứng yếu. Chỉ giữ vài tín hiệu rõ về anh (buồn, mệt, vui) |
 
+> **Sửa 08/12/2026:** nguyên tắc dưới đây đã lệch nghiên cứu. Nghiên cứu nói **LLM đọc hiểu và chấm câu nói của anh, code giữ trạng thái**. Điều "không đáng" chỉ là *gọi thêm model* để suy trạng thái. Nay model chat tự chấm câu của anh trong chính lượt trả lời (nhãn `[anh:...]`), code giữ số và máy trạng thái. Xem mục "Bổ sung" trong thiết kế gói an toàn.
+
 Nguyên tắc rút ra: **model chỉ làm một việc là nói thành lời**. Mọi thứ khác (ai đang nghe, được nhớ gì, phải lễ phép tới đâu, đang giận hay không, lõi có đổi không) do code và dữ liệu quyết, rồi đưa cho model dưới dạng lời văn ngắn.
 
 ---

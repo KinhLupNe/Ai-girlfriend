@@ -425,6 +425,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-08: anh chỉ ra Lym đoán câu nói bằng if-else, trái nghiên cứu ("LLM chấm, code giữ trạng thái"). Đổi: model chat tự chấm câu của anh bằng nhãn ẩn `[anh:...]`, không tốn thêm lượt gọi; tình huống, dỗi, giận, làm lành, thẻ hỗ trợ theo nhãn AI; từ khóa chỉ còn làm lưới an toàn. Làm trên `feat/goi-an-toan`, commit `703bee0`.
 - 2026-12-08: 2.2I-AT (gói an toàn nhỏ, giai đoạn 1b) code xong trên `feat/goi-an-toan`. Anh chốt: nghỉ mắt sau 2 giờ, nói lo khi thức khuya 2 đêm liền, thống kê trong Cài đặt. Nhắc ngủ chuyển từ tình huống `thuc_khuya` của sweet sang gói an toàn cho mọi nhân vật. Rà soát tìm ra 2 lỗi nghiêm trọng (câu nói quá bật thẻ; thẻ phụ thuộc model trả lời), đã sửa. 283/283 test qua. Chờ anh thử và đồng ý merge.
 - 2026-12-08: tổ chức lại tài liệu bộ não thành `docs/bo-nao/` và gộp ba kế hoạch (15 khuyến nghị, "nhiều người nghe" A–E, kiến trúc V1–V11) thành một lộ trình theo 9 khối. Thứ tự mới: lõi nhân cách (2.2K) → đợt 4 thu gọn (2.2I) → nhiều người nghe (2.2L); gói an toàn nhỏ độc lập. Bỏ nhận giọng. Bản đợt 4 cũ bị thay.
 - 2026-12-08: 2.2K merge vào `main` (anh thử thấy ổn). Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
