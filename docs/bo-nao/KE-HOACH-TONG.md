@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 1b: gói an toàn nhỏ**, code xong trên nhánh `feat/goi-an-toan` (08/12/2026), chưa merge. [Tóm tắt dễ đọc](tom-tat/GD1b-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md). Trước đó: giai đoạn 1 ✅ đã merge ([tóm tắt](tom-tat/GD1-lym-la-ai.md)) |
+| **Vừa xong** | **Giai đoạn 1b: gói an toàn nhỏ**, đã merge vào `main` (08/12/2026). [Tóm tắt dễ đọc](tom-tat/GD1b-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md). Trước đó: giai đoạn 1 ✅ đã merge ([tóm tắt](tom-tat/GD1-lym-la-ai.md)) |
 | **Bước kế** | Sửa lỗi trí nhớ (model trí nhớ trả 0 mẩu mà vẫn đánh dấu đã đọc), rồi viết kế hoạch **giai đoạn 2: Lym chủ động và biết nhìn lại** để anh duyệt |
-| **Chờ anh** | Thử gói an toàn bằng app thật (hướng dẫn test mục 7), rồi đồng ý merge và push |
+| **Chờ anh** | Duyệt kế hoạch giai đoạn 2 (em viết sau khi sửa lỗi trí nhớ) |
 
 ---
 
@@ -141,7 +141,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 |---|---|---|---|---|
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
-| 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ⏳ code xong, chờ merge |
+| 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
 | 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
@@ -163,7 +163,7 @@ Vì sao thứ tự này:
 | **K4 Trí nhớ** | Lượt nền trích fact kiểu Mem0; fact ghim không bị cắt; ký ức của Lym (lời hứa, biệt danh, chuyện đùa, kỷ niệm); bảng "Lym đang nhớ gì" (đợt 1) |
 | **K5 Trạng thái** | Độ thân tăng theo buổi, độ ấm, cảm xúc nhanh nói bằng lời, dỗi và làm lành, ngày kỷ niệm (đợt 3) |
 | K1 Lõi | Thẻ nhắc vai sát cuối prompt chống trôi vai; cách thể hiện đổi theo độ thân; lịch sử 10 phiên bản (đợt 2) |
-| K2 Ranh giới | Tạm biệt không níu kéo; dỗi có giới hạn, không dỗi khi anh buồn; gói an toàn (nhắc ngủ, nghỉ mắt, thống kê, thẻ hỗ trợ khi có dấu hiệu tự hại; trên nhánh, chờ merge) |
+| K2 Ranh giới | Tạm biệt không níu kéo; dỗi có giới hạn, không dỗi khi anh buồn; gói an toàn (nhắc ngủ, nghỉ mắt, thống kê, thẻ hỗ trợ khi có dấu hiệu tự hại; đã merge) |
 | K7 Ghép ngữ cảnh | System prompt, thẻ nhắc vai, lịch sử: đã là ba lớp, chỉ chưa gọi tên |
 | K8 Nói và soát | Lọc lệnh công cụ giả, ghi lại câu bị cắt (chặng 2.1b) |
 | K9 Vòng chậm | Lượt nền trích fact, nén ký ức, viết lại "Lym hiện tại" |
@@ -213,7 +213,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 1b: Gói an toàn nhỏ ⏳ (code xong, chờ merge)
+### Giai đoạn 1b: Gói an toàn nhỏ ✅ (đã merge 08/12/2026)
 
 **Xây khối:** **K2 Ranh giới** (các luật bảo vệ anh), đụng **K6** (nhận ra chat khuya dài, dấu hiệu tự hại).
 
@@ -238,7 +238,7 @@ Vì sao thứ tự này:
 | 4 | Nối vào chat thường, Live, cửa sổ chính | ✅ |
 | 5 | Thẻ hỗ trợ trong khung chat và HUD, thẻ Sức khỏe trong Cài đặt | ✅ |
 | 6 | Rà soát, sửa (2 lỗi nghiêm trọng, 5 quan trọng), báo cáo | ✅ 283/283 test qua; thử 3 câu model thật đạt |
-| 7 | Anh thử bằng app thật, merge | ⏳ chờ anh |
+| 7 | Anh thử bằng app thật, merge | ✅ đã merge 08/12/2026 |
 
 **Chưa kiểm trên bản giả lập:** dòng HUD và việc tự mở khung chat khi đang đóng. Cần anh thử bằng app thật.
 

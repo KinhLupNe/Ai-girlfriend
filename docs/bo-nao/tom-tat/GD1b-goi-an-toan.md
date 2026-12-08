@@ -1,7 +1,7 @@
 # Tóm tắt giai đoạn 1b: Gói an toàn nhỏ
 
 > Bản dễ đọc cho anh. Chi tiết kỹ thuật ở [báo cáo 2.2I-AT](../10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md).
-> Xong code: 08/12/2026 · Áp dụng cho: **mọi nhân vật** · Trạng thái: chờ anh thử và đồng ý merge.
+> Xong code: 08/12/2026 · Áp dụng cho: **mọi nhân vật** · Trạng thái: đã merge (08/12/2026).
 
 ## Một câu
 
