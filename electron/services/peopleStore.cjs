@@ -1,0 +1,327 @@
+// People shared by every character: <dataDir>/people.json (design 8.1, 19.3,
+// decisions in section 20: one global list, per-character state in
+// `states[charId]`, rememberFacts default true). Atomic writes, never throws
+// on a corrupt file. Kinship rules live in kinGraph.cjs.
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { validateEdge, suggestAddress } = require('./kinGraph.cjs');
+const { normalizeVi } = require('./contextAssembler.cjs');
+
+const EDGE_TYPES = new Set([
+  'parent_of', 'spouse_of', 'sibling_of', 'partner_of',
+  'friend_of', 'colleague_of', 'boss_of', 'neighbor_of', 'other'
+]);
+const KIN_TYPES = new Set(['parent_of', 'spouse_of', 'sibling_of']);
+const SOURCES = new Set(['owner_set', 'owner_said', 'guest_said']);
+const DEFAULT_INTRO = 'bạn gái ảo của anh {name}';
+
+// Same approach as characterStore.writeJsonAtomic (write .tmp, then rename).
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const json = JSON.stringify(data, null, 2);
+  const tmpPath = `${filePath}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, json, 'utf-8');
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    fs.writeFileSync(filePath, json, 'utf-8');
+  }
+}
+
+const str = (v, d = '') => (typeof v === 'string' ? v : d);
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+const shortId = (prefix) => `${prefix}${crypto.randomBytes(4).toString('hex')}`;
+
+function initialCloseness(person) {
+  return person && person.frame === 'younger' ? 25 : 15;
+}
+
+function normalizeState(raw, person) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  return {
+    closeness: Math.max(0, Math.min(100, num(s.closeness, initialCloseness(person)))),
+    stage: [0, 1, 2].includes(s.stage) ? s.stage : 0,
+    sessions: Math.max(0, num(s.sessions)),
+    gainedToday: Math.max(0, num(s.gainedToday)),
+    gainedDay: str(s.gainedDay),
+    lastTalkAt: num(s.lastTalkAt),
+    summary: str(s.summary),
+    introducedAt: num(s.introducedAt)
+  };
+}
+
+function normalizePerson(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const addr = p.address && typeof p.address === 'object' ? p.address : {};
+  const up = addr.upgrade && typeof addr.upgrade === 'object' ? addr.upgrade : null;
+  const consent = p.consent && typeof p.consent === 'object' ? p.consent : {};
+  const states = {};
+  if (p.states && typeof p.states === 'object') {
+    for (const [k, v] of Object.entries(p.states)) states[k] = normalizeState(v, p);
+  }
+  const out = {
+    id: p.id,
+    displayName: str(p.displayName),
+    realName: str(p.realName),
+    aliases: Array.isArray(p.aliases) ? p.aliases.filter((a) => typeof a === 'string' && a.trim()) : [],
+    gender: p.gender === 'm' || p.gender === 'f' ? p.gender : '',
+    deceased: p.deceased === true,
+    frame: str(p.frame, 'stranger') || 'stranger',
+    address: {
+      self: str(addr.self, 'em') || 'em',
+      other: str(addr.other, 'anh') || 'anh',
+      stage: [0, 1, 2].includes(addr.stage) ? addr.stage : 0,
+      upgrade: up ? { self: str(up.self), other: str(up.other) } : null,
+      allowUpgradeOnInvite: addr.allowUpgradeOnInvite === true
+    },
+    addressSetBy: p.addressSetBy === 'owner' ? 'owner' : 'auto',
+    consent: {
+      rememberFacts: consent.rememberFacts !== false,
+      introAs: str(consent.introAs) || DEFAULT_INTRO
+    },
+    states,
+    createdAt: num(p.createdAt),
+    updatedAt: num(p.updatedAt)
+  };
+  if (Number.isFinite(p.birthYear)) out.birthYear = p.birthYear;
+  return out;
+}
+
+function normalizeEdge(raw) {
+  const e = raw && typeof raw === 'object' ? raw : {};
+  const type = EDGE_TYPES.has(e.type) ? e.type : 'other';
+  const source = SOURCES.has(e.source) ? e.source : 'owner_set';
+  const kind = str(e.kind) || 'bio';
+  const until = str(e.until);
+  const kinFamily = KIN_TYPES.has(type) && !until && kind === 'bio';
+  const out = {
+    id: e.id,
+    from: e.from,
+    to: e.to,
+    type,
+    kind,
+    order: e.order === 'from_older' || e.order === 'from_younger' ? e.order : '',
+    source,
+    confidence: e.confidence === 'confirmed' || e.confidence === 'tentative'
+      ? e.confidence
+      : (source === 'owner_set' ? 'confirmed' : 'tentative'),
+    audience: ['owner', 'family', 'anyone'].includes(e.audience) ? e.audience : (kinFamily ? 'family' : 'owner'),
+    since: str(e.since),
+    until,
+    createdAt: num(e.createdAt)
+  };
+  if (typeof e.label === 'string') out.label = e.label;
+  return out;
+}
+
+// Pure: any input -> a valid PeopleDoc. Drops edges that point at nobody.
+function normalizePeopleDoc(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const o = r.owner && typeof r.owner === 'object' ? r.owner : {};
+  const notes = o.publicNotes && typeof o.publicNotes === 'object' ? o.publicNotes : {};
+  const owner = {
+    name: str(o.name).trim(),
+    refWithGuests: str(o.refWithGuests) || 'anh {name}',
+    publicNotes: { family: str(notes.family), anyone: str(notes.anyone) }
+  };
+  if (o.gender === 'm' || o.gender === 'f') owner.gender = o.gender;
+  if (Number.isFinite(o.birthYear)) owner.birthYear = o.birthYear;
+
+  const seen = new Set();
+  const people = [];
+  for (const raw of Array.isArray(r.people) ? r.people : []) {
+    if (!raw || typeof raw.id !== 'string' || !raw.id || seen.has(raw.id)) continue;
+    seen.add(raw.id);
+    people.push(normalizePerson(raw));
+  }
+  const known = (id) => id === 'owner' || id === 'lym' || seen.has(id);
+  const relations = [];
+  const edgeIds = new Set();
+  for (const raw of Array.isArray(r.relations) ? r.relations : []) {
+    if (!raw || typeof raw.id !== 'string' || edgeIds.has(raw.id)) continue;
+    if (typeof raw.from !== 'string' || typeof raw.to !== 'string') continue;
+    if (!known(raw.from) || !known(raw.to) || raw.from === raw.to) continue;
+    edgeIds.add(raw.id);
+    relations.push(normalizeEdge(raw));
+  }
+  return { version: 1, owner, people, relations };
+}
+
+function createPeopleStore({ dataDir, now = Date.now } = {}) {
+  const file = path.join(dataDir, 'people.json');
+
+  function load() {
+    try {
+      if (fs.existsSync(file)) return normalizePeopleDoc(JSON.parse(fs.readFileSync(file, 'utf-8')));
+    } catch {
+      // corrupt file: fall through to an empty doc
+    }
+    return normalizePeopleDoc(null);
+  }
+
+  function save(doc) {
+    writeJsonAtomic(file, doc);
+    return doc;
+  }
+
+  // Auto addresses follow the relations; owner-set ones never change.
+  function refreshAuto(doc) {
+    for (const p of doc.people) {
+      if (p.addressSetBy !== 'auto') continue;
+      const s = suggestAddress(doc, p.id);
+      p.frame = s.frame;
+      p.address.self = s.self;
+      p.address.other = s.other;
+    }
+  }
+
+  function setOwner({ name, publicNotes } = {}) {
+    const doc = load();
+    if (typeof name === 'string') doc.owner.name = name.trim();
+    if (publicNotes && typeof publicNotes === 'object') {
+      if (typeof publicNotes.family === 'string') doc.owner.publicNotes.family = publicNotes.family;
+      if (typeof publicNotes.anyone === 'string') doc.owner.publicNotes.anyone = publicNotes.anyone;
+    }
+    return save(doc);
+  }
+
+  function upsertPerson(partial = {}) {
+    const doc = load();
+    const t = now();
+    const idx = typeof partial.id === 'string' ? doc.people.findIndex((p) => p.id === partial.id) : -1;
+    const base = idx >= 0 ? doc.people[idx] : normalizePerson({ id: partial.id || shortId('p_'), createdAt: t });
+    const merged = { ...base };
+    for (const k of ['displayName', 'realName', 'aliases', 'gender', 'birthYear', 'deceased']) {
+      if (partial[k] !== undefined) merged[k] = partial[k];
+    }
+    if (partial.consent) merged.consent = { ...base.consent, ...partial.consent };
+    if (partial.address) merged.address = { ...base.address, ...partial.address };
+    if (partial.frame !== undefined) merged.frame = partial.frame;
+    merged.id = base.id;
+    merged.createdAt = base.createdAt;
+    merged.updatedAt = t;
+    merged.states = base.states;
+    merged.addressSetBy = base.addressSetBy;
+
+    const ownerSet = partial.frame !== undefined || partial.address !== undefined;
+    if (ownerSet) merged.addressSetBy = 'owner';
+    const person = normalizePerson(merged);
+    if (idx >= 0) doc.people[idx] = person; else doc.people.push(person);
+
+    // Fill what the caller did not provide from the kin graph.
+    const s = suggestAddress(doc, person.id);
+    if (person.addressSetBy === 'auto' || partial.frame === undefined) {
+      if (person.addressSetBy === 'auto' || idx < 0) person.frame = s.frame;
+    }
+    if (person.addressSetBy === 'auto' || !(partial.address && partial.address.self !== undefined)) {
+      if (person.addressSetBy === 'auto' || idx < 0) person.address.self = s.self;
+    }
+    if (person.addressSetBy === 'auto' || !(partial.address && partial.address.other !== undefined)) {
+      if (person.addressSetBy === 'auto' || idx < 0) person.address.other = s.other;
+    }
+    save(doc);
+    return person;
+  }
+
+  function deletePerson(id) {
+    const doc = load();
+    doc.people = doc.people.filter((p) => p.id !== id);
+    doc.relations = doc.relations.filter((e) => e.from !== id && e.to !== id);
+    refreshAuto(doc);
+    save(doc);
+  }
+
+  function addRelation(input = {}) {
+    const doc = load();
+    if (!EDGE_TYPES.has(input.type)) return { ok: false, reason: 'bad_type' };
+    const edge = normalizeEdge({
+      ...input,
+      id: shortId('r_'),
+      createdAt: now()
+    });
+    edge.from = input.from;
+    edge.to = input.to;
+    const v = validateEdge(doc, edge);
+    if (!v.ok) return { ok: false, reason: v.reason };
+    doc.relations.push(edge);
+    refreshAuto(doc);
+    save(doc);
+    return { ok: true, edge };
+  }
+
+  function removeRelation(id) {
+    const doc = load();
+    const before = doc.relations.length;
+    doc.relations = doc.relations.filter((e) => e.id !== id);
+    if (doc.relations.length === before) return;
+    refreshAuto(doc);
+    save(doc);
+  }
+
+  function confirmRelation(id) {
+    const doc = load();
+    const edge = doc.relations.find((e) => e.id === id);
+    if (!edge) return { ok: false, reason: 'not_found' };
+    if (edge.confidence === 'confirmed') return { ok: true, edge };
+    // Validate against the doc without the edge itself (it would collide with itself).
+    const without = { ...doc, relations: doc.relations.filter((e) => e.id !== id) };
+    const v = validateEdge(without, edge);
+    if (!v.ok) return { ok: false, reason: v.reason };
+    edge.confidence = 'confirmed';
+    refreshAuto(doc);
+    save(doc);
+    return { ok: true, edge };
+  }
+
+  function resolveAlias(text) {
+    const squash = (s) => normalizeVi(s).replace(/[^a-z0-9]+/g, ' ').trim();
+    const hay = ` ${squash(text)} `;
+    if (hay.trim() === '') return null;
+    let best = 0;
+    let winners = new Set();
+    for (const p of load().people) {
+      let mine = 0;
+      for (const phrase of [...p.aliases, p.displayName]) {
+        const n = squash(phrase);
+        if (n && hay.includes(` ${n} `) && n.length > mine) mine = n.length;
+      }
+      if (!mine) continue;
+      if (mine > best) { best = mine; winners = new Set([p.id]); } else if (mine === best) winners.add(p.id);
+    }
+    return winners.size === 1 ? [...winners][0] : null;
+  }
+
+  function stateFor(personId, charId) {
+    const p = load().people.find((x) => x.id === personId) || null;
+    return normalizeState(p && p.states ? p.states[charId] : null, p);
+  }
+
+  function patchState(personId, charId, patch) {
+    const doc = load();
+    const p = doc.people.find((x) => x.id === personId);
+    if (!p) return;
+    p.states[charId] = { ...normalizeState(p.states[charId], p), ...patch };
+    p.updatedAt = now();
+    save(doc);
+  }
+
+  function setStage(personId, charId, stage) {
+    if (![0, 1, 2].includes(stage)) return;
+    patchState(personId, charId, { stage });
+  }
+
+  function markIntroduced(personId, charId) {
+    if (stateFor(personId, charId).introducedAt) return;
+    patchState(personId, charId, { introducedAt: now() });
+  }
+
+  return {
+    load, setOwner, upsertPerson, deletePerson,
+    addRelation, removeRelation, confirmRelation,
+    resolveAlias, stateFor, setStage, markIntroduced
+  };
+}
+
+module.exports = { createPeopleStore, normalizePeopleDoc };

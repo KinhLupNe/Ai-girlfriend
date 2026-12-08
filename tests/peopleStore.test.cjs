@@ -1,0 +1,179 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { makeTempDir } = require('./helpers.cjs');
+const { createPeopleStore, normalizePeopleDoc } = require('../electron/services/peopleStore.cjs');
+
+function setup(now) {
+  const dataDir = makeTempDir();
+  const store = createPeopleStore({ dataDir, now });
+  return { dataDir, store, file: path.join(dataDir, 'people.json') };
+}
+
+const edge = (over) => ({ from: 'p_a', to: 'owner', type: 'parent_of', ...over });
+
+test('empty doc is normalized', () => {
+  const { store } = setup();
+  const doc = store.load();
+  assert.equal(doc.version, 1);
+  assert.equal(doc.owner.name, '');
+  assert.deepEqual(doc.people, []);
+  assert.deepEqual(doc.relations, []);
+  assert.deepEqual(normalizePeopleDoc(null).people, []);
+});
+
+test('upsertPerson creates p_ id and defaults', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'mẹ anh', aliases: ['mẹ'] });
+  assert.match(p.id, /^p_/);
+  assert.equal(p.consent.rememberFacts, true);
+  assert.equal(p.consent.introAs, 'bạn gái ảo của anh {name}');
+  assert.equal(p.frame, 'stranger');
+  assert.equal(store.load().people.length, 1);
+});
+
+test('relation changes re-suggest auto address', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'mẹ anh', aliases: ['mẹ'], gender: 'f' });
+  const r = store.addRelation({ from: p.id, to: 'owner', type: 'parent_of' });
+  assert.equal(r.ok, true);
+  assert.equal(r.edge.confidence, 'confirmed');
+  assert.equal(r.edge.source, 'owner_set');
+  assert.equal(r.edge.audience, 'family');
+  const again = store.upsertPerson({ id: p.id, displayName: 'mẹ anh' });
+  assert.equal(again.frame, 'elder');
+  assert.equal(again.address.other, 'bác');
+  assert.equal(again.address.self, 'cháu');
+});
+
+test('explicit address is not overwritten by relations', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'mẹ', address: { self: 'con', other: 'mẹ' }, frame: 'elder' });
+  assert.equal(p.addressSetBy, 'owner');
+  store.addRelation({ from: p.id, to: 'owner', type: 'parent_of' });
+  const got = store.load().people[0];
+  assert.equal(got.address.other, 'mẹ');
+  assert.equal(got.address.self, 'con');
+});
+
+test('addRelation defaults: non-owner source tentative, non-kin audience owner', () => {
+  const { store } = setup();
+  const a = store.upsertPerson({ displayName: 'A' });
+  const r = store.addRelation({ from: a.id, to: 'owner', type: 'parent_of', source: 'guest_said' });
+  assert.equal(r.edge.confidence, 'tentative');
+  assert.equal(r.edge.audience, 'family');
+  const f = store.addRelation({ from: a.id, to: 'owner', type: 'friend_of' });
+  assert.equal(f.edge.audience, 'owner');
+  const d = store.addRelation({ from: a.id, to: 'owner', type: 'spouse_of', until: '2020' });
+  assert.equal(d.edge.audience, 'owner');
+  const s = store.addRelation({ from: a.id, to: 'owner', type: 'parent_of', kind: 'step' });
+  assert.equal(s.edge.audience, 'owner');
+});
+
+test('resolveAlias matches whole phrases, with and without diacritics', () => {
+  const { store } = setup();
+  const m = store.upsertPerson({ displayName: 'mẹ anh', aliases: ['mẹ'] });
+  assert.equal(store.resolveAlias('em chao me anh di'), m.id);
+  assert.equal(store.resolveAlias('em chào mẹ ạ'), m.id);
+  assert.equal(store.resolveAlias('hom nay troi dep'), null);
+  assert.equal(store.resolveAlias('emmerald'), null);
+});
+
+test('resolveAlias prefers longest, null on ties between people', () => {
+  const { store } = setup();
+  const a = store.upsertPerson({ displayName: 'Hùng', aliases: ['Hùng'] });
+  const b = store.upsertPerson({ displayName: 'anh Hùng sếp', aliases: ['anh Hùng sếp'] });
+  assert.equal(store.resolveAlias('chào anh Hùng sếp nhé'), b.id);
+  assert.equal(store.resolveAlias('chào Hùng'), a.id);
+  const { store: s2 } = setup();
+  s2.upsertPerson({ displayName: 'x', aliases: ['anh Hùng'] });
+  s2.upsertPerson({ displayName: 'y', aliases: ['anh Hùng'] });
+  assert.equal(s2.resolveAlias('anh Hùng'), null);
+});
+
+test('addRelation rejects cycle and leaves file untouched', () => {
+  const { store, file } = setup();
+  const a = store.upsertPerson({ displayName: 'A' });
+  assert.equal(store.addRelation({ from: a.id, to: 'owner', type: 'parent_of' }).ok, true);
+  const before = fs.readFileSync(file, 'utf-8');
+  const r = store.addRelation({ from: 'owner', to: a.id, type: 'parent_of' });
+  assert.deepEqual(r, { ok: false, reason: 'ancestor_cycle' });
+  assert.equal(fs.readFileSync(file, 'utf-8'), before);
+});
+
+test('confirmRelation validates without the edge itself', () => {
+  const { store } = setup();
+  const a = store.upsertPerson({ displayName: 'A' });
+  const r = store.addRelation({ from: a.id, to: 'owner', type: 'parent_of', source: 'guest_said' });
+  assert.equal(r.edge.confidence, 'tentative');
+  const c = store.confirmRelation(r.edge.id);
+  assert.equal(c.ok, true);
+  assert.equal(store.load().relations[0].confidence, 'confirmed');
+  assert.equal(store.confirmRelation('r_nope').ok, false);
+
+  // a tentative cycle edge cannot be confirmed
+  const t = store.addRelation({ from: 'owner', to: a.id, type: 'parent_of', source: 'guest_said' });
+  assert.equal(t.ok, false);
+  const { store: s2 } = setup();
+  const b = s2.upsertPerson({ displayName: 'B' });
+  const e1 = s2.addRelation({ from: b.id, to: 'owner', type: 'parent_of', source: 'guest_said' });
+  const e2 = s2.addRelation({ from: 'owner', to: b.id, type: 'parent_of', source: 'guest_said' });
+  assert.equal(e1.ok && e2.ok, true);
+  assert.equal(s2.confirmRelation(e1.edge.id).ok, true);
+  assert.deepEqual(s2.confirmRelation(e2.edge.id), { ok: false, reason: 'ancestor_cycle' });
+  assert.equal(s2.load().relations.find((e) => e.id === e2.edge.id).confidence, 'tentative');
+});
+
+test('removeRelation and deletePerson drop edges', () => {
+  const { store } = setup();
+  const a = store.upsertPerson({ displayName: 'A' });
+  const b = store.upsertPerson({ displayName: 'B' });
+  const r1 = store.addRelation({ from: a.id, to: 'owner', type: 'parent_of' });
+  store.addRelation({ from: b.id, to: 'owner', type: 'parent_of' });
+  store.addRelation({ from: a.id, to: b.id, type: 'spouse_of' });
+  store.removeRelation(r1.edge.id);
+  assert.equal(store.load().relations.length, 2);
+  store.deletePerson(a.id);
+  const doc = store.load();
+  assert.equal(doc.people.length, 1);
+  assert.equal(doc.relations.length, 1);
+  assert.equal(doc.relations[0].from, b.id);
+});
+
+test('state defaults, stage, introduced', () => {
+  const { store } = setup(() => 1234);
+  assert.equal(store.stateFor('p_x', 'lym').closeness, 15);
+  const y = store.upsertPerson({ displayName: 'em', frame: 'younger' });
+  assert.equal(store.stateFor(y.id, 'lym').closeness, 25);
+  store.setStage(y.id, 'lym', 1);
+  store.markIntroduced(y.id, 'lym');
+  const st = store.stateFor(y.id, 'lym');
+  assert.equal(st.stage, 1);
+  assert.equal(st.introducedAt, 1234);
+  assert.equal(store.stateFor(y.id, 'other').introducedAt, 0);
+  assert.equal(store.load().people[0].states.lym.introducedAt, 1234);
+});
+
+test('setOwner merges name and notes', () => {
+  const { store } = setup();
+  const d = store.setOwner({ name: ' Minh ', publicNotes: { family: 'f' } });
+  assert.equal(d.owner.name, 'Minh');
+  assert.equal(d.owner.publicNotes.family, 'f');
+  assert.equal(d.owner.publicNotes.anyone, '');
+});
+
+test('corrupt file loads as empty doc without throwing', () => {
+  const { store, file } = setup();
+  fs.writeFileSync(file, '{not json', 'utf-8');
+  const doc = store.load();
+  assert.deepEqual(doc.people, []);
+});
+
+test('files are written only inside dataDir', () => {
+  const { store, dataDir } = setup();
+  const a = store.upsertPerson({ displayName: 'A' });
+  store.addRelation({ from: a.id, to: 'owner', type: 'friend_of' });
+  const files = fs.readdirSync(dataDir);
+  assert.deepEqual(files, ['people.json']);
+});
