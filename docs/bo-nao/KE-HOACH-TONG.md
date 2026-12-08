@@ -17,8 +17,8 @@
 | | |
 |---|---|
 | **Vừa xong** | **Giai đoạn 1b: gói an toàn nhỏ**, đã merge vào `main` (08/12/2026). [Tóm tắt dễ đọc](tom-tat/GD1b-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md). Trước đó: giai đoạn 1 ✅ đã merge ([tóm tắt](tom-tat/GD1-lym-la-ai.md)) |
-| **Bước kế** | Sửa lỗi trí nhớ (model trí nhớ trả 0 mẩu mà vẫn đánh dấu đã đọc), rồi viết kế hoạch **giai đoạn 2: Lym chủ động và biết nhìn lại** để anh duyệt |
-| **Chờ anh** | Duyệt kế hoạch giai đoạn 2 (em viết sau khi sửa lỗi trí nhớ) |
+| **Bước kế** | **Giai đoạn 2: Lym chủ động và biết nhìn lại.** [Thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) và [kế hoạch](40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) đã viết, chờ anh duyệt rồi mới code |
+| **Chờ anh** | Duyệt kế hoạch giai đoạn 2 |
 
 ---
 
@@ -142,7 +142,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
-| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ⬜ |
+| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | 📝 kế hoạch chờ duyệt |
 | 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
@@ -246,7 +246,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 2: Lym chủ động và biết nhìn lại ⬜
+### Giai đoạn 2: Lym chủ động và biết nhìn lại 📝 (kế hoạch chờ duyệt)
 
 **Xây khối:** **K9 Vòng chậm**, đụng **K6** (biết anh đang rảnh hay bận).
 
@@ -262,7 +262,9 @@ Vì sao thứ tự này:
 
 **Cần anh:** quyết Lym được nhắn bao thường xuyên; duyệt các nhận định khi chúng xuất hiện.
 
-**Tài liệu:** [bản đợt 4 cũ](40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md) (bị thay, sẽ viết lại trên lõi mới).
+**Thêm vào (08/12/2026):** sửa lỗi trí nhớ bỏ sót trước, vì nhắc chuyện cũ và tự ngẫm đều dựa vào trí nhớ.
+
+**Tài liệu:** [thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) (7 task), chờ anh duyệt.
 
 ---
 
