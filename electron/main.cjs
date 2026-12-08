@@ -164,7 +164,7 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // idle loop is told when to ask next (stage 2.2I addendum).
 // Turn traces for the "luồng xử lý" window (stage 2.3c): each step of a turn,
 // which model answered, what failed. Kept on this machine only.
-const { createTurnTraceStore, redactTrace, shortModel, shortError } = require('./services/turnTrace.cjs');
+const { createTurnTraceStore, redactTrace, shortModel, shortError, proactiveSummary } = require('./services/turnTrace.cjs');
 let traceWindow = null;
 const turnTraces = createTurnTraceStore({
   filePath: path.join(telemetry.getLogDir(), 'turn-traces.json'),
@@ -2006,6 +2006,14 @@ function registerIpcHandlers() {
       const fullscreen = await require('./services/busyCheck.cjs').foregroundFullscreen({ pid: process.pid });
       check = proactive.canSpeak({ ...base, fullscreen });
     }
+    // The trace window shows the latest check, allowed or not (2.3c).
+    turnTraces.setProactiveStatus({
+      ok: Boolean(check.ok),
+      reason: check.reason,
+      mode: check.mode || proactive.modeOf(state, nowTs, cfg),
+      followUpIndex: check.followUpIndex || 0,
+      nextDelayMs
+    });
     if (!check.ok) {
       if (check.reason === 'chat_over' || check.reason === 'followups_done') {
         // He went quiet for good: the chat is over, back to the normal pace.
@@ -2035,19 +2043,31 @@ function registerIpcHandlers() {
         });
     const controller = new AbortController();
     proactiveController = controller;
+    turnTraces.start({ kind: 'proactive', turnId: nowTs, title: 'Lym tự nhắn' });
+    turnTraces.stage(nowTs, 'proactive', {
+      state: 'done',
+      summary: proactiveSummary({ mode: check.mode, followUpIndex: check.followUpIndex, topics }),
+      detail: { topics: topics.map((t) => `(${t.kind}) ${t.text}`) }
+    });
     try {
       const result = await llmService.streamChatTurn({
         turnId: nowTs,
         payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
-        signal: controller.signal
+        signal: controller.signal,
+        trace: { stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch) }
       });
       if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
         telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
+        turnTraces.stage(nowTs, 'screen', { state: 'error', error: 'anh vừa nói, bỏ tin này' });
+        turnTraces.finish(nowTs);
         return { spoke: false, reason: 'user_spoke', nextDelayMs };
       }
       if (result.proactiveSilent) {
         telemetry.recordEvent('proactive', 'model chọn im', 'info');
+        turnTraces.stage(nowTs, 'screen', { state: 'done', summary: 'không hiện (Lym chọn im)' });
+        turnTraces.stage(nowTs, 'voice', { state: 'done', summary: 'không đọc' });
+        turnTraces.finish(nowTs);
         // A silent company line or follow-up still uses its slot: it costs a
         // model call, and the follow-up must not be retried every minute.
         if (check.mode === 'buddy' || check.mode === 'followup') {
@@ -2061,11 +2081,16 @@ function registerIpcHandlers() {
       store.write(state);
       nextDelayMs = proactive.nextDelayFor(state, cfg, nowTs);
       telemetry.recordEvent('proactive', `nói (${check.mode}, ${topics.length} chuyện ứng viên)`, 'info');
+      turnTraces.finish(nowTs);
       broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       return { spoke: true, turn: result, nextDelayMs, mode: proactive.modeOf(state, nowTs, cfg) };
     } catch (err) {
-      if (controller.signal.aborted || err?.name === 'AbortError') return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      if (controller.signal.aborted || err?.name === 'AbortError') {
+        turnTraces.finish(nowTs, { aborted: true });
+        return { spoke: false, reason: 'user_spoke', nextDelayMs };
+      }
+      turnTraces.finish(nowTs, { error: shortError(err.message) });
       telemetry.recordError({ module: 'proactive', message: err.message });
       return { spoke: false, reason: 'error', nextDelayMs };
     } finally {

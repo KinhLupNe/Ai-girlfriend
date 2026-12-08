@@ -106,6 +106,14 @@ function describeModelOutcome(outcome, events = [], err = null) {
   return { model: answered, summary: steps.join(' → '), error: '' };
 }
 
+// One line for a proactive message: which kind, which follow-up of three.
+const PROACTIVE_KIND = { normal: 'tự bắt chuyện', callback: 'hẹn lại', buddy: 'ngồi cùng' };
+function proactiveSummary({ mode = 'normal', followUpIndex = 0, topics = [] } = {}) {
+  const head = mode === 'followup' ? `followup lần ${followUpIndex || 1}/3` : PROACTIVE_KIND[mode] || mode;
+  const n = Array.isArray(topics) ? topics.length : 0;
+  return n ? `${head} · ${n} chuyện ứng viên` : head;
+}
+
 function createTurnTraceStore({
   filePath = null,
   max = DEFAULT_MAX,
@@ -248,4 +256,13 @@ function createTurnTraceStore({
   };
 }
 
-module.exports = { STAGES, createTurnTraceStore, redactTrace, shortModel, shortError, contextSections, describeModelOutcome };
+module.exports = {
+  STAGES,
+  createTurnTraceStore,
+  redactTrace,
+  shortModel,
+  shortError,
+  contextSections,
+  describeModelOutcome,
+  proactiveSummary
+};

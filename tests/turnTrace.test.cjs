@@ -141,3 +141,15 @@ test('mở lại app: lượt cũ đọc từ file không bị nhận nhầm the
   again.stage(1, 'split', { state: 'done', summary: '2 tin' });
   assert.equal(again.get(fresh).stages.split.summary, '2 tin');
 });
+
+test('lượt chủ động: dòng tóm tắt ghi kiểu và lần mấy trên 3; lần kiểm chủ động không tạo lượt mới', () => {
+  const { proactiveSummary } = require('../electron/services/turnTrace.cjs');
+  assert.equal(proactiveSummary({ mode: 'followup', followUpIndex: 2, topics: [{}, {}] }), 'followup lần 2/3 · 2 chuyện ứng viên');
+  assert.equal(proactiveSummary({ mode: 'buddy', topics: [] }), 'ngồi cùng');
+  assert.equal(proactiveSummary({ mode: 'normal', topics: [{}] }), 'tự bắt chuyện · 1 chuyện ứng viên');
+  const { store } = clockStore();
+  store.setProactiveStatus({ ok: false, reason: 'chat_wait', mode: 'chat' });
+  store.setProactiveStatus({ ok: true, reason: 'ok', mode: 'followup', followUpIndex: 1 });
+  assert.equal(store.list().length, 0);
+  assert.equal(store.proactiveStatus().mode, 'followup');
+});
