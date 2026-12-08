@@ -569,6 +569,7 @@ function populateForm(cfg) {
   $('cfg-tools-shell-enabled').checked = Boolean(config.toolsShellEnabled);
   $('cfg-tools-shell-safeguard').checked = config.toolsShellSafeGuard !== false;
   $('cfg-tools-shell-confirm').checked = config.toolsShellConfirm !== false;
+  $('cfg-action-decision').checked = config.actionDecisionEnabled !== false;
   $('cfg-tools-web-enabled').checked = config.toolsWebEnabled !== false;
   $('cfg-tools-opera-ext-enabled').checked = Boolean(config.toolsOperaExtEnabled);
   $('cfg-opera-bridge-port').value = config.operaBridgePort || 17325;
@@ -1012,6 +1013,7 @@ function gatherForm() {
     toolsShellEnabled: $('cfg-tools-shell-enabled').checked,
     toolsShellSafeGuard: $('cfg-tools-shell-safeguard').checked,
     toolsShellConfirm: $('cfg-tools-shell-confirm').checked,
+    actionDecisionEnabled: $('cfg-action-decision').checked,
     toolsWebEnabled: $('cfg-tools-web-enabled').checked,
     toolsOperaExtEnabled: $('cfg-tools-opera-ext-enabled').checked,
     operaBridgePort: Math.max(

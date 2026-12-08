@@ -15,12 +15,12 @@ function clockStore(over = {}) {
   return { store, tick: (ms) => (t += ms) };
 }
 
-test('các bước: 9 bước của lượt chat cộng 3 bước của lượt ghi nhớ, chia luồng chính và nhánh song song', () => {
+test('các bước: 10 bước của lượt chat cộng 3 bước của lượt ghi nhớ, chia luồng chính và nhánh song song', () => {
   assert.deepEqual(
     STAGES.map((s) => s.id),
-    ['user_text', 'proactive', 'context', 'chat_model', 'split', 'voice', 'screen', 'appraisal', 'mood_proactive', 'mem_extract', 'mem_consolidate', 'mem_reflect']
+    ['user_text', 'proactive', 'context', 'chat_model', 'split', 'voice', 'screen', 'appraisal', 'mood_proactive', 'action_decision', 'mem_extract', 'mem_consolidate', 'mem_reflect']
   );
-  assert.deepEqual(STAGES.filter((s) => s.lane === 'side').map((s) => s.id), ['appraisal', 'mood_proactive']);
+  assert.deepEqual(STAGES.filter((s) => s.lane === 'side').map((s) => s.id), ['appraisal', 'mood_proactive', 'action_decision']);
 });
 
 test('một bước chuyển đang chờ → xong thì có thời gian bắt đầu và kết thúc', () => {

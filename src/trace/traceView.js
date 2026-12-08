@@ -10,6 +10,7 @@ export const STAGE_LIST = [
   { id: 'screen', label: 'màn hình', lane: 'main' },
   { id: 'appraisal', label: 'chấm câu', lane: 'side' },
   { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' },
+  { id: 'action_decision', label: 'quyết việc', lane: 'side' },
   { id: 'mem_extract', label: 'trích ký ức', lane: 'main' },
   { id: 'mem_consolidate', label: 'nén tin cũ', lane: 'main' },
   { id: 'mem_reflect', label: 'tự ngẫm', lane: 'main' }
@@ -18,10 +19,10 @@ const MEM_IDS = new Set(['mem_extract', 'mem_consolidate', 'mem_reflect']);
 
 const HIDDEN_BY_KIND = {
   chat: new Set(['proactive']),
-  proactive: new Set(['user_text', 'appraisal', 'mood_proactive']),
-  greeting: new Set(['user_text', 'proactive', 'appraisal', 'mood_proactive']),
+  proactive: new Set(['user_text', 'appraisal', 'mood_proactive', 'action_decision']),
+  greeting: new Set(['user_text', 'proactive', 'appraisal', 'mood_proactive', 'action_decision']),
   // A spoken Live turn: his speech → the Live model → its voice (2.3c, 09/12/2026).
-  live: new Set(['proactive', 'context', 'split', 'screen'])
+  live: new Set(['proactive', 'context', 'split', 'screen', 'action_decision'])
 };
 
 const LABEL_BY_KIND = { live: { user_text: 'câu anh nói', chat_model: 'model Live', voice: 'giọng' } };

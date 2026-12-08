@@ -172,7 +172,8 @@ const {
   proactiveSummary,
   attemptLine,
   memorySummary,
-  memoryChangeLines
+  memoryChangeLines,
+  decisionSummary
 } = require('./services/turnTrace.cjs');
 let traceWindow = null;
 const turnTraces = createTurnTraceStore({
@@ -1630,6 +1631,19 @@ function registerIpcHandlers() {
           onTrace: (info) => traceAppraisal(turnId, info)
         });
 
+    // 2.2M (ý số 8): Gemini Decision 1 reads whether he asked for a job, in
+    // parallel with the reply; the turn only acts on it when it matters.
+    let actionDecisionPromise = null;
+    if (!payload.isGreeting && cfg.actionDecisionEnabled !== false && String(payload.text || '').trim()) {
+      turnTraces.stage(turnId, 'action_decision', { state: 'running' });
+      actionDecisionPromise = require('./services/decisionService.cjs')
+        .decideAction({ cfg, history: memoryStore.loadMemory().recentMessages || [], userText: payload.text || '' })
+        .then((d) => {
+          turnTraces.stage(turnId, 'action_decision', d ? { state: 'done', model: 'gemini-decision-1', summary: decisionSummary(d) } : { state: 'error', error: decisionSummary(null) });
+          return d;
+        });
+    }
+
     // One automatic retry when the model servers are overloaded or slow, but
     // only if nothing was shown or done yet (no text streamed, no tool run).
     const llmErrors = require('./services/llmErrors.cjs');
@@ -1666,6 +1680,7 @@ function registerIpcHandlers() {
           }
         },
         appraisalPromise,
+        actionDecisionPromise,
         trace: {
           startedAt: turnTraces.get(turnId)?.startedAt,
           stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch),
