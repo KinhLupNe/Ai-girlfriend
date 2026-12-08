@@ -34,22 +34,22 @@ test('tách tin cho giao diện: theo dòng, bỏ dòng trống, tối đa 3', a
   const { splitTins, tinDelayMs } = await import('../src/chat/tinPacing.js');
   assert.deepEqual(splitTins('a\n\n b \nc\nd'), ['a', 'b', 'c d']);
   assert.deepEqual(splitTins(''), []);
-  assert.equal(tinDelayMs('ab'), 700 + 60);
-  assert.equal(tinDelayMs('x'.repeat(500)), 2500);
+  assert.equal(tinDelayMs('ab', () => 0), 300 + 50 + 700);
+  assert.ok(tinDelayMs('x'.repeat(500), () => 0.99) <= 4000);
 });
 
 test('hiện tin lần lượt: tin đầu ngay, tin sau chờ theo độ dài tin trước, giữa chừng có "đang gõ"', async () => {
   const { TinRevealer, tinDelayMs } = await import('../src/chat/tinPacing.js');
   const clock = fakeClock();
   const renders = [];
-  const r = new TinRevealer({ onRender: (tins, meta) => renders.push([tins.length, meta.typing]), ...clock });
+  const r = new TinRevealer({ onRender: (tins, meta) => renders.push([tins.length, meta.typing]), rand: () => 0, ...clock });
   r.update('Chán hả\nĐể em kể anh nghe cái này\nAnh có nuôi mèo không?');
   assert.deepEqual(renders.at(-1), [1, true]);
-  clock.advance(tinDelayMs('Chán hả') - 1);
+  clock.advance(tinDelayMs('Chán hả', () => 0) - 1);
   assert.deepEqual(renders.at(-1), [1, true]);
   clock.advance(1);
   assert.deepEqual(renders.at(-1), [2, true]);
-  clock.advance(tinDelayMs('Để em kể anh nghe cái này'));
+  clock.advance(tinDelayMs('Để em kể anh nghe cái này', () => 0));
   assert.deepEqual(renders.at(-1), [3, false]);
   assert.equal(r.done, true);
 });

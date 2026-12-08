@@ -709,7 +709,7 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 - **Để làm gì:** anh rủ tán gẫu thì Lym nói như người nhắn tin thật: nhắn 2–3 tin liền, tự kể chuyện của mình, hỏi cụ thể; anh im thì Lym bắt chuyện lại vài lần rồi thôi.
 - **Làm:** gõ "chán quá em nói chuyện với anh đi", nói qua lại 1–2 câu, rồi im (vẫn ngồi máy, không gõ, không dùng chuột) khoảng 10 phút.
 - **Đúng khi:**
-  - Mỗi lượt Lym hiện 1–3 khung riêng, khung sau hiện sau khung trước khoảng 1–2 giây, giữa chừng có "đang gõ…". Giọng đọc theo đúng thứ tự.
+  - Mỗi lượt Lym hiện 1–3 khung riêng. Bật giọng: Lym đọc xong tin trước, nghỉ ngẫu nhiên 1–2,5 giây (hiện "đang gõ…"), rồi tin sau mới hiện và được đọc; đọc đủ từ tin đầu tới tin cuối. Tắt giọng: tin sau hiện sau khoảng 1–4 giây.
   - Lym tự kể một chuyện cụ thể của mình rồi mới hỏi, ví dụ "Chán hả, để em kể anh nghe cái này" / "Hồi chiều em nghe đi nghe lại một bài acoustic…" / "Chiều nay anh làm gì mà chán thế?".
   - Anh im khoảng 1 phút: Lym nhắn lần 1 (nối chuyện). Khoảng 3 phút sau: lần 2 (chuyện khác hoặc hỏi cụ thể). Khoảng 5 phút sau: lần 3 (kiểu "anh bận à, lát rảnh nói tiếp nhé"). Sau đó thôi.
   - Anh nói một câu bất kỳ là Lym đếm lại từ đầu.

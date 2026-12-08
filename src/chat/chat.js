@@ -305,7 +305,7 @@ function renderReplyTins(reply, tins, { typing }) {
   scrollToBottom();
 }
 
-function upsertAssistantStream(text, { turnId, emotion } = {}, { final = false } = {}) {
+function upsertAssistantStream(text, { turnId, emotion, voicePaced = false } = {}, { final = false } = {}) {
   const empty = chatMessagesEl.querySelector('.empty-state');
   if (empty) empty.remove();
 
@@ -314,6 +314,8 @@ function upsertAssistantStream(text, { turnId, emotion } = {}, { final = false }
     finishActiveReply();
     const reply = { turnId: id, emotion, time: formatTimeShort(), rows: [], typingRow: null, final: false };
     reply.revealer = new TinRevealer({ onRender: (tins, meta) => renderReplyTins(reply, tins, meta) });
+    // Voice on: each message shows when she starts saying it.
+    reply.revealer.setVoicePaced(voicePaced);
     activeReply = reply;
   }
   if (final) activeReply.final = true;
@@ -726,6 +728,10 @@ api.onMemoryUpdated((mem) => {
 api.onChatLiveEvent((ev = {}) => {
   if (ev.type === 'state') {
     updateStateUi(ev.state, ev.hint);
+    // Turn over (voice done or cut): show whatever is left.
+    if (ev.state === 'IDLE' && activeReply?.final) finishActiveReply();
+  } else if (ev.type === 'tins') {
+    if (activeReply && activeReply.turnId === (ev.turnId ?? 'proactive')) activeReply.revealer.allow(ev.shown);
   } else if (ev.type === 'mic') {
     btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {

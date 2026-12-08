@@ -1,5 +1,5 @@
 import { SentenceChunker } from './sentenceChunker.js';
-import { AudioQueue } from './audioQueue.js';
+import { AudioQueue, randomTinPauseMs } from './audioQueue.js';
 import { VadController } from './vadController.js';
 
 export const TURN_STATES = {
@@ -22,7 +22,9 @@ export class TurnManager {
     onBubbleFade,
     onMicVolume,
     onUserMessage,
-    onAssistantFinal
+    onAssistantFinal,
+    // A message (tin) of her reply starts being spoken: show it now.
+    onTinStart
   } = {}) {
     this.api = api;
     this.stage = stage;
@@ -32,6 +34,7 @@ export class TurnManager {
     this.onMicVolume = onMicVolume || (() => {});
     this.onUserMessage = onUserMessage || (() => {});
     this.onAssistantFinal = onAssistantFinal || (() => {});
+    this.onTinStart = onTinStart || (() => {});
 
     this.state = TURN_STATES.IDLE;
     this.activeSource = null;
@@ -46,6 +49,7 @@ export class TurnManager {
     this.audioQueue = new AudioQueue({
       api,
       stage,
+      onTinStart: (turnId, index) => this.onTinStart(turnId, index),
       onSpeakingChange: (speaking) => {
         this.vad.setAiSpeaking(speaking);
         if (speaking && this.state === TURN_STATES.THINKING) {
@@ -306,6 +310,7 @@ export class TurnManager {
       this.turnMetrics.llmStartTs = performance.now();
     }
 
+    let tinIndex = 0;
     const chunker = new SentenceChunker({
       onEmotion: (emotion) => {
         if (turnId !== this.activeTurnId) return;
@@ -316,7 +321,13 @@ export class TurnManager {
         if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
           this.turnMetrics.ttsStartTs = performance.now();
         }
-        this.audioQueue.enqueue(turnId, sentence, chunker.emotion);
+        this.audioQueue.enqueue(turnId, sentence, chunker.emotion, { tinIndex });
+      },
+      // Between two of her messages: a short random pause, like typing the next one.
+      onTinBreak: () => {
+        if (turnId !== this.activeTurnId) return;
+        tinIndex += 1;
+        this.audioQueue.enqueuePause(turnId, randomTinPauseMs());
       },
       onMemory: () => {}
     });
@@ -372,7 +383,7 @@ export class TurnManager {
       if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
         this.turnMetrics.ttsStartTs = performance.now();
       }
-      this.audioQueue.enqueue(turnId, res.reply, res.emotion);
+      this._enqueueTins(turnId, res.reply, res.emotion);
     } else {
       chunker.finish();
       const finalText = chunker.getVisibleText() || res.reply;
@@ -403,6 +414,16 @@ export class TurnManager {
       this._setState(TURN_STATES.IDLE);
       this.onBubbleFade(8000);
     }
+  }
+
+  // Her whole reply at once (not streamed): each message in turn, a short
+  // random pause between them.
+  _enqueueTins(turnId, text, emotion) {
+    const tins = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    tins.forEach((tin, i) => {
+      if (i > 0) this.audioQueue.enqueuePause(turnId, randomTinPauseMs());
+      this.audioQueue.enqueue(turnId, tin, emotion, { tinIndex: i });
+    });
   }
 
   presentProactiveTurn({ reply, emotion = 'neutral', badge, turnId: givenTurnId } = {}) {
@@ -440,9 +461,7 @@ export class TurnManager {
       this._setState(TURN_STATES.SPEAKING);
       this.fillerSpokenForTurn = false;
     this.audioQueue.startTurn(turnId);
-      for (const tin of clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
-        this.audioQueue.enqueue(turnId, tin, emotion);
-      }
+      this._enqueueTins(turnId, clean, emotion);
       this.audioQueue.markStreamDone(turnId);
     } else {
       this._finishTurnMetrics();
