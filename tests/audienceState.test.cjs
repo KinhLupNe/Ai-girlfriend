@@ -148,6 +148,28 @@ test('speaker(guest) and speaker(present person) keep the mode', () => {
   assert.equal(step(sh, { type: 'speaker', who: 'unknown' }).mode, 'shared');
 });
 
+test('solo + speaker(known person) -> guest with that person, new segment', () => {
+  const s = step(SOLO, { type: 'speaker', who: 'p_me' }, { now: T0 + 3 * MIN });
+  assert.equal(s.mode, 'guest');
+  assert.equal(s.personId, 'p_me');
+  assert.deepEqual(s.present, ['owner', 'p_me']);
+  assert.equal(s.segmentStartTs, T0 + 3 * MIN);
+});
+
+test('solo + speaker(guest) -> guest(stranger)', () => {
+  const s = step(SOLO, { type: 'speaker', who: 'guest' }, { now: T0 + 3 * MIN });
+  assert.equal(s.mode, 'guest');
+  assert.equal(s.personId, null);
+  assert.deepEqual(s.present, ['owner', 'stranger']);
+  assert.equal(s.segmentStartTs, T0 + 3 * MIN);
+});
+
+test('solo + speaker(unknown) or speaker(owner) stays solo', () => {
+  assert.equal(step(SOLO, { type: 'speaker', who: 'unknown' }).mode, 'solo');
+  assert.equal(step(SOLO, { type: 'speaker', who: 'owner' }).mode, 'solo');
+  assert.equal(step(SOLO, { type: 'speaker' }).mode, 'solo');
+});
+
 test('speaker(person not yet present) in a restricted mode adds them to present', () => {
   const s = step(guestMe(), { type: 'speaker', who: 'p_bo' });
   assert.equal(s.mode, 'guest');

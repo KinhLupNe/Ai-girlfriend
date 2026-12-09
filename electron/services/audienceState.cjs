@@ -132,7 +132,11 @@ function nextAudience(state, event, opts) {
         s = ownerSpoke(s, at, ownerLike);
       } else if (who === 'unknown' && s.mode === 'shared' && s.expectNext === 'owner') {
         s = ownerSpoke(s, at, ownerLike);
-      } else if (s.mode !== 'solo') {
+      } else if (s.mode === 'solo') {
+        // Someone else is talking while the owner never switched (design 15): closed side.
+        if (who === 'guest' || who === STRANGER) s = toGuest(s, null, at, true);
+        else if (who && who !== 'unknown') s = toGuest(s, who, at, true);
+      } else {
         s = { ...s, expectNext: null };
         // A known person we did not list is evidently in the room: add them.
         if (who && who !== 'unknown' && who !== 'guest' && !s.present.includes(who)) {
