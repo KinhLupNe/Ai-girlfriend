@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` 09/12, chưa push** (anh bảo "merge đi"): 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). 514/514 test qua, build qua trên `main`. |
-| **Đang làm** | 2.1c giọng VieNeu Trúc Ly thay Edge, nhánh `feat/vieneu-tts` (cắt từ `main`): đã xong, 532/532 test qua, build qua; chờ anh thử (`HUONG_DAN_TEST.md` mục 2.9, chạy `start.bat` trong `D:\My gf\lym-vieneu`) rồi đồng ý merge. [Báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
+| **Đang làm** | 2.1c giọng VieNeu Trúc Ly thay Edge, nhánh `feat/vieneu-tts` (cắt từ `main`): đã xong, 537/537 test qua, build qua; chờ anh thử (`HUONG_DAN_TEST.md` mục 2.9, chạy `start.bat` trong `D:\My gf\lym-vieneu`) rồi đồng ý merge. [Báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
 | **Chờ anh thử** | 2.1c giọng VieNeu (mục 2.9), 2.2M (`HUONG_DAN_TEST.md` mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
 | **Tiếp theo** | Push `main` lên GitHub khi anh đồng ý; rồi viết kế hoạch giai đoạn 3 (2.2L, một Lym nhiều người nghe) để anh duyệt |
