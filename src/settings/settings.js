@@ -510,7 +510,7 @@ function populateForm(cfg) {
   $('cfg-barge-in').checked = config.bargeInEnabled !== false;
   $('cfg-barge-hold').value = config.bargeInHoldMs ?? 220;
 
-  $('cfg-tts-provider').value = config.ttsProvider || 'minimax';
+  $('cfg-tts-provider').value = config.ttsProvider || 'vieneu';
   $('cfg-tts-fallback').checked = Boolean(config.ttsAutoFallback);
   $('cfg-mm-model').value = config.minimaxModel || 'speech-02-hd';
   $('cfg-mm-speed').value = config.minimaxSpeed ?? 1.0;
@@ -525,7 +525,7 @@ function populateForm(cfg) {
     savedVoiceId;
   $('cfg-mm-voice-id-preview').textContent = savedVoiceId;
   $('cfg-mm-voice-alias').value = config.minimaxVoiceAliases?.[savedVoiceId] || '';
-  $('cfg-edge-voice').value = config.edgeVoice || 'vi-VN-HoaiMyNeural';
+  $('cfg-vieneu-voice').value = config.vieneuVoice || 'Trúc Ly';
   $('cfg-tts-normalize').checked = config.ttsNormalizeEnabled !== false;
   $('cfg-tts-dict').value = formatPronunciationDict(config.ttsPronunciationDict);
 
@@ -657,10 +657,10 @@ function populateCharacterEditor(charObj) {
   const voiceOn = Boolean(charObj.voiceOverride);
   $('cfg-char-voice-override').checked = voiceOn;
   $('char-voice-override-box').classList.toggle('hidden', !voiceOn);
-  $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'minimax';
+  $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'vieneu';
   $('cfg-char-mm-speed').value = charObj.minimaxSpeed ?? config.minimaxSpeed ?? 1.0;
   $('cfg-char-mm-voice').value = charObj.minimaxVoiceId || config.minimaxVoiceId || '';
-  $('cfg-char-edge-voice').value = charObj.edgeVoice || config.edgeVoice || 'vi-VN-HoaiMyNeural';
+  $('cfg-char-vieneu-voice').value = charObj.vieneuVoice || config.vieneuVoice || 'Trúc Ly';
 
   const delBtn = $('btn-char-delete');
   if (delBtn) delBtn.disabled = charactersState.characters.length <= 1;
@@ -680,7 +680,7 @@ function gatherCharacterForm() {
     ttsProvider: $('cfg-char-tts-provider').value,
     minimaxSpeed: Number($('cfg-char-mm-speed').value) || 1.0,
     minimaxVoiceId: $('cfg-char-mm-voice').value.trim(),
-    edgeVoice: $('cfg-char-edge-voice').value,
+    vieneuVoice: $('cfg-char-vieneu-voice').value,
     expressionOpenness: Number($('cfg-char-openness').value),
     expressionTeasing: Number($('cfg-char-teasing').value)
   };
@@ -936,7 +936,7 @@ function gatherForm() {
     minimaxVoiceId: resolvedVoiceId,
     minimaxVoiceName: resolvedVoiceName,
     minimaxSpeed: Number($('cfg-mm-speed').value) || 1.0,
-    edgeVoice: $('cfg-edge-voice').value,
+    vieneuVoice: $('cfg-vieneu-voice').value,
     ttsNormalizeEnabled: $('cfg-tts-normalize').checked,
     ttsPronunciationDict: parsePronunciationDict($('cfg-tts-dict').value),
 
@@ -1112,7 +1112,7 @@ $('cfg-stt-preset').addEventListener('change', () => {
 });
 
 function syncTtsProviderVisibility() {
-  const ttsProv = $('cfg-tts-provider')?.value || 'minimax';
+  const ttsProv = $('cfg-tts-provider')?.value || 'vieneu';
   $('minimax-section')?.classList.toggle('hidden', ttsProv !== 'minimax');
 }
 
@@ -1479,16 +1479,16 @@ function renderOverviewCards(cfg) {
     {
       tab: 'speech',
       title: 'Giọng đọc',
-      ready: cfg.ttsProvider === 'edge' ? true : Boolean((cfg.minimaxApiKey || '').trim()),
+      ready: cfg.ttsProvider === 'minimax' ? Boolean((cfg.minimaxApiKey || '').trim()) : true,
       label:
-        cfg.ttsProvider === 'edge'
-          ? 'Edge TTS · Sẵn sàng'
+        cfg.ttsProvider !== 'minimax'
+          ? 'VieNeu trên máy'
           : (cfg.minimaxApiKey || '').trim()
             ? 'MiniMax · Sẵn sàng'
             : 'Thiếu MiniMax Key',
       sub:
-        cfg.ttsProvider === 'edge'
-          ? cfg.edgeVoice || 'Hoài My'
+        cfg.ttsProvider !== 'minimax'
+          ? cfg.vieneuVoice || 'Trúc Ly'
           : cfg.minimaxVoiceName || cfg.minimaxVoiceId || 'Chưa chọn giọng'
     },
     {
