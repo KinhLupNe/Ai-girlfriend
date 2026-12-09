@@ -191,6 +191,45 @@ const TOOL_FIRST_RULE =
   '- Anh nhờ rõ làm việc (VD: "bật nhạc đi", "đổi bài", "mở giúp anh", "tìm cho anh") hoặc đồng ý rõ với việc em vừa rủ (VD: "ừ bật đi"): GỌI CÔNG CỤ NGAY trong lượt này, trước khi viết chữ; không trả lời kiểu "để em bật nha" mà không gọi công cụ.\n' +
   '- Anh hỏi chuyện khác, không nhờ làm gì (hỏi giờ, kể chuyện, hỏi han): chỉ trả lời bằng lời, KHÔNG gọi công cụ nào, không tự bật, mở hay đổi gì. Không chắc anh có nhờ không thì hỏi anh trước.';
 
+// Rows a guest said, and Lym's answers to them, labelled for his solo prompts (final
+// review I1): "bác đau lưng lắm" must never read as his own line. Labelled, not dropped:
+// Lym hides nothing from him (Q3). Rows without a guest speaker are returned as they
+// are (same objects), so a history of his alone stays byte-identical.
+// `nameOf(personId)` gives the name he uses ("mẹ anh"); unknown → "khách".
+function labelGuestRows(rows, nameOf = null) {
+  if (!Array.isArray(rows)) return [];
+  const name = (id) => {
+    let n = '';
+    try {
+      n = typeof nameOf === 'function' ? String(nameOf(id) || '').trim() : '';
+    } catch {
+      n = '';
+    }
+    return n || 'khách';
+  };
+  const isGuest = (sp) => sp != null && sp !== '' && sp !== 'owner';
+  let lastGuest = null;
+  return rows.map((m) => {
+    if (!m || typeof m !== 'object') return m;
+    if (m.role === 'user') {
+      if (!isGuest(m.speaker)) {
+        lastGuest = null;
+        return m;
+      }
+      lastGuest = m.speaker;
+      const others = Array.isArray(m.present) ? m.present.filter((p) => p !== 'owner') : [];
+      const there = (others.length ? others : [m.speaker]).map(name).join(', ');
+      return { ...m, content: `[lúc có ${there}] ${name(m.speaker)}: ${m.content}` };
+    }
+    if (m.role === 'assistant' && lastGuest) {
+      const g = lastGuest;
+      lastGuest = null;
+      return { ...m, content: `[em nói với ${name(g)}]: ${m.content}` };
+    }
+    return m;
+  });
+}
+
 function assembleChatContext({
   cfg = {},
   memory = {},
@@ -203,7 +242,9 @@ function assembleChatContext({
   toolsHint = '',
   nowInfo,
   selfMemory = null,
-  reflections = []
+  reflections = [],
+  // 2.2L: personId → the name he uses, for labelling guests' rows (I1).
+  speakerName = null
 } = {}) {
   const name = cfg.characterName || 'Lym';
   const basePrompt = (
@@ -313,7 +354,8 @@ function assembleChatContext({
     Math.min(allMsgs.length, Number(memory.summarizedCount) || 0)
   );
   const startIdx = Math.min(summarizedCount, Math.max(0, allMsgs.length - 6));
-  const candidates = allMsgs.slice(startIdx).slice(-maxWorking);
+  // Labelled over the whole list: an answer keeps its guest even when the cut falls between them.
+  const candidates = labelGuestRows(allMsgs, speakerName).slice(startIdx).slice(-maxWorking);
 
   const sysTokens = estimateTokens(systemInstruction);
   const historyBudget = Math.max(300, Math.floor(maxTokens * 0.85) - sysTokens);
@@ -392,6 +434,7 @@ module.exports = {
   selectRelevantFacts,
   selectRelevantEpisodes,
   assembleChatContext,
+  labelGuestRows,
   FAREWELL_RULES,
   TOOL_FIRST_RULE
 };

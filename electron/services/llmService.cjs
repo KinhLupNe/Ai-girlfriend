@@ -750,7 +750,9 @@ async function streamChatTurn({
   // Tests only: fake stores and model for the restricted path.
   audienceDeps = null,
   // 2.2L: proactive turns only; false right before saving → the line is dropped.
-  proactiveStillValid = null
+  proactiveStillValid = null,
+  // 2.2L: personId → the name he uses, to label guests' rows in his prompt (I1).
+  speakerName = null
 }) {
   if (audience && typeof audience === 'object' && audience.mode !== 'solo') {
     return streamAudienceTurn(
@@ -913,7 +915,8 @@ async function streamChatTurn({
     nowInfo,
     selfMemory,
     // Insights he approved (stage 2.2I); pending ones never reach the prompt.
-    reflections: reflectionService.approvedForPrompt(reflectionService.defaultStore().read(targetCharId))
+    reflections: reflectionService.approvedForPrompt(reflectionService.defaultStore().read(targetCharId)),
+    speakerName
   });
   // Counts only: never the situation names or anything he said.
   telemetry.recordEvent(
@@ -1951,8 +1954,19 @@ async function streamAudienceTurn(
   });
 }
 
+// The last 6 rows for the screen-watch prompt; guests' rows labelled (final review I1).
+function screenWatchHistory(recentMessages, speakerName = null) {
+  const rows = Array.isArray(recentMessages) ? recentMessages : [];
+  return contextAssembler.labelGuestRows(rows, speakerName)
+    .slice(-6)
+    .map((m) => ({
+      role: m.role,
+      content: m.role === 'user' ? `[${m.time}] ${m.content}` : m.content
+    }));
+}
+
 // stillValid (2.2L): checked before the comment is saved; false drops it.
-async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal, stillValid = null }) {
+async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal, stillValid = null, speakerName = null }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
   const targetConvId = memory.conversationId;
@@ -1983,12 +1997,7 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
     .filter(Boolean)
     .join('\n');
 
-  const recentSnippet = memory.recentMessages
-    .slice(-6)
-    .map((m) => ({
-      role: m.role,
-      content: m.role === 'user' ? `[${m.time}] ${m.content}` : m.content
-    }));
+  const recentSnippet = screenWatchHistory(memory.recentMessages, speakerName);
 
   const messages = [
     { role: 'system', content: systemInstruction },
@@ -2249,6 +2258,7 @@ module.exports = {
   runSingleLlmStreamRequest,
   APPRAISAL_WAIT_MS,
   evaluateScreenWatch,
+  screenWatchHistory,
   fetchLlmModels,
   testLlmConnection,
   testLlmFallbackConnection,

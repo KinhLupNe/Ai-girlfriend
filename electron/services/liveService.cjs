@@ -158,6 +158,17 @@ function buildLiveToolsHint(enabledTools = [], cfg = {}) {
     .join('\n');
 }
 
+// The last 8 rows Live is given on connect. Rows starting with "[" (tags) are skipped
+// as before; guests' rows are labelled after that check (final review I1).
+function liveContextTurns(recentMessages, speakerName = null) {
+  const rows = Array.isArray(recentMessages) ? recentMessages : [];
+  const recent = rows.slice(-8).filter((m) => m && m.content && !String(m.content).startsWith('['));
+  return contextAssembler.labelGuestRows(recent, speakerName).map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: String(m.content) }]
+  }));
+}
+
 function buildLiveSystemInstruction({
   cfg = {},
   memory = {},
@@ -555,14 +566,14 @@ class LiveSessionManager {
 
       // Inject recent conversation context cleanly on initial connect
       if (!this.resumeHandle && Array.isArray(memory.recentMessages) && memory.recentMessages.length > 0) {
-        const recent = memory.recentMessages
-          .slice(-8)
-          .filter((m) => m && m.content && !String(m.content).startsWith('['));
-        if (recent.length > 0) {
-          const turns = recent.map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: String(m.content) }]
-          }));
+        let nameOf = null;
+        try {
+          nameOf = this.callbacks.speakerName?.() || null;
+        } catch {
+          nameOf = null;
+        }
+        const turns = liveContextTurns(memory.recentMessages, nameOf);
+        if (turns.length > 0) {
           try {
             session.sendClientContent({ turns, turnComplete: false });
           } catch {
@@ -1039,6 +1050,7 @@ const liveSession = new LiveSessionManager();
 
 module.exports = {
   LiveSessionManager,
+  liveContextTurns,
   liveSession,
   resolveLiveApiKey,
   convertSchemaToGeminiType,

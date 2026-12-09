@@ -507,6 +507,23 @@ function getPeopleStore() {
   return require('./services/peopleStore.cjs').createPeopleStore({ dataDir: DATA_DIR });
 }
 
+// personId → the name he uses in "Người thân", to label guests' rows in his own
+// prompts (final review I1). The people file is read only if a guest row needs it.
+function speakerNameOf() {
+  let doc = null;
+  return (id) => {
+    if (!doc) {
+      try {
+        doc = getPeopleStore().load();
+      } catch {
+        doc = { people: [] };
+      }
+    }
+    const p = (Array.isArray(doc.people) ? doc.people : []).find((x) => x && x.id === id);
+    return p ? p.displayName : '';
+  };
+}
+
 function getAudienceStore(cfg = loadEffectiveConfig()) {
   const minutes = Number(cfg?.audienceIdleMinutes);
   const idleMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60000;
@@ -1966,6 +1983,7 @@ function registerIpcHandlers() {
       const result = await llmErrors.withOneRetry((attempt) => llmService.streamChatTurn({
         turnId,
         payload,
+        speakerName: speakerNameOf(),
         // 2.3d: a retry after a key switch reads the new key.
         cfg: attempt ? loadEffectiveConfig() : cfg,
         signal: controller.signal,
@@ -2086,6 +2104,7 @@ function registerIpcHandlers() {
         turnId: Date.now(),
         payload,
         cfg,
+        speakerName: speakerNameOf(),
         ...(restricted
           ? {
               audience: aud.state,
@@ -2321,6 +2340,7 @@ function registerIpcHandlers() {
         lastSceneSummary: payload.lastSceneSummary || '',
         mode: effectiveMode,
         cfg,
+        speakerName: speakerNameOf(),
         // 2.2L: someone else may have started listening while the model looked.
         stillValid: () => audienceState.canSelfStart(tickAudience(loadEffectiveConfig()))
       });
@@ -2524,6 +2544,7 @@ function registerIpcHandlers() {
         turnId: nowTs,
         payload: { isGreeting: true, proactive: { topics, mode: check.mode, followUpIndex: check.followUpIndex || 1 } },
         cfg,
+        speakerName: speakerNameOf(),
         signal: controller.signal,
         trace: {
           startedAt: turnTraces.get(nowTs)?.startedAt,
@@ -2604,6 +2625,8 @@ function registerIpcHandlers() {
       // 2.2L: he handed Lym to someone: Live ends, the line goes through the chat path.
       if (evt?.type === 'audience_switch') handleLiveAudienceSwitch(evt);
     },
+    // 2.2L: names for guests' rows in the history Live reloads (I1).
+    speakerName: () => speakerNameOf(),
     // 2.2L: names from "Người thân" for spotting a switch in his Live line.
     addresseeContext: () => {
       const doc = getPeopleStore().load();
