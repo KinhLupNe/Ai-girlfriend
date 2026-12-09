@@ -69,6 +69,12 @@ function addressOf(listener, frame) {
   if (listener?.frame !== frame) return base;
   const a = listener?.address;
   if (!a || typeof a !== 'object') return base;
+  // He allowed the invite ("gọi mẹ đi con", design 9.5): stage 2 for this character
+  // uses the upgrade pair, only when both words are set (final review I2).
+  const up = a.upgrade && typeof a.upgrade === 'object' ? a.upgrade : null;
+  if (listener?.state?.stage === 2 && up && str(up.self) && str(up.other)) {
+    return { self: str(up.self), other: str(up.other) };
+  }
   return { self: str(a.self) || base.self, other: str(a.other) || base.other };
 }
 

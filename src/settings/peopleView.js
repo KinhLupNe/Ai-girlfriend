@@ -54,9 +54,13 @@ function introText(template, ownerName) {
 }
 
 // One sample line built from the frame and the address pair, no model call.
-export function previewLine(person, ownerName, lymName = 'Lym') {
+// `charId`: the active character; its stage (people[].states[charId].stage) picks
+// the upgrade pair, the same source as the chat prompt (audienceContext.addressOf).
+export function previewLine(person, ownerName, lymName = 'Lym', charId = '') {
   const addr = (person && person.address) || {};
-  const up = addr.stage === 2 && addr.upgrade && addr.upgrade.self && addr.upgrade.other ? addr.upgrade : null;
+  const states = person && person.states && typeof person.states === 'object' ? person.states : {};
+  const stage = charId && Object.prototype.hasOwnProperty.call(states, charId) ? states[charId]?.stage : 0;
+  const up = stage === 2 && addr.upgrade && addr.upgrade.self && addr.upgrade.other ? addr.upgrade : null;
   const self = (up ? up.self : addr.self) || 'em';
   const other = (up ? up.other : addr.other) || 'anh';
   const lym = String(lymName || '').trim() || 'Lym';

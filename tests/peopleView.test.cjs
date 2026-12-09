@@ -60,8 +60,9 @@ test('previewLine: tên anh trống thì nói "anh ấy"; tên Lym đổi đư�
 
 test('previewLine: dùng cặp con–mẹ khi đã ở giai đoạn 2', async () => {
   const { previewLine } = await view();
-  const p = person({ frame: 'elder', address: { self: 'cháu', other: 'bác', stage: 2, upgrade: { self: 'con', other: 'mẹ' } } });
-  assert.equal(previewLine(p, 'Minh'), 'Dạ, con chào mẹ ạ, con là Lym, bạn gái ảo của anh Minh ạ.');
+  // Stage lives per character in states[charId] (the field main.setStage writes).
+  const p = person({ frame: 'elder', address: { self: 'cháu', other: 'bác', upgrade: { self: 'con', other: 'mẹ' } }, states: { c1: { stage: 2 } } });
+  assert.equal(previewLine(p, 'Minh', 'Lym', 'c1'), 'Dạ, con chào mẹ ạ, con là Lym, bạn gái ảo của anh Minh ạ.');
 });
 
 // ---- audienceBadge ----

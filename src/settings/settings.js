@@ -3110,7 +3110,8 @@ function buildPersonCard(p) {
       frame: frameSel.value,
       address: { ...addr, self: selfInput.value.trim(), other: otherInput.value.trim() }
     };
-    preview.textContent = `Xem trước: “${previewLine(draft, peopleDoc.owner?.name || '', lymDisplayName())}”`;
+    const activeCharId = config.activeCharacterId || charactersState.activeCharacterId || '';
+    preview.textContent = `Xem trước: “${previewLine(draft, peopleDoc.owner?.name || '', lymDisplayName(), activeCharId)}”`;
   };
   [frameSel, selfInput, otherInput].forEach((el) => el.addEventListener('input', drawPreview));
   drawPreview();
