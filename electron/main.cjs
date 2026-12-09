@@ -308,8 +308,9 @@ function applyProactiveSignals(appraisal, cfg, traceTurnId = null, late = false)
   }
 }
 
-function showSupportCard() {
-  const card = require('./services/safety.cjs').SUPPORT_CARD;
+// `card` / `hudText`: the neutral versions when someone else is listening (2.2L).
+function showSupportCard(card = null, hudText = '') {
+  if (!card) card = require('./services/safety.cjs').SUPPORT_CARD;
   const deliver = () => {
     if (chatWindow && !chatWindow.isDestroyed()) chatWindow.webContents.send('chat:live-event', { type: 'support_card', card });
   };
@@ -322,7 +323,12 @@ function showSupportCard() {
     }
   }
   if (!hudWindow || hudWindow.isDestroyed()) createHudWindow();
-  if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'support' });
+  if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', hudText ? { type: 'support', text: hudText } : { type: 'support' });
+}
+
+function hudToast(text, ms = 9000) {
+  if (!hudWindow || hudWindow.isDestroyed()) createHudWindow();
+  if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'toast', text, ms });
 }
 
 function notifyFallback(moduleName, res) {
@@ -480,6 +486,163 @@ function maybeRunPrivacyClassification(charId = null) {
       () => {}
     );
   });
+}
+
+// ---- Who is listening (stage 2.2L, task 10) ----
+// One global state and people list in DATA_DIR: switching character or
+// conversation never resets a restricted state (design 9.2). Logs carry
+// modes and counts only, never names or what was said.
+const audienceState = require('./services/audienceState.cjs');
+const guestCare = require('./services/guestCare.cjs');
+const GUEST_SUPPORT_HUD = '📞 Nếu đang không an toàn: gọi 115 hoặc người thân.';
+let audienceStoreCache = { idleMs: 0, store: null };
+// A guest said something worrying this call: he is told once he is alone again (design 23).
+let pendingOwnerNotice = '';
+// A Live line that switched to a guest: the chat path gets it next and must not re-read it.
+let pendingLiveSwitch = null;
+
+function getPeopleStore() {
+  return require('./services/peopleStore.cjs').createPeopleStore({ dataDir: DATA_DIR });
+}
+
+function getAudienceStore(cfg = loadEffectiveConfig()) {
+  const minutes = Number(cfg?.audienceIdleMinutes);
+  const idleMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60000;
+  if (!audienceStoreCache.store || audienceStoreCache.idleMs !== idleMs) {
+    audienceStoreCache = { idleMs, store: audienceState.createAudienceStore({ dataDir: DATA_DIR, idleMs }) };
+  }
+  return audienceStoreCache.store;
+}
+
+// After any change: tell every window, end Live while someone else listens,
+// and give him the pending notice once he is alone.
+function noteAudience(prev, next) {
+  const t = audienceState.audienceTransition(prev, next);
+  if (t.changed) {
+    broadcastToWindows('audience:changed', next);
+    telemetry.recordEvent('audience', `người nghe: ${prev?.mode || '?'} → ${next.mode}`, 'info');
+    if (next.mode !== 'solo' && liveService.getStatus().status !== 'disconnected') {
+      liveService.disconnect({ keepResume: false }).catch(() => {});
+    }
+  }
+  if (next.mode === 'solo' && pendingOwnerNotice) {
+    hudToast(guestCare.ownerNoticeLine(pendingOwnerNotice), 12000);
+    pendingOwnerNotice = '';
+  }
+  return next;
+}
+
+// Current state after the idle check.
+function tickAudience(cfg) {
+  try {
+    const store = getAudienceStore(cfg);
+    const prev = store.get();
+    return noteAudience(prev, store.tick());
+  } catch {
+    // Unreadable state: someone else may be listening (closed side).
+    return { mode: 'guest', personId: null, present: ['owner', 'stranger'], segmentStartTs: Date.now(), expectNext: null };
+  }
+}
+
+// Who listens to this chat turn and who said it, decided before anything
+// reads his line. Applies the line's events (switch, handback, speaker…).
+function audienceForTurn(payload = {}, cfg = {}) {
+  let state = tickAudience(cfg);
+  if (payload.isGreeting) return { state, speaker: 'owner', doc: null };
+  const text = String(payload.text || '').trim();
+  try {
+    const store = getAudienceStore(cfg);
+    // The line Live handed over: its switch is already applied.
+    if (pendingLiveSwitch && pendingLiveSwitch.text === text && Date.now() - pendingLiveSwitch.at < 60000) {
+      pendingLiveSwitch = null;
+      return { state: noteAudience(state, store.apply({ type: 'turn' })), speaker: 'owner', doc: null };
+    }
+    const doc = getPeopleStore().load();
+    const res = audienceState.resolveTurnAudience({
+      text,
+      inputSource: payload.inputSource,
+      state,
+      doc,
+      cfg,
+      now: Date.now()
+    });
+    const prev = state;
+    for (const ev of res.events) state = store.apply(ev, { ownerLikePresent: res.ownerLikePresent });
+    noteAudience(prev, state);
+    if (res.invite) handleAddressInvite(res.invite, doc, cfg);
+    // The reply to a goodbye or handback still goes to the guest (turnState);
+    // the stored state already counts from the next line.
+    return { state: res.turnState || state, speaker: res.speaker, doc };
+  } catch {
+    telemetry.recordEvent('audience', 'lỗi xác định người nghe', 'warn');
+    return { state, speaker: state.mode === 'solo' ? 'owner' : 'guest', doc: null };
+  }
+}
+
+// "gọi mẹ đi con" (design 9.5): allowed → stage 2 from the next turn; not yet → ask him.
+function handleAddressInvite(invite, doc, cfg) {
+  try {
+    const person = (doc?.people || []).find((p) => p.id === invite.personId);
+    if (!person) return;
+    if (invite.allowed) {
+      getPeopleStore().setStage(person.id, characterStore.getActiveCharacter(cfg).id, 2);
+      telemetry.recordEvent('audience', 'nâng xưng hô theo lời mời', 'info');
+      broadcastToWindows('people:updated', {});
+    } else {
+      hudToast(audienceState.inviteNotice(person.displayName, invite.word), 12000);
+      telemetry.recordEvent('audience', 'lời mời đổi xưng hô chờ anh duyệt', 'info');
+    }
+  } catch {
+    // never break a turn
+  }
+}
+
+// What a restricted turn needs around the reply: the segment view (never raw
+// history), labels, the address pair for the safety block, the name for his notice.
+function guestTurnContext(aud) {
+  const { buildAudienceView } = require('./services/audienceGate.cjs');
+  const audienceContext = require('./services/audienceContext.cjs');
+  const doc = aud.doc || getPeopleStore().load();
+  const memory = memoryStore.loadMemory();
+  const view = buildAudienceView({ audience: aud.state, people: doc, memory, charId: memory.characterId });
+  const ownerName = String(doc.owner?.name || '');
+  const listener = view.listener || { id: null, frame: 'stranger' };
+  const isOwner = aud.speaker === 'owner';
+  // Same rule as the saved row (llmService.audienceRowSpeaker): unsure → the primary guest or a stranger.
+  const present = Array.isArray(view.present) ? view.present : [];
+  const known = typeof aud.speaker === 'string' && !['owner', 'guest', 'stranger', 'unknown'].includes(aud.speaker) && present.includes(aud.speaker);
+  const rowSpeaker = isOwner ? 'owner' : known ? aud.speaker : listener.id || 'stranger';
+  const labelOf = (row) => audienceContext.speakerLabel(row, { view, ownerName });
+  const person = isOwner ? null : (doc.people || []).find((p) => p.id === rowSpeaker);
+  return {
+    view,
+    ownerName,
+    isOwner,
+    label: labelOf({ speaker: rowSpeaker }),
+    labelOf,
+    address: isOwner ? { self: 'em', other: 'anh' } : audienceContext.addressOf(listener, audienceContext.guestFrameOf(listener)),
+    noticeName: person?.displayName || 'khách'
+  };
+}
+
+// Live saw a switch in his line (design 14, first stage): end Live, apply the
+// switch, and send the same line through the guarded chat path.
+async function handleLiveAudienceSwitch(evt = {}) {
+  try {
+    await liveService.disconnect({ keepResume: false });
+    const store = getAudienceStore();
+    const prev = store.get();
+    noteAudience(prev, store.apply({ type: 'switch', personId: evt.personId || null }, { ownerLikePresent: true }));
+    telemetry.recordEvent('audience', 'Live: bắt lời chuyển, sang chat thường', 'info');
+    const text = String(evt.text || '').trim();
+    if (!text) return;
+    pendingLiveSwitch = { text, at: Date.now() };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:external-send', { text, inputSource: 'voice', fromLive: true });
+    }
+  } catch {
+    // the state is already restricted or Live is gone; nothing else to do
+  }
 }
 
 // Called after every chat turn (Standard and Live). Extracts right away when
@@ -1668,13 +1831,48 @@ function registerIpcHandlers() {
       else turnTraces.stage(turnId, 'appraisal', { state: 'done', summary: 'không có chữ để chấm' });
     }
     if (!payload.isGreeting) noteUserTurn({ clearAwaiting: false });
-    const cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
-    if (cardShownBefore) showSupportCard();
+
+    // 2.2L: who is listening, decided before any model reads the line. While
+    // someone else listens: no appraisal of his, no action decision, no
+    // proactive signals, no memory jobs; the guest's line is appraised instead.
+    const aud = audienceForTurn(payload, cfg);
+    const plan = guestCare.guestTurnPlan({
+      text: payload.text || '',
+      state: aud.state,
+      isGreeting: Boolean(payload.isGreeting),
+      speaker: aud.speaker
+    });
+    const restricted = plan.restricted;
+    let guestCtx = null;
+    let guestSafety = null;
+    let cardShownBefore = false;
+    if (restricted) {
+      if (plan.runGuestAppraisal || plan.crisisNow) {
+        try {
+          guestCtx = guestTurnContext(aud);
+        } catch {
+          guestCtx = null;
+        }
+      }
+      if (plan.crisisNow) {
+        cardShownBefore = true;
+        guestSafety = {
+          crisis: true,
+          block: guestCare.guestSafetyBlock({ address: guestCtx?.address || null, ownerName: guestCtx?.ownerName || '' })
+        };
+        telemetry.recordEvent('audience', 'safety: crisis trước lượt (có khách)', 'warn');
+        showSupportCard(guestCare.SUPPORT_CARD_ANYONE, GUEST_SUPPORT_HUD);
+        if (guestCtx && !guestCtx.isOwner) pendingOwnerNotice = guestCtx.noticeName;
+      }
+    } else {
+      cardShownBefore = require('./services/safety.cjs').cardBeforeReply(payload);
+      if (cardShownBefore) showSupportCard();
+    }
 
     // His line is read by a separate model chain (3.1 → Gemma, never the chat
     // model), started now so it runs alongside the reply (bổ sung 2, 08/12/2026).
     const appraisalService = require('./services/appraisalService.cjs');
-    const appraisalPromise = payload.isGreeting
+    const appraisalPromise = payload.isGreeting || restricted
       ? null
       : appraisalService.appraiseTurn({
           cfg,
@@ -1683,10 +1881,42 @@ function registerIpcHandlers() {
           onTrace: (info) => traceAppraisal(turnId, info)
         });
 
+    // The guest's line on the same chain, never awaited; it never touches
+    // Lym's mood towards him. A crisis read late still shows the card once.
+    if (restricted && plan.runGuestAppraisal && guestCtx) {
+      guestCare
+        .appraiseGuestTurn({
+          cfg,
+          text: payload.text || '',
+          history: guestCtx.view.history || [],
+          personLabel: guestCtx.label,
+          labelOf: guestCtx.labelOf,
+          onTrace: (info) => traceAppraisal(turnId, info)
+        })
+        .then((res) => {
+          const a = res?.appraisal || null;
+          telemetry.recordEvent('audience', `khách: ${a ? `${a.state}|${a.cues.join(',')}` : 'không có nhãn'}`, 'info');
+          if (guestCare.lateGuestCrisis({ appraisal: a, cardShown: cardShownBefore })) {
+            cardShownBefore = true;
+            telemetry.recordEvent('audience', 'safety: crisis (khách, AI đọc ra)', 'warn');
+            showSupportCard(guestCare.SUPPORT_CARD_ANYONE, GUEST_SUPPORT_HUD);
+            if (!guestCtx.isOwner) pendingOwnerNotice = guestCtx.noticeName;
+          }
+        }, () => {});
+    } else if (restricted && !payload.isGreeting && String(payload.text || '').trim()) {
+      turnTraces.stage(
+        turnId,
+        'appraisal',
+        plan.runGuestAppraisal
+          ? { state: 'error', error: 'không dựng được ngữ cảnh khách' }
+          : { state: 'done', summary: 'câu của anh khi có người khác: không chấm' }
+      );
+    }
+
     // 2.2M (ý số 8): Gemini Decision 1 reads whether he asked for a job, in
     // parallel with the reply; the turn only acts on it when it matters.
     let actionDecisionPromise = null;
-    if (!payload.isGreeting && cfg.actionDecisionEnabled !== false && String(payload.text || '').trim()) {
+    if (!payload.isGreeting && !restricted && cfg.actionDecisionEnabled !== false && String(payload.text || '').trim()) {
       turnTraces.stage(turnId, 'action_decision', { state: 'running' });
       actionDecisionPromise = require('./services/decisionService.cjs')
         .decideAction({ cfg, history: memoryStore.loadMemory().recentMessages || [], userText: payload.text || '' })
@@ -1739,7 +1969,9 @@ function registerIpcHandlers() {
           startedAt: turnTraces.get(turnId)?.startedAt,
           stage: (stageId, patch) => turnTraces.stage(turnId, stageId, patch),
           note: (stageId, text) => turnTraces.note(turnId, stageId, text)
-        }
+        },
+        // Solo passes nothing here: the owner's path stays exactly as before.
+        ...(restricted ? { audience: aud.state, peopleStore: getPeopleStore(), guestSafety, speaker: aud.speaker } : {})
       }), {
         canRetry: () => !streamedOrActed && !controller.signal.aborted,
         // 2.3d: the key ran out or was bad and the app switched to another key: retry at once.
@@ -1760,9 +1992,9 @@ function registerIpcHandlers() {
         }
       });
       // The model read a crisis in his line that the keyword net missed.
-      if (result.supportCardNow) showSupportCard();
-      if (!payload.isGreeting && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg, turnId);
-      if (result.appraisalPending) {
+      if (result.supportCardNow) showSupportCard(restricted ? guestCare.SUPPORT_CARD_ANYONE : null, restricted ? GUEST_SUPPORT_HUD : '');
+      if (plan.runProactiveSignals && !result.appraisalPending) applyProactiveSignals(result.appraisal, cfg, turnId);
+      if (plan.runProactiveSignals && result.appraisalPending) {
         // The chain answered after the reply: apply what it read now.
         appraisalPromise.then((res) => {
           const late = appraisalService.lateAppraisalEffects({
@@ -1782,10 +2014,12 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       notifyFallback('llm', result);
-      maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
-        isFarewell: Boolean(result.isFarewell)
-      });
-      maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+      if (plan.runMemoryJobs) {
+        maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
+          isFarewell: Boolean(result.isFarewell)
+        });
+        maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+      }
       turnTraces.finish(turnId);
       return { ok: true, ...result };
     } catch (err) {
@@ -1807,12 +2041,28 @@ function registerIpcHandlers() {
   // Backwards-compatible non-stream wrapper if anything calls ai:chat
   ipcMain.handle('ai:chat', async (_event, payload = {}) => {
     const cfg = loadConfig();
-    if (require('./services/safety.cjs').cardBeforeReply(payload)) showSupportCard();
+    // 2.2L: the same listener rules as the streaming path (no guest appraisal here).
+    const aud = audienceForTurn(payload, cfg);
+    const restricted = aud.state.mode !== 'solo';
+    const crisis = restricted && !payload.isGreeting && guestCare.guestCrisisBefore(payload.text || '');
+    if (restricted) {
+      if (crisis) showSupportCard(guestCare.SUPPORT_CARD_ANYONE, GUEST_SUPPORT_HUD);
+    } else if (require('./services/safety.cjs').cardBeforeReply(payload)) {
+      showSupportCard();
+    }
     try {
       const res = await llmService.streamChatTurn({
         turnId: Date.now(),
         payload,
-        cfg
+        cfg,
+        ...(restricted
+          ? {
+              audience: aud.state,
+              peopleStore: getPeopleStore(),
+              guestSafety: crisis ? { crisis: true, block: guestCare.guestSafetyBlock({}) } : null,
+              speaker: aud.speaker
+            }
+          : {})
       });
       if (res?.supportCardNow) showSupportCard();
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
@@ -2007,6 +2257,10 @@ function registerIpcHandlers() {
     if (!cfg.llmApiKey || !cfg.llmApiKey.trim()) {
       return { ok: false, skipped: true, reason: 'no_api_key' };
     }
+    // 2.2L: no screen comments while someone else listens (his screen is his).
+    if (tickAudience(cfg).mode !== 'solo') {
+      return { ok: true, skipped: true, reason: 'guest' };
+    }
 
     try {
       if (payload.resetCache) {
@@ -2175,7 +2429,9 @@ function registerIpcHandlers() {
       liveOn: Boolean(info.liveOn),
       watchOn: Boolean(info.watchOn),
       typingRecently: nowTs - lastTypingAt < TYPING_WINDOW_MS,
-      userSpokeSinceStart: lastUserTurnAt > 0
+      userSpokeSinceStart: lastUserTurnAt > 0,
+      // 2.2L: she never starts talking while someone else listens.
+      guestPresent: tickAudience(cfg).mode !== 'solo'
     };
     let check = proactive.canSpeak(base);
     if (check.ok) {
@@ -2297,6 +2553,18 @@ function registerIpcHandlers() {
       if (evt?.type === 'user_turn') noteUserTurn();
       // The separate chain read his spoken line: hẹn sau, rủ nói chuyện… update the proactive loop.
       if (evt?.type === 'user_appraisal') applyProactiveSignals(evt.appraisal || null, loadEffectiveConfig(), evt.traceKey || null);
+      // 2.2L: he handed Lym to someone: Live ends, the line goes through the chat path.
+      if (evt?.type === 'audience_switch') handleLiveAudienceSwitch(evt);
+    },
+    // 2.2L: names from "Người thân" for spotting a switch in his Live line.
+    addresseeContext: () => {
+      const doc = getPeopleStore().load();
+      const { resolveAliasIn } = require('./services/peopleStore.cjs');
+      const state = getAudienceStore().get();
+      return {
+        resolveAlias: (t) => resolveAliasIn(doc, t),
+        presentIds: state.present.filter((id) => id !== 'owner' && id !== 'stranger')
+      };
     },
     onVrmAction: (action) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -2326,7 +2594,93 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('live:connect', async () => liveService.connect(loadEffectiveConfig()));
+  ipcMain.handle('live:connect', async () => {
+    const cfg = loadEffectiveConfig();
+    // 2.2L (design 14): Live says things before any check, so not with guests.
+    const blocked = audienceState.liveConnectBlock(tickAudience(cfg));
+    if (blocked) return blocked;
+    return liveService.connect(cfg);
+  });
+
+  // ---- Listener state and "Người thân" (2.2L) ----
+  ipcMain.handle('audience:get', () => tickAudience(loadEffectiveConfig()));
+
+  ipcMain.handle('audience:set', (_event, arg = {}) => {
+    const store = getAudienceStore();
+    const prev = store.get();
+    const a = arg && typeof arg === 'object' ? arg : {};
+    let next;
+    if (a.solo === true) next = store.apply({ type: 'manual_solo' });
+    else if (typeof a.personId === 'string' && a.personId.trim()) {
+      next = store.apply({ type: 'manual_pick', personId: a.personId.trim() }, { ownerLikePresent: true });
+    } else return prev;
+    return noteAudience(prev, next);
+  });
+
+  const peopleChanged = () => broadcastToWindows('people:updated', {});
+
+  ipcMain.handle('people:list', () => {
+    const kin = require('./services/kinGraph.cjs');
+    const doc = getPeopleStore().load();
+    const safe = (fn) => {
+      try {
+        return fn();
+      } catch {
+        return null;
+      }
+    };
+    return {
+      ...doc,
+      people: doc.people.map((p) => ({
+        ...p,
+        suggested: safe(() => kin.suggestAddress(doc, p.id)),
+        relationToOwner: safe(() => kin.relationOf(doc, p.id, 'owner'))
+      }))
+    };
+  });
+
+  ipcMain.handle('people:save-person', (_event, partial = {}) => {
+    if (!partial || typeof partial !== 'object') return { ok: false, reason: 'bad_input' };
+    const store = getPeopleStore();
+    const hadPeople = store.load().people.length > 0;
+    const person = store.upsertPerson(partial);
+    // The first person in "Người thân": label the old memories once (spec 24.2).
+    if (!hadPeople) maybeRunPrivacyClassification();
+    peopleChanged();
+    return { ok: true, person };
+  });
+
+  ipcMain.handle('people:delete-person', (_event, id) => {
+    if (typeof id !== 'string' || !id) return { ok: false, reason: 'bad_input' };
+    getPeopleStore().deletePerson(id);
+    peopleChanged();
+    return { ok: true };
+  });
+
+  ipcMain.handle('people:set-owner', (_event, patch = {}) => {
+    const doc = getPeopleStore().setOwner(patch && typeof patch === 'object' ? patch : {});
+    peopleChanged();
+    return { ok: true, owner: doc.owner };
+  });
+
+  ipcMain.handle('people:add-relation', (_event, input = {}) => {
+    const res = getPeopleStore().addRelation(input && typeof input === 'object' ? input : {});
+    if (res.ok) peopleChanged();
+    return res;
+  });
+
+  ipcMain.handle('people:remove-relation', (_event, id) => {
+    if (typeof id !== 'string' || !id) return { ok: false, reason: 'bad_input' };
+    getPeopleStore().removeRelation(id);
+    peopleChanged();
+    return { ok: true };
+  });
+
+  ipcMain.handle('people:confirm-relation', (_event, id) => {
+    const res = getPeopleStore().confirmRelation(typeof id === 'string' ? id : '');
+    if (res.ok) peopleChanged();
+    return res;
+  });
   ipcMain.handle('live:disconnect', async () => liveService.disconnect());
   ipcMain.handle('live:status', () => liveService.getStatus());
   ipcMain.handle('live:test', async (_event, cfgOverride = {}) => {

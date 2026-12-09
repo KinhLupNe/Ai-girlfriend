@@ -149,6 +149,37 @@ function normalizePeopleDoc(raw) {
   return { version: 1, owner, people, relations };
 }
 
+// Whole-phrase match over a PeopleDoc (pure). Diacritics matter first ("bà" is
+// not "ba"); the accent-stripped tier is used only when the text has no accents at all.
+function resolveAliasIn(doc, text) {
+  const raw = String(text || '');
+  const keep = (s) => String(s || '').normalize('NFC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const strip = (s) => normalizeVi(s).replace(/[^a-z0-9]+/g, ' ').trim();
+  const people = Array.isArray(doc?.people) ? doc.people.filter((p) => p && p.id) : [];
+  const pickBest = (squash) => {
+    const hay = ` ${squash(raw)} `;
+    if (hay.trim() === '') return { found: false, id: null };
+    let best = 0;
+    let winners = new Set();
+    for (const p of people) {
+      let mine = 0;
+      for (const phrase of [...(Array.isArray(p.aliases) ? p.aliases : []), p.displayName]) {
+        const n = squash(phrase);
+        if (n && hay.includes(` ${n} `) && n.length > mine) mine = n.length;
+      }
+      if (!mine) continue;
+      if (mine > best) { best = mine; winners = new Set([p.id]); } else if (mine === best) winners.add(p.id);
+    }
+    return { found: winners.size > 0, id: winners.size === 1 ? [...winners][0] : null };
+  };
+  const exact = pickBest(keep);
+  if (exact.found) return exact.id;
+  // Only Vietnamese marks count (combining accents, đ); emoji and curly quotes do not.
+  const hasAccents = /[̀-ͯ]|[đĐ]/.test(raw.normalize('NFD'));
+  return hasAccents ? null : pickBest(strip).id;
+}
+
 function createPeopleStore({ dataDir, now = Date.now } = {}) {
   const file = path.join(dataDir, 'people.json');
 
@@ -275,35 +306,8 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     return { ok: true, edge };
   }
 
-  // Whole-phrase match. Diacritics matter first ("bà" is not "ba"); the
-  // accent-stripped tier is used only when the text has no accents at all.
   function resolveAlias(text) {
-    const raw = String(text || '');
-    const keep = (s) => String(s || '').normalize('NFC').toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    const strip = (s) => normalizeVi(s).replace(/[^a-z0-9]+/g, ' ').trim();
-    const people = load().people;
-    const pickBest = (squash) => {
-      const hay = ` ${squash(raw)} `;
-      if (hay.trim() === '') return { found: false, id: null };
-      let best = 0;
-      let winners = new Set();
-      for (const p of people) {
-        let mine = 0;
-        for (const phrase of [...p.aliases, p.displayName]) {
-          const n = squash(phrase);
-          if (n && hay.includes(` ${n} `) && n.length > mine) mine = n.length;
-        }
-        if (!mine) continue;
-        if (mine > best) { best = mine; winners = new Set([p.id]); } else if (mine === best) winners.add(p.id);
-      }
-      return { found: winners.size > 0, id: winners.size === 1 ? [...winners][0] : null };
-    };
-    const exact = pickBest(keep);
-    if (exact.found) return exact.id;
-    // Only Vietnamese marks count (combining accents, đ); emoji and curly quotes do not.
-    const hasAccents = /[\u0300-\u036f]|[đĐ]/.test(raw.normalize('NFD'));
-    return hasAccents ? null : pickBest(strip).id;
+    return resolveAliasIn(load(), text);
   }
 
   function stateFor(personId, charId) {
@@ -337,4 +341,4 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
   };
 }
 
-module.exports = { createPeopleStore, normalizePeopleDoc };
+module.exports = { createPeopleStore, normalizePeopleDoc, resolveAliasIn };

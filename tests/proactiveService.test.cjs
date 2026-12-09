@@ -147,3 +147,9 @@ test('cấu hình bổ sung: bầu bạn mặc định tắt, tự chỉnh nhị
   const x = normalizeConfig({ proactiveBuddy: 1, proactiveAdaptive: 0 });
   assert.deepEqual([x.proactiveBuddy, x.proactiveAdaptive], [true, false]);
 });
+
+test('2.2L: đang có khách (guestPresent) thì Lym không tự nói, kể cả hẹn gọi lại', () => {
+  assert.deepEqual(p.canSpeak(base({ guestPresent: true })), { ok: false, reason: 'guest', mode: 'normal' });
+  assert.equal(reason({ guestPresent: true, state: { ...base().state, callbackAt: at(15) } }), 'guest');
+  assert.equal(reason({ guestPresent: false }), 'ok');
+});

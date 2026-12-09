@@ -253,11 +253,13 @@ export class TurnManager {
       turnId,
       text,
       attachScreen: autoAttach,
-      source: 'voice'
+      source: 'voice',
+      inputSource: 'voice'
     });
   }
 
-  async sendText(text, { attachScreen = false, isGreeting = false } = {}) {
+  // inputSource: 'typed' (keyboard) or 'voice'; unknown means voice (2.2L: a voice line may be a guest's).
+  async sendText(text, { attachScreen = false, isGreeting = false, inputSource = 'voice' } = {}) {
     const clean = String(text || '').trim();
     if (!isGreeting && !clean) return;
 
@@ -288,11 +290,12 @@ export class TurnManager {
       text: clean,
       attachScreen: autoAttach,
       isGreeting,
-      source: isGreeting ? 'greeting' : 'text'
+      source: isGreeting ? 'greeting' : 'text',
+      inputSource: inputSource === 'typed' ? 'typed' : 'voice'
     });
   }
 
-  async _runLlmTurn({ turnId, text, attachScreen = false, isGreeting = false }) {
+  async _runLlmTurn({ turnId, text, attachScreen = false, isGreeting = false, inputSource = 'voice' }) {
     if (turnId !== this.activeTurnId) return;
 
     this._setState(TURN_STATES.THINKING);
@@ -345,6 +348,7 @@ export class TurnManager {
       text,
       attachScreen,
       isGreeting,
+      inputSource,
       sceneSummary: this.lastSceneSummary
     });
 

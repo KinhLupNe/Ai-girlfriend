@@ -159,7 +159,8 @@ api.onHudEvent((ev = {}) => {
     clearTimeout(userQuoteTimer);
     userQuoteActive = false;
     supportUntil = Date.now() + 20000;
-    showStatus('wave', '📞 Nếu anh đang không an toàn: gọi 115 hoặc người thân.');
+    // A guest's crisis (2.2L) sends a neutral line instead of the one for him.
+    showStatus('wave', String(ev.text || '') || '📞 Nếu anh đang không an toàn: gọi 115 hoặc người thân.');
     hideNow(20000);
   } else if (ev.type === 'fade' || ev.type === 'hide') {
     if (!userQuoteActive) {

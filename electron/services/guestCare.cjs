@@ -127,7 +127,47 @@ function ownerNoticeLine(personLabel) {
   return `Lúc nãy ${who} có nói điều đáng lo, anh để ý hỏi han nhé`;
 }
 
+/**
+ * What a chat turn runs, by listener state (task 10). Restricted (guest or
+ * shared, or an unknown state: closed side): only the guest appraisal, in
+ * parallel; never his appraisal, the action decision, the proactive signals
+ * or the memory jobs for that turn. crisisNow: keyword check before the reply.
+ * A line he said himself (speaker 'owner') gets no guest appraisal: that
+ * prompt reads someone else's line, and his own appraisal is off while others listen.
+ */
+function guestTurnPlan({ text = '', state = null, isGreeting = false, speaker = null } = {}) {
+  const hasText = !isGreeting && Boolean(str(text));
+  const restricted = !(state && typeof state === 'object' && state.mode === 'solo');
+  if (!restricted) {
+    return {
+      restricted: false,
+      runGuestAppraisal: false,
+      runOwnerAppraisal: !isGreeting,
+      runDecision: hasText,
+      runProactiveSignals: !isGreeting,
+      runMemoryJobs: true,
+      crisisNow: false
+    };
+  }
+  return {
+    restricted: true,
+    runGuestAppraisal: hasText && speaker !== 'owner',
+    runOwnerAppraisal: false,
+    runDecision: false,
+    runProactiveSignals: false,
+    runMemoryJobs: false,
+    crisisNow: hasText && Boolean(guestCrisisBefore(text))
+  };
+}
+
+// A guest appraisal that came back as a crisis shows the card, once per turn.
+function lateGuestCrisis({ appraisal = null, cardShown = false } = {}) {
+  return !cardShown && appraisal?.state === 'khung_hoang';
+}
+
 module.exports = {
+  guestTurnPlan,
+  lateGuestCrisis,
   GUEST_STATES,
   GUEST_CUES,
   GUEST_APPRAISAL_RULES,

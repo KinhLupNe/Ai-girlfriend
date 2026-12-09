@@ -69,3 +69,40 @@ test('bổ sung 2: Live chấm câu của anh bằng luồng riêng sau mỗi l�
   await live.appraiseLiveTurn({ cfg: {}, userText: 'x', appraise: async () => null, emit: (e) => ev3.push(e), noteState: () => assert.fail('không ghi gì') });
   assert.deepEqual(ev3, [{ type: 'user_appraisal', appraisal: null }]);
 });
+
+test('2.2L: lời chuyển trong transcript Live ("em chào mẹ anh đi") → phát audience_switch, không lưu lượt đó', () => {
+  const live = require('../electron/services/liveService.cjs');
+  const memoryStore = require('../electron/services/memoryStore.cjs');
+  const mgr = new live.LiveSessionManager();
+  const events = [];
+  mgr.configureCallbacks({
+    onEvent: (e) => events.push(e),
+    onMemoryUpdated: () => assert.fail('không ghi trí nhớ'),
+    addresseeContext: () => ({ resolveAlias: (t) => (/^mẹ( anh)?$/i.test(String(t).trim()) ? 'p_me' : null), presentIds: [] })
+  });
+  const orig = memoryStore.appendMessages;
+  memoryStore.appendMessages = () => assert.fail('không lưu lượt đã chuyển sang đường thường');
+  try {
+    mgr.currentInputTranscript = 'em chào mẹ anh đi';
+    mgr.currentOutputTranscript = 'dạ';
+    mgr._persistTurnTranscripts({ interactionStatus: 'IDLE' });
+  } finally {
+    memoryStore.appendMessages = orig;
+  }
+  const sw = events.find((e) => e.type === 'audience_switch');
+  assert.ok(sw, JSON.stringify(events.map((e) => e.type)));
+  assert.equal(sw.personId, 'p_me');
+  assert.equal(sw.text, 'em chào mẹ anh đi');
+  assert.ok(!events.some((e) => e.type === 'user_turn' || e.type === 'turn_complete'));
+  assert.equal(mgr.currentInputTranscript, '');
+});
+
+test('2.2L: Live tắt bắt lời chuyển bằng giọng (audienceVoiceSwitch false) thì không phát audience_switch', () => {
+  const live = require('../electron/services/liveService.cjs');
+  const mgr = new live.LiveSessionManager();
+  mgr.activeCfg = { audienceVoiceSwitch: false };
+  assert.equal(mgr._audienceSwitchIn('em chào mẹ anh đi'), null);
+  mgr.activeCfg = {};
+  assert.equal(mgr._audienceSwitchIn('hôm qua anh nói chuyện với mẹ anh'), null);
+  assert.equal(mgr._audienceSwitchIn('em chào mẹ anh đi').type, 'switch');
+});

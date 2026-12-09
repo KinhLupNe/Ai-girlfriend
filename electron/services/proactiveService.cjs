@@ -224,11 +224,14 @@ function canSpeak({
   liveOn = false,
   watchOn = false,
   typingRecently = false,
-  userSpokeSinceStart = false
+  userSpokeSinceStart = false,
+  guestPresent = false
 } = {}) {
   const s = { ...emptyState(), ...state };
   const mode = modeOf(s, nowTs, cfg);
   const no = (reason) => ({ ok: false, reason, mode });
+  // Someone else is listening (2.2L): she never starts talking, whatever was asked.
+  if (guestPresent) return no('guest');
   // The switch turns off what she starts on her own; what he asked for in
   // words (chat, company, "call me back") still happens.
   if (cfg.proactiveEnabled === false && mode === 'normal') return no('off');

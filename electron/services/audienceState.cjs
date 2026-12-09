@@ -230,4 +230,139 @@ function createAudienceStore({ dataDir, now = Date.now, idleMs } = {}) {
   };
 }
 
-module.exports = { nextAudience, createAudienceStore, DEFAULT_IDLE_MS };
+// ---- one chat turn (task 10) ----
+
+const idleMsOf = (cfg) => {
+  const m = Number(cfg?.audienceIdleMinutes);
+  return Number.isFinite(m) && m > 0 ? m * 60000 : DEFAULT_IDLE_MS;
+};
+
+const NO_INTENT = { type: 'none', personId: null, kinWord: null };
+
+/**
+ * Who said this line and which listener events it causes (design 9.2-9.5, 20.1). Pure.
+ * Typed lines are his and never guess a speaker; voice lines (or a missing source,
+ * the closed side) go through guessSpeaker. A switch or handback is a command: no
+ * speaker event, so "em nói chuyện với anh đi" stays restricted (shared).
+ * cfg.audienceVoiceSwitch === false drops switches heard by voice (typed ones stay).
+ * @returns {{ events: object[], speaker: string, notifyInvite: boolean,
+ *   invite: {personId, word, allowed}|null, ownerLikePresent: boolean, turnState: object }}
+ * turnState: who this turn's reply is for (the state before a handback/farewell).
+ */
+function resolveTurnAudience({ text = '', inputSource, state, doc, cfg, now } = {}) {
+  // Required here to keep the state machine loadable on its own.
+  const { detectAddresseeIntent, guessSpeaker, ownerLikePresent } = require('./addresseeIntent.cjs');
+  const { resolveAliasIn } = require('./peopleStore.cjs');
+  const c = isObj(cfg) ? cfg : {};
+  const at = fin(now) ? now : Date.now();
+  const idleMs = idleMsOf(c);
+  const line = typeof text === 'string' ? text : '';
+  let cur = sanitize(state, at);
+  if (isIdle(cur, at, idleMs)) cur = toSolo(cur, at);
+
+  const people = Array.isArray(doc?.people) ? doc.people.filter((p) => isObj(p) && idOf(p.id)) : [];
+  const presentIds = cur.present.filter((id) => id !== OWNER && id !== STRANGER);
+  const presentPeople = people.filter((p) => presentIds.includes(p.id));
+  const restricted = cur.mode !== 'solo';
+  const typed = inputSource === 'typed';
+  // Explicit boolean (audienceState only unlocks on an explicit false).
+  const ownerLike = Boolean(ownerLikePresent(presentPeople)) || cur.present.includes(STRANGER);
+
+  let intent = NO_INTENT;
+  try {
+    intent = detectAddresseeIntent(line, { resolveAlias: (t) => resolveAliasIn(doc, t), presentIds }) || NO_INTENT;
+  } catch {
+    intent = NO_INTENT;
+  }
+  if (intent.type === 'switch' && !typed && c.audienceVoiceSwitch === false) intent = NO_INTENT;
+
+  let who = 'owner';
+  if (!typed) {
+    try {
+      // Alone: anyone in the list may have walked in; with guests: those present.
+      who = guessSpeaker(line, { present: restricted ? presentPeople : people }).who || 'unknown';
+    } catch {
+      who = 'unknown';
+    }
+  }
+
+  const events = [];
+  const push = (e) => events.push({ ...e, at });
+  const command = intent.type === 'switch' || (intent.type === 'handback' && restricted);
+  // Alone, an owner or unknown speaker changes nothing: no event, no file write.
+  if (!typed && !command && (restricted || (who !== OWNER && who !== 'unknown'))) push({ type: 'speaker', who });
+  if (intent.type === 'switch') push({ type: 'switch', personId: intent.personId });
+  else if (intent.type === 'handback' && restricted) push({ type: 'handback' });
+  else if (intent.type === 'farewell' && restricted) push({ type: 'guest_farewell' });
+  // A restricted turn is activity even when nothing else changed (idle clock).
+  if (restricted && !events.length) push({ type: 'turn' });
+
+  const step = (s, e) => nextAudience(s, e, { idleMs, ownerLikePresent: ownerLike, now: at });
+  const final = events.reduce(step, cur);
+  // This turn's reply still goes to the guest who is leaving or being handed
+  // back ("Dạ cháu chào bác ạ", design 9.2); the new state counts from the next line.
+  const leaving = events.findIndex((e) => e.type === 'handback' || e.type === 'guest_farewell');
+  const turnState = leaving >= 0 ? events.slice(0, leaving).reduce(step, cur) : final;
+
+  let speaker;
+  if (typed || final.mode === 'solo') speaker = OWNER;
+  else if (who === OWNER) speaker = OWNER;
+  else if (who === 'unknown') speaker = command || cur.expectNext === OWNER ? OWNER : 'guest';
+  else speaker = who;
+
+  let invite = null;
+  if (intent.type === 'invite' && restricted) {
+    const pid = intent.personId || cur.personId;
+    const person = people.find((p) => p.id === pid);
+    if (person) {
+      invite = { personId: person.id, word: intent.kinWord || '', allowed: person.address?.allowUpgradeOnInvite === true };
+    }
+  }
+
+  return {
+    events,
+    speaker,
+    notifyInvite: Boolean(invite && !invite.allowed),
+    invite,
+    ownerLikePresent: ownerLike,
+    turnState: { ...turnState, present: [...turnState.present] }
+  };
+}
+
+// HUD line when a guest asks to be called mẹ/bố but he has not allowed it yet (9.5).
+function inviteNotice(displayName, word) {
+  const who = String(displayName || '').trim() || 'Người đó';
+  const w = String(word || '').trim() || 'khác';
+  return `${who} bảo em gọi là ${w}, anh vào Cài đặt → Người thân để cho phép nhé`;
+}
+
+const LIVE_BLOCKED_TEXT = 'Live chưa nói chuyện với người khác được, anh bấm Chỉ còn anh rồi bật lại nhé';
+
+// Live has no guard before it speaks (design 14): refused while anyone else listens.
+function liveConnectBlock(state) {
+  const s = isObj(state) ? state : null;
+  // Unknown state: closed side.
+  if (s && s.mode === 'solo') return null;
+  return { ok: false, error: LIVE_BLOCKED_TEXT, reason: 'guest' };
+}
+
+// What changed between two states, for the audience:changed broadcast and the
+// owner notice when he is back alone.
+function audienceTransition(prev, next) {
+  const a = isObj(prev) ? prev : {};
+  const b = isObj(next) ? next : {};
+  const key = (s) => JSON.stringify([s.mode, s.personId || null, Array.isArray(s.present) ? s.present : []]);
+  const changed = key(a) !== key(b);
+  return { changed, backToSolo: changed && a.mode !== 'solo' && b.mode === 'solo' };
+}
+
+module.exports = {
+  nextAudience,
+  createAudienceStore,
+  resolveTurnAudience,
+  inviteNotice,
+  liveConnectBlock,
+  audienceTransition,
+  LIVE_BLOCKED_TEXT,
+  DEFAULT_IDLE_MS
+};

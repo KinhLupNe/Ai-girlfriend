@@ -10,6 +10,7 @@ const safety = require('./safety.cjs');
 const wellbeingStore = require('./wellbeingStore.cjs');
 const appraisalService = require('./appraisalService.cjs');
 const { shortModel } = require('./turnTrace.cjs');
+const { detectAddresseeIntent } = require('./addresseeIntent.cjs');
 
 // His finished Live line: a self-harm signal shows the fixed support card
 // (2.2I-AT). Returns whether it did.
@@ -417,7 +418,9 @@ class LiveSessionManager {
       onScreenCapture: null,
       onConsolidate: () => {},
       // Live turns for the "luồng xử lý" window (2.3c).
-      onTrace: () => {}
+      onTrace: () => {},
+      // 2.2L: { resolveAlias, presentIds } for spotting a switch in his line.
+      addresseeContext: null
     };
   }
 
@@ -682,12 +685,35 @@ class LiveSessionManager {
     return this.liveTrace;
   }
 
+  // 2.2L (design 14, first stage): Live does not talk to guests. A switch in his
+  // spoken line ("em chào mẹ anh đi") is handed to main, which ends Live and
+  // resends the line through the guarded chat path. Returns the intent or null.
+  _audienceSwitchIn(text) {
+    if (this.activeCfg?.audienceVoiceSwitch === false) return null;
+    try {
+      const ctx = this.callbacks.addresseeContext?.() || {};
+      const intent = detectAddresseeIntent(text, ctx);
+      return intent && intent.type === 'switch' ? intent : null;
+    } catch {
+      return null;
+    }
+  }
+
   _persistTurnTranscripts({ interrupted = false, interactionStatus = '' } = {}) {
     const traceKey = this._liveTracer().currentKey();
     const userText = this.currentInputTranscript.trim();
     const assistantText = this.currentOutputTranscript.trim();
     this.currentInputTranscript = '';
     this.currentOutputTranscript = '';
+
+    const switchIntent = userText ? this._audienceSwitchIn(userText) : null;
+    if (switchIntent) {
+      // Not saved here: the chat path saves the line again with its speaker,
+      // and Live's own answer was given with his private memory.
+      this._liveTracer().onTurnEnd({ interrupted, hasUserText: true });
+      this._emit({ type: 'audience_switch', personId: switchIntent.personId || null, text: userText });
+      return;
+    }
 
     if (userText || assistantText) {
       const now = formatNow();
