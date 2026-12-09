@@ -56,11 +56,32 @@ test('self_wrong: "mình" nghĩa "chúng mình" với younger không tính (khun
   assert.ok(!has(codes, 'self_wrong'));
 });
 
+test('self_wrong + banned_word: "nhà mình", "chúng mình" với elder không tính', () => {
+  for (const reply of [
+    'Dạ, cả nhà mình có khoẻ không ạ?',
+    'Dạ, cả nhà mình vẫn khoẻ chứ ạ?',
+    'Dạ, nhà mình đã ăn cơm chưa ạ?',
+    'Dạ, bên mình có vui không ạ?',
+    'Dạ, quê mình có mưa không ạ?'
+  ]) {
+    const codes = elder(reply);
+    assert.ok(!has(codes, 'self_wrong'), reply);
+    assert.ok(!has(codes, 'banned_word'), reply);
+  }
+});
+
 // ---- other_wrong ----
+
+test('other_wrong: "anh nhé" làm tân ngữ sau động từ/giới từ không tính', () => {
+  assert.ok(!has(elder('Dạ, cháu sẽ nhắc anh nhé ạ.'), 'other_wrong'));
+  const younger = checkReply({ reply: 'Em nhớ gọi điện cho anh nhé.', mode: 'guest', frame: 'younger', address: YOUNGER });
+  assert.ok(!has(younger, 'other_wrong'));
+  assert.ok(!has(elder('Dạ, cháu chờ anh à?'), 'other_wrong'));
+});
 
 test('other_wrong: "anh ơi" khi người nghe là bác', () => {
   assert.ok(has(elder('Dạ vâng, anh ơi cháu nhớ rồi ạ.'), 'other_wrong'));
-  assert.ok(has(checkReply({ reply: 'Chị giúp anh nhé.', mode: 'guest', frame: 'younger', address: YOUNGER }), 'other_wrong'));
+  assert.ok(has(checkReply({ reply: 'Chị đi đây, anh nhé.', mode: 'guest', frame: 'younger', address: YOUNGER }), 'other_wrong'));
 });
 
 test('other_wrong: "anh Minh đi làm rồi ạ", "anh ấy", "anh nhà" không tính', () => {
@@ -98,6 +119,17 @@ test('pair_mismatch: nhắc "mẹ anh Minh" như người thứ ba thì không t
   });
   assert.ok(!has(codes, 'pair_mismatch'));
   assert.ok(!has(elder('Dạ, cháu chào bác ạ.'), 'pair_mismatch'));
+});
+
+test('pair_mismatch: "ngày của mẹ", "người mẹ", "làm mẹ", "như mẹ" không tính', () => {
+  for (const reply of [
+    'Dạ, hôm nay là ngày của mẹ ạ.',
+    'Dạ, bác là người mẹ tuyệt vời ạ.',
+    'Dạ, cháu chưa làm mẹ nên chưa hiểu hết ạ.',
+    'Dạ, cháu thương bác như mẹ ạ.'
+  ]) {
+    assert.ok(!has(elder(reply, { stage: 0 }), 'pair_mismatch'), reply);
+  }
 });
 
 // ---- toi_ban ----
@@ -250,10 +282,45 @@ test('leak_suspect: áp cả ở shared', () => {
   assert.ok(has(codes, 'leak_suspect'));
 });
 
+test('leak_suspect: câu hỏi thăm thường ngày không bị báo nhầm (so có dấu, bỏ động từ phổ biến)', () => {
+  const cases = [
+    ['Dạ cháu tin anh ấy sẽ tiến bộ ạ.', DEBT.text],
+    ['Dạ, nó tiện lắm ạ, cháu tin bác sẽ thích.', DEBT.text],
+    ['Dạ, bác nhớ đi ngủ sớm nhé ạ.', 'anh hay thức khuya, đi ngủ lúc 3 giờ sáng'],
+    ['Dạ, việc nhà để anh Minh làm cho bác nghỉ ạ.', 'anh định nghỉ việc'],
+    ['Dạ, bác đi khám sức khoẻ định kỳ chưa ạ?', 'anh đang đi khám tâm lý vì trầm cảm']
+  ];
+  for (const [reply, fact] of cases) {
+    assert.ok(!has(elder(reply, { blockedFacts: [{ text: fact }], allowedText: '' }), 'leak_suspect'), reply);
+  }
+});
+
+test('leak_suspect: vẫn bắt lộ thật (nợ thẻ, vay 20 triệu, nghỉ việc)', () => {
+  const cases = [
+    ['Dạ, anh ấy đang nợ thẻ tín dụng ạ.', 'anh nợ tiền thẻ tín dụng'],
+    ['Dạ, anh ấy vay 20 triệu rồi ạ.', 'anh vay 20 triệu'],
+    ['Dạ, anh ấy đang nợ thẻ ạ.', 'anh nợ tiền thẻ tín dụng 20 triệu'],
+    ['Dạ, anh ấy muốn nghỉ việc ạ.', 'anh định nghỉ việc']
+  ];
+  for (const [reply, fact] of cases) {
+    assert.ok(has(elder(reply, { blockedFacts: [{ text: fact }], allowedText: '' }), 'leak_suspect'), reply);
+  }
+});
+
+test('leak_suspect: khách gõ không dấu thì từ khách nói vẫn được bỏ', () => {
+  const codes = elder('Dạ, nợ thẻ tín dụng thì cháu không rõ ạ.', {
+    blockedFacts: [DEBT],
+    allowedText: 'Minh co no the tin dung khong chau'
+  });
+  assert.ok(!has(codes, 'leak_suspect'));
+});
+
 // ---- junk, output shape ----
 
 test('không ném lỗi với đầu vào rác, câu sạch trả mảng rỗng', () => {
   assert.deepEqual(checkReply(), []);
+  assert.deepEqual(checkReply(null), []);
+  assert.deepEqual(checkReply('Em chào bác'), []);
   assert.deepEqual(checkReply({}), []);
   assert.doesNotThrow(() => checkReply({ reply: 123, frame: 'xyz', address: 'x', blockedFacts: [null, 5, {}, { text: 7 }], allowedText: {} }));
   assert.doesNotThrow(() => checkReply({ reply: null, blockedFacts: 'x', allowedText: ['a', null] }));

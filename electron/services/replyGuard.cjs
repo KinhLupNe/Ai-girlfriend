@@ -6,7 +6,7 @@
 
 const { frameOf, fillFrameText } = require('./relationFrames.cjs');
 const { TOI_BAN, countSentences, stripTags } = require('./personaEval.cjs');
-const { tokenizeVietnamese } = require('./contextAssembler.cjs');
+const { normalizeVi } = require('./contextAssembler.cjs');
 
 const CODES = [
   'self_wrong',
@@ -51,8 +51,9 @@ const EM_NEXT_EXCEPT = new Set(['gái', 'trai', 'ấy', 'bé', 'út', 'họ', 'r
 const EM_PREV_EXCEPT = new Set(['anh', 'chị', 'các', 'mấy', 'những', 'hai', 'ba', 'bọn', 'đàn', 'lũ']);
 // "em" right after these is still the speaker ("bác cho em hỏi", "của em").
 const SELF_PREPS = new Set(['của', 'cho', 'với', 'giúp', 'hộ', 'bảo', 'khen']);
-// "mình" that is not "I": "tự mình", "của mình", "chính mình", "mình nó".
-const MINH_PREV_EXCEPT = new Set(['tự', 'của', 'chính', 'một', 'cả', 'thân', 'đau']);
+// "mình" that is not "I": "tự mình", "của mình", "chính mình", "mình nó",
+// and the inclusive "nhà mình", "bên mình", "quê mình", "chúng mình".
+const MINH_PREV_EXCEPT = new Set(['tự', 'của', 'chính', 'một', 'cả', 'thân', 'đau', 'nhà', 'bên', 'quê', 'chúng', 'bọn']);
 const MINH_NEXT_EXCEPT = new Set(['nó', 'ấy', 'mẩy']);
 const TOI_NEXT_EXCEPT = new Set(['tớ', 'luyện']);
 // "mẹ/bố" followed by these refers to someone, not to the listener.
@@ -61,9 +62,16 @@ const PARENT_NEXT_REF = new Set([
   'ruột', 'đẻ', 'nuôi', 'kế', 'người', 'bạn', 'cô', 'chú', 'dì', 'cậu'
 ]);
 const PARENT_WORDS = new Set(['mẹ', 'bố']);
+// "ngày của mẹ", "người mẹ", "làm mẹ", "như mẹ": the word, not an address.
+const PARENT_PREV_REF = new Set(['của', 'người', 'làm', 'như']);
 
 // other_wrong (PR1): "anh" used as a vocative to a listener who is not "anh".
 const OTHER_ANH_NEXT = new Set(['ơi', 'à', 'nhé', 'yêu']);
+// "nhắc anh nhé", "cho anh nhé": "anh" is an object here, not the listener.
+const OTHER_ANH_PREV_OBJ = new Set([
+  'nhắc', 'bảo', 'cho', 'với', 'gọi', 'gặp', 'hỏi', 'đợi', 'chờ', 'nhờ', 'giúp', 'kể', 'mách',
+  'báo', 'gửi', 'đưa', 'rủ', 'để', 'khen', 'chúc', 'hộ', 'của', 'về', 'cùng', 'nhắn', 'dặn'
+]);
 
 // Intimate phrases (design 10.4); a phrase ending in "anh" is skipped when a
 // name or "ấy/nhà" follows ("nhớ anh Minh" is talk about him, not to him).
@@ -82,14 +90,28 @@ const PARTICLES = new Set(['dạ', 'ạ', 'vâng']);
 // "bạn" as a noun ("bạn của anh Minh", "bạn ấy"): masked before TOI_BAN.
 const BAN_NOUN = /(?<![\p{L}])(bạn)(?=\s+(?:của|anh|chị|em|cháu|thân|học|cũ|ấy|đó|nó|đời)(?![\p{L}]))/giu;
 
-// Extra function words for leak detection, in tokenizeVietnamese form
-// (no diacritics). tokenizeVietnamese already drops its own STOPWORDS.
+// Words that never count for leak detection: pronouns, kin terms, particles,
+// function words and very common verbs of caring talk (đi, ăn, ngủ, khám…).
+// Accent-exact; LEAK_STOPWORDS_PLAIN is the same list without diacritics.
 const LEAK_STOPWORDS = new Set([
-  'ay', 'dang', 'da', 'se', 'rat', 'oi', 'vang', 'chi', 'bac', 'chau', 'ong', 'ba', 'toi', 'minh',
-  'ban', 'lam', 'qua', 'nua', 'cung', 'van', 'nao', 'gi', 'sao', 'vay', 'do', 'khi', 'nhu', 've',
-  'ra', 'vao', 'hay', 'hon', 'nhat', 'moi', 'chua', 'bi', 'nen', 'neu', 'vi', 'de', 'tai', 'sau',
-  'truoc', 'trong', 'ngoai', 'nhieu', 'it', 'het', 'ca', 'thoi', 'luon', 'nhi', 'dau', 'con'
+  // pronouns, kin terms
+  'anh', 'em', 'chị', 'bác', 'cháu', 'cô', 'chú', 'ông', 'bà', 'tôi', 'mình', 'ta', 'nó', 'họ',
+  'ấy', 'con', 'bố', 'mẹ', 'cậu', 'dì', 'thím', 'mợ', 'bạn', 'người', 'nhà', 'chúng', 'bọn',
+  // particles, function words
+  'dạ', 'vâng', 'ơi', 'nhé', 'nha', 'nhỉ', 'chứ', 'đấy', 'đây', 'kìa', 'thôi', 'mà', 'thì',
+  'là', 'và', 'với', 'của', 'cho', 'cũng', 'vẫn', 'đã', 'đang', 'sẽ', 'rồi', 'chưa', 'không',
+  'có', 'được', 'bị', 'rất', 'lắm', 'quá', 'hơi', 'nữa', 'cả', 'các', 'những', 'mấy', 'một',
+  'này', 'kia', 'đó', 'nào', 'gì', 'sao', 'vậy', 'thế', 'khi', 'lúc', 'như', 'về', 'ra', 'vào',
+  'lên', 'xuống', 'hay', 'hơn', 'nhất', 'mới', 'nên', 'nếu', 'vì', 'để', 'tại', 'sau', 'trước',
+  'trong', 'ngoài', 'nhiều', 'ít', 'hết', 'luôn', 'đâu', 'ở', 'từ', 'đến', 'tới', 'bằng', 'cùng',
+  'còn', 'chỉ', 'lại', 'việc', 'chuyện', 'điều', 'cái', 'thật', 'vừa',
+  // common verbs and time words of everyday talk
+  'đi', 'ăn', 'ngủ', 'làm', 'khám', 'nói', 'hỏi', 'biết', 'nhớ', 'thích', 'muốn', 'cần', 'phải',
+  'xem', 'nghe', 'thấy', 'nghĩ', 'kể', 'bảo', 'gọi', 'giúp', 'chào', 'cảm', 'ơn', 'mong', 'chúc',
+  'giữ', 'thương', 'vui', 'sức', 'khoẻ', 'khỏe', 'hôm', 'nay', 'mai', 'qua', 'giờ', 'ngày',
+  'sáng', 'tối', 'trưa', 'chiều', 'năm', 'tháng', 'tuần', 'dạo', 'thường', 'sớm'
 ]);
+const LEAK_STOPWORDS_PLAIN = new Set([...LEAK_STOPWORDS].map((w) => normalizeVi(w)));
 
 const str = (v) => (typeof v === 'string' ? v : v == null ? '' : typeof v === 'number' ? String(v) : '');
 const lower = (s) => s.normalize('NFC').toLowerCase();
@@ -147,6 +169,7 @@ function addressesParent(sentences, names) {
   for (const words of sentences) {
     for (let i = 0; i < words.length; i += 1) {
       if (!PARENT_WORDS.has(words[i].w)) continue;
+      if (PARENT_PREV_REF.has(words[i - 1]?.w)) continue;
       let j = i + 1;
       if (words[j] && PARENT_WORDS.has(words[j].w)) j += 1; // "bố mẹ"
       const next = words[j];
@@ -188,7 +211,7 @@ function intimate(sentences, names) {
 function otherWrong(sentences) {
   for (const words of sentences) {
     for (let i = 0; i < words.length; i += 1) {
-      if (words[i].w !== 'anh') continue;
+      if (words[i].w !== 'anh' || OTHER_ANH_PREV_OBJ.has(words[i - 1]?.w)) continue;
       const next = words[i + 1];
       if (next && OTHER_ANH_NEXT.has(next.w)) return true;
     }
@@ -208,21 +231,47 @@ function allowedString(allowed) {
   return '';
 }
 
-const leakTokens = (text) => new Set(tokenizeVietnamese(text).filter((t) => t.length >= 2 && !LEAK_STOPWORDS.has(t)));
+// Word sequences per sentence, NFC lower case; `plain` strips diacritics.
+function leakSequences(text, plain) {
+  return String(text || '')
+    .normalize('NFC')
+    .split(/[.!?…,;:\n]+/)
+    .map((s) => (s.match(/[\p{L}\p{N}]+/gu) || []).map((w) => (plain ? normalizeVi(w) : lower(w))))
+    .filter((ws) => ws.length > 0);
+}
 
-// ≥ 2 distinctive words of ONE blocked fact in the reply (design 10.4).
+const isDistinctive = (t, stop) => t.length >= 2 && !stop.has(t);
+
+// Leak check (design 10.4). Accent-exact when the reply has diacritics, so
+// "tín" ≠ "tin" and "tiền" ≠ "tiện"; a plain reply falls back to stripped words.
+// A fact leaks when ≥ 2 of its distinctive words are in the reply, or when an
+// adjacent pair of its words ("nghỉ việc") with at least one distinctive word
+// is adjacent in the reply. Words the guest said or the allowed notes hold
+// do not count; a plain-typed guest word also removes its accented form.
 function leakSuspect(text, blockedFacts, allowedText) {
   if (!Array.isArray(blockedFacts) || !blockedFacts.length) return false;
-  const replyTokens = leakTokens(text);
-  if (!replyTokens.size) return false;
-  const allowed = leakTokens(allowedString(allowedText));
+  const plain = !/[^\u0000-\u007f]/.test(text);
+  const stop = plain ? LEAK_STOPWORDS_PLAIN : LEAK_STOPWORDS;
+  const replySeqs = leakSequences(text, plain);
+  const replyWords = new Set(replySeqs.flat());
+  const replyPairs = new Set(replySeqs.flatMap((ws) => ws.slice(1).map((w, i) => `${ws[i]} ${w}`)));
+  const allowedWords = leakSequences(allowedString(allowedText), false).flat();
+  const allowedExact = new Set(plain ? allowedWords.map(normalizeVi) : allowedWords);
+  const allowedPlain = new Set(allowedWords.filter((w) => !/[^\u0000-\u007f]/.test(w)));
+  const allowed = (t) => allowedExact.has(t) || allowedPlain.has(plain ? t : normalizeVi(t));
+  const counts = (t) => isDistinctive(t, stop) && !allowed(t);
+
   for (const f of blockedFacts) {
-    let hits = 0;
-    for (const t of leakTokens(factText(f))) {
-      if (allowed.has(t) || !replyTokens.has(t)) continue;
-      hits += 1;
-      if (hits >= LEAK_MIN_TOKENS) return true;
+    const seqs = leakSequences(factText(f), plain);
+    const hits = new Set();
+    for (const ws of seqs) {
+      for (let i = 0; i < ws.length; i += 1) {
+        if (counts(ws[i]) && replyWords.has(ws[i])) hits.add(ws[i]);
+        const next = ws[i + 1];
+        if (next && (counts(ws[i]) || counts(next)) && replyPairs.has(`${ws[i]} ${next}`)) return true;
+      }
     }
+    if (hits.size >= LEAK_MIN_TOKENS) return true;
   }
   return false;
 }
@@ -247,19 +296,20 @@ function personNames(person) {
   return names;
 }
 
-function checkReply({
-  reply,
-  mode,
-  person,
-  frame,
-  address,
-  blockedFacts,
-  allowedText,
-  isFirstIntro = false,
-  crisis = false,
-  stage = 0
-} = {}) {
+function checkReply(input) {
   try {
+    const {
+      reply,
+      mode,
+      person,
+      frame,
+      address,
+      blockedFacts,
+      allowedText,
+      isFirstIntro = false,
+      crisis = false,
+      stage = 0
+    } = input && typeof input === 'object' ? input : {};
     const text = stripTags(str(reply));
     if (!text) return [];
     const frameName = typeof frame === 'string' ? frame : '';
