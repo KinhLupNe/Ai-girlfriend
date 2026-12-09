@@ -28,6 +28,9 @@ const appraisalService = require('./appraisalService.cjs');
 const { splitReplyMessages } = require('./replyMessages.cjs');
 const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine, toolActionOf } = require('./turnTrace.cjs');
 const { TOOL_FAMILIES } = require('./decisionService.cjs');
+const { buildAudienceView } = require('./audienceGate.cjs');
+const audienceContext = require('./audienceContext.cjs');
+const replyGuard = require('./replyGuard.cjs');
 
 // The end of a chat turn does not wait for the parallel appraisal: Lym's last
 // sentence is spoken only when the turn ends, so any wait delays her voice
@@ -193,7 +196,9 @@ function proactiveShouldStaySilent(parsed) {
 
 // Tools for this turn. Lym starting a conversation herself never uses tools:
 // she must not open music or a web page nobody asked for (review 2.2I).
-function turnToolSchemas(payload = {}, cfg = {}) {
+function turnToolSchemas(payload = {}, cfg = {}, opts = {}) {
+  // A guest is listening (2.2L): no tool at all, she never acts on the machine.
+  if (opts?.restricted) return [];
   if (payload?.isGreeting && payload.proactive) return [];
   // No gesture tool in chat (anh chọn 09/12/2026): the model called it on its own
   // and each call cost a whole extra round; the app moves her from the emotion tag.
@@ -716,8 +721,23 @@ async function streamChatTurn({
   // Turn trace for the "luồng xử lý" window (2.3c): { stage(stageId, patch) }.
   trace = null,
   // 2.2M: Decision 1's reading of his line, started by main in parallel.
-  actionDecisionPromise = null
+  actionDecisionPromise = null,
+  // 2.2L: who is listening (audienceState State). Missing or 'solo' → the path below.
+  audience = null,
+  peopleStore = null,
+  // { crisis, block }: the guest safety block built by main (guestCare).
+  guestSafety = null,
+  // Who said this line: 'owner' | personId | 'guest' (main's guess).
+  speaker = null,
+  // Tests only: fake stores and model for the restricted path.
+  audienceDeps = null
 }) {
+  if (audience && typeof audience === 'object' && audience.mode !== 'solo') {
+    return streamAudienceTurn(
+      { turnId, payload, cfg, signal, onDelta, trace, audience, guestSafety, speaker },
+      audienceDeps || defaultAudienceDeps({ peopleStore })
+    );
+  }
   const tr = (stageId, patch) => {
     try {
       trace?.stage(stageId, patch);
@@ -1524,6 +1544,373 @@ async function streamChatTurn({
   };
 }
 
+// ---- 2.2L: a turn while someone else is listening (design 10.4, 10.5, 23) ----
+
+// Gathers one whole reply, checks it, asks again at most `maxRegens` times with
+// a note naming only the codes, and uses the frame's safe line when the last
+// try still looks like a leak. A retry that fails keeps the previous answer
+// (or the safe line if that one leaked); `isFatal` errors (user abort) rethrow.
+async function runGuardedReply({
+  generate,
+  check,
+  fixNote,
+  safeReply,
+  maxRegens = 1,
+  isFatal = (err) => err?.name === 'AbortError' && !err?.stalled
+} = {}) {
+  const codesOf = (t) => {
+    const c = check(t);
+    return Array.isArray(c) ? c : [];
+  };
+  const seen = [];
+  const note = (codes) => {
+    for (const c of codes) if (!seen.includes(c)) seen.push(c);
+  };
+  let text = String((await generate(null)) ?? '');
+  let codes = codesOf(text);
+  note(codes);
+  let regenerated = false;
+  for (let i = 0; codes.length && i < Math.max(0, Number(maxRegens) || 0); i += 1) {
+    let next;
+    try {
+      next = String((await generate(fixNote(codes))) ?? '');
+    } catch (err) {
+      if (isFatal(err)) throw err;
+      break;
+    }
+    regenerated = true;
+    text = next;
+    codes = codesOf(text);
+    note(codes);
+  }
+  const usedSafeLine = codes.includes('leak_suspect');
+  return { text: usedSafeLine ? String(safeReply() ?? '') : text, codes: seen, regenerated, usedSafeLine };
+}
+
+// Real stores and model for streamAudienceTurn; tests pass fakes instead.
+function defaultAudienceDeps({ peopleStore = null } = {}) {
+  return {
+    memoryStore,
+    moodService,
+    characterStore,
+    peopleStore,
+    telemetry,
+    usageTracker,
+    wellbeing: wellbeingStore.defaultStore(),
+    fetchWeather: fetchWeatherSummary,
+    reflections: (charId) => reflectionService.approvedForPrompt(reflectionService.defaultStore().read(charId)),
+    router: defaultRouter,
+    runSingleLlmStreamRequest,
+    runWithRetryAndFallback,
+    now: () => Date.now(),
+    formatNow
+  };
+}
+
+const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+// Speaker id saved on the row: 'owner', a listed person present, else the
+// primary guest or 'stranger' (an unsure guess never becomes the owner).
+function audienceRowSpeaker(speaker, view, payload = {}) {
+  const sp = typeof speaker === 'string' ? speaker.trim() : '';
+  if (sp === 'owner') return 'owner';
+  if (!sp && payload.inputSource === 'typed') return 'owner';
+  const present = Array.isArray(view?.present) ? view.present : [];
+  if (sp && !['guest', 'stranger', 'unknown'].includes(sp)) return present.includes(sp) ? sp : 'stranger';
+  return view?.listener?.id || 'stranger';
+}
+
+// The retry gets the same prompt plus the fix note: never the bad reply, which
+// may hold the blocked content.
+function withFixNote(messages, note) {
+  const out = messages.slice();
+  const last = out[out.length - 1];
+  if (!last || last.role !== 'user' || typeof last.content !== 'string') {
+    out.push({ role: 'user', content: `(Nhắc của hệ thống, không đọc ra: ${note})` });
+    return out;
+  }
+  out[out.length - 1] = { ...last, content: `${last.content}\n\n(Nhắc của hệ thống, không đọc ra: ${note})` };
+  return out;
+}
+
+// Restricted turn (guest or shared): the owner's private memory goes through
+// audienceGate, no tools, no partial deltas; the reply is checked by
+// replyGuard before a single onDelta. The owner's mood, relationship and
+// memory hints are left alone. `deps` makes it testable with a fake model.
+async function streamAudienceTurn(
+  { turnId, payload = {}, cfg = {}, signal, onDelta, trace = null, audience, guestSafety = null, speaker = null } = {},
+  deps = defaultAudienceDeps()
+) {
+  const tr = (stageId, patch) => {
+    try {
+      trace?.stage(stageId, patch);
+    } catch {
+      // the trace window never breaks a turn
+    }
+  };
+  tr('context', { state: 'running' });
+  const memory = deps.memoryStore.loadMemory();
+  const targetCharId = memory.characterId;
+  const targetConvId = memory.conversationId;
+  const nowInfo = deps.formatNow();
+  const turnNow = deps.now();
+  const badgePrefix = cfg.badgePrefix || 'Gatebox';
+  const mode = audience?.mode === 'shared' ? 'shared' : 'guest';
+  const rawPersonId = typeof audience?.personId === 'string' && audience.personId && audience.personId !== 'owner' && audience.personId !== 'stranger'
+    ? audience.personId
+    : null;
+  const crisis = guestSafety?.crisis === true;
+  const startedAt = deps.now();
+  const result = (extra) => ({
+    turnId,
+    targetCharId,
+    targetConvId,
+    reply: '',
+    messages: [],
+    silent: false,
+    emotion: 'neutral',
+    badge: `${badgePrefix} · neutral`,
+    newMemory: '',
+    mood: null,
+    isFarewell: false,
+    crisis,
+    supportCardNow: false,
+    appraisal: null,
+    appraisalPending: false,
+    toolsUsed: [],
+    attachedScreen: false,
+    firstTokenMs: null,
+    totalLlmMs: 0,
+    usedFallback: false,
+    fallbackFrom: '',
+    fallbackTo: '',
+    modelUsed: '',
+    ...extra,
+    audience: { mode, personId: rawPersonId, guardCodes: [], regenerated: false, usedSafeLine: false, ...(extra.audience || {}) }
+  });
+
+  const userText = String(payload.text || '').trim();
+  // She never starts talking on her own while a guest listens (greeting, proactive).
+  if (payload.isGreeting || payload.proactive || !userText) {
+    tr('context', { state: 'done', summary: 'có người khác: Lym không tự nói' });
+    return result({ silent: true });
+  }
+  if (!cfg.llmApiKey || !cfg.llmApiKey.trim()) {
+    tr('context', { state: 'error', error: 'chưa nhập API key' });
+    return result({ reply: 'Dạ em chưa nói được lúc này, cần nhập API key trong Cài đặt ạ.', noKey: true });
+  }
+
+  let people = null;
+  try {
+    people = deps.peopleStore?.load?.() || null;
+  } catch {
+    people = null; // unreadable list: every listener is a stranger (closed side)
+  }
+  people = people || { owner: { name: '', publicNotes: {} }, people: [], relations: [] };
+  const ownerName = String(people.owner?.name || '');
+  const mood = deps.moodService.getMood(targetCharId, cfg.personality);
+  const selfMemory = deps.memoryStore.loadSelfMemoryForPrompt(targetCharId, userText);
+  const view = buildAudienceView({
+    audience,
+    people,
+    memory,
+    selfMemory,
+    reflections: deps.reflections(targetCharId),
+    mood,
+    sceneSummary: payload.sceneSummary || '',
+    cfg,
+    currentUserText: userText,
+    charId: targetCharId
+  });
+  const weatherText = await deps.fetchWeather(cfg.weatherCity);
+  const ctx = audienceContext.assembleAudienceContext({
+    cfg,
+    view,
+    nowInfo,
+    weatherText,
+    currentUserText: userText,
+    safetyBlock: crisis ? String(guestSafety.block || '') : '',
+    ownerName
+  });
+  const rowSpeaker = audienceRowSpeaker(speaker, view, payload);
+  const label = audienceContext.speakerLabel({ speaker: rowSpeaker }, { view, ownerName });
+  // Screen attachments are ignored: the owner's screen is not shown to a guest.
+  const messages = contextAssembler.buildTurnMessages({
+    systemInstruction: ctx.systemInstruction,
+    historyMessages: ctx.historyMessages,
+    userContent: `[${nowInfo.time}] [${label}]: ${userText}`,
+    personaCard: ctx.personaCard
+  });
+  const tools = turnToolSchemas(payload, cfg, { restricted: true });
+  tr('context', {
+    state: 'done',
+    summary: `có người khác (${mode}) · lời gửi model dài ~${deps.usageTracker.estimateMessagesTokens(messages)} token · chặn ${view.blocked?.facts?.length || 0} fact`
+  });
+
+  // What the guard checks against (design 10.4).
+  const listener = view.listener || { id: null, frame: 'stranger' };
+  const guardFrame = mode === 'shared' ? 'partner' : audienceContext.guestFrameOf(listener);
+  const guardAddress = mode === 'shared' ? { self: 'em', other: 'anh' } : audienceContext.addressOf(listener, guardFrame);
+  const isFirstIntro = mode === 'guest' &&
+    (listener.id ? !(Number(listener.state?.introducedAt) > 0) : !(Array.isArray(view.history) && view.history.length));
+  const textOf = (x) => (typeof x?.text === 'string' ? x.text : '');
+  const allowedText = [
+    userText,
+    view.ownerNotes,
+    ...(view.facts?.aboutListener || []).map(textOf),
+    ...(view.facts?.aboutOwner || []).map(textOf),
+    ...(view.episodes || []).map((ep) => (typeof ep?.summary === 'string' ? ep.summary : '')),
+    ...(view.selfItems || []).map(textOf),
+    // Lines said in front of every listener this segment.
+    ...(view.history || []).filter((m) => m?.role === 'user').map((m) => String(m.content || ''))
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const blockedFacts = view.blocked?.facts || [];
+
+  const baseUrl = (cfg.llmBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+  const modelName = (cfg.llmModel || 'google/gemini-2.5-flash').trim();
+  const primaryTarget = { baseUrl, apiKey: cfg.llmApiKey, model: modelName, label: modelName };
+  const fallbackTarget = resolveLlmFallbackTarget(cfg, baseUrl, modelName);
+  tr('chat_model', { state: 'running', model: modelName, summary: shortModel(modelName) });
+
+  let lastOutcome = null;
+  let firstTokenMs = null;
+  let lastParsed = null;
+  let lastSilent = false;
+  let calls = 0;
+  const callModel = async (msgs) => {
+    calls += 1;
+    const outcome = await (deps.runWithRetryAndFallback || runWithRetryAndFallback)({
+      moduleName: 'llm',
+      primaryTarget,
+      fallbackTarget,
+      maxRetries: cfg.resilienceMaxRetries ?? 1,
+      signal,
+      router: deps.router,
+      onEvent: (evt) => {
+        if (evt.type === 'fallback') {
+          deps.telemetry.recordEvent('llm', `Chuyển dự phòng LLM: ${evt.from} → ${evt.to} (${evt.error})`, 'warn');
+          deps.usageTracker.recordFallback?.();
+        }
+      },
+      execute: (target) =>
+        deps.runSingleLlmStreamRequest({
+          target,
+          messages: msgs,
+          tools,
+          signal,
+          startedAt,
+          // Nothing reaches TTS before the guard has read the whole reply.
+          onDelta: () => {},
+          firstChunkTimeoutMs: fallbackTarget ? FIRST_CHUNK_MS : 0
+        })
+    });
+    lastOutcome = outcome;
+    const res = outcome?.value || {};
+    if (firstTokenMs === null && Number.isFinite(res.firstTokenMs)) firstTokenMs = res.firstTokenMs;
+    const content = String(res.content || '');
+    deps.usageTracker.recordLlmUsage({
+      inputTokens: Number(res.usage?.prompt_tokens) || deps.usageTracker.estimateMessagesTokens(msgs),
+      outputTokens: Number(res.usage?.completion_tokens) || deps.usageTracker.estimateTokens(content),
+      visionImages: 0
+    });
+    return content;
+  };
+  const generate = async (fix) => {
+    const raw = await callModel(fix ? withFixNote(messages, fix) : messages);
+    lastParsed = parseStreamingCompleteText(raw);
+    // Same rule as Lym's own turns: [SILENT] or nothing real → she stays quiet.
+    lastSilent = proactiveShouldStaySilent(lastParsed);
+    return lastSilent ? '' : splitReplyMessages(lastParsed.reply).join('\n');
+  };
+  const guarded = await runGuardedReply({
+    generate,
+    check: (text) =>
+      replyGuard.checkReply({
+        reply: text,
+        mode,
+        person: listener,
+        frame: guardFrame,
+        address: guardAddress,
+        blockedFacts,
+        allowedText,
+        isFirstIntro,
+        crisis,
+        stage: listener.state?.stage ?? 0
+      }),
+    fixNote: (codes) => replyGuard.fixNote(codes, guardAddress),
+    safeReply: () => capFirst(replyGuard.safeReply(guardFrame, guardAddress)),
+    maxRegens: 1,
+    isFatal: (err) => isUserAborted(signal) || (err?.name === 'AbortError' && !err?.stalled)
+  });
+
+  const silent = !guarded.usedSafeLine && lastSilent;
+  const finalReplyText = silent ? '' : guarded.text;
+  const replyMessages = finalReplyText.split('\n').map((s) => s.trim()).filter(Boolean);
+  const emotion = guarded.usedSafeLine ? 'neutral' : lastParsed?.emotion || 'neutral';
+  try {
+    tr('chat_model', {
+      state: 'done',
+      model: lastOutcome?.target?.model || modelName,
+      summary: `${calls} lượt gọi · soát: ${guarded.codes.length ? guarded.codes.join(', ') : 'ổn'}${guarded.usedSafeLine ? ' · dùng câu an toàn' : ''}`
+    });
+    tr('split', { state: 'done', summary: silent ? 'Lym chọn im ([SILENT])' : `chia thành ${replyMessages.length} tin` });
+  } catch {
+    // trace only
+  }
+  if (!silent && onDelta) onDelta(`[emotion:${emotion}] ${replyMessages.join('\n')}`);
+
+  // Rows carry who spoke and who was there (10.5). No memory hint is queued:
+  // hints carry no speaker and would reach the owner's fact extraction.
+  const present = Array.isArray(view.present) ? view.present.slice() : ['owner', 'stranger'];
+  const rows = [{ role: 'user', content: userText, time: nowInfo.time, date: nowInfo.date, speaker: rowSpeaker, present }];
+  if (!silent) {
+    rows.push({ role: 'assistant', content: replyMessages.join('\n'), tools: [], time: nowInfo.time, date: nowInfo.date, present: present.slice() });
+  }
+  deps.memoryStore.appendMessages(rows, targetCharId, targetConvId);
+
+  if (!silent && mode === 'guest' && listener.id && isFirstIntro) {
+    try {
+      deps.peopleStore?.markIntroduced?.(listener.id, targetCharId);
+    } catch {
+      // the intro is asked again next time: harmless
+    }
+  }
+  // Machine-use time still counts (safety pack); nothing else of his changes.
+  try {
+    deps.wellbeing?.recordTurn?.(turnNow);
+  } catch {
+    // never break the turn
+  }
+  // Codes and counts only: never a name or a line.
+  deps.telemetry.recordEvent(
+    'audience',
+    `guard:${guarded.codes.length ? guarded.codes.join(',') : 'ok'} · ${mode}/${guardFrame} · sinh lại ${guarded.regenerated ? 1 : 0} · câu an toàn ${guarded.usedSafeLine ? 1 : 0} · im ${silent ? 1 : 0} · chặn ${blockedFacts.length} fact`,
+    guarded.codes.length ? 'warn' : 'info'
+  );
+  if (crisis) deps.telemetry.recordEvent('audience', 'safety: crisis (khách)', 'warn');
+
+  return result({
+    reply: finalReplyText ? replyMessages.join('\n') : '',
+    messages: replyMessages,
+    silent,
+    emotion,
+    badge: `${badgePrefix} · ${emotion}`,
+    firstTokenMs,
+    totalLlmMs: deps.now() - startedAt,
+    usedFallback: Boolean(lastOutcome?.usedFallback),
+    fallbackFrom: lastOutcome?.fallbackFrom || '',
+    fallbackTo: lastOutcome?.fallbackTo || '',
+    modelUsed: lastOutcome?.target?.model || modelName,
+    audience: {
+      guardCodes: guarded.codes,
+      regenerated: guarded.regenerated,
+      usedSafeLine: guarded.usedSafeLine
+    }
+  });
+}
+
 async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
@@ -1812,6 +2199,8 @@ module.exports = {
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,
+  streamAudienceTurn,
+  runGuardedReply,
   canSkipFollowUpRound,
   actionGate,
   runSingleLlmStreamRequest,

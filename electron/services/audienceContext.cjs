@@ -418,4 +418,4 @@ function speakerLabel(row, { view, ownerName = '' } = {}) {
   return speakerLabelOf(row, { ownerName, listener, address: addressOf(listener, frame), referTable: view?.referTable || {} });
 }
 
-module.exports = { assembleAudienceContext, buildFrameCard, speakerLabel };
+module.exports = { assembleAudienceContext, buildFrameCard, speakerLabel, guestFrameOf, addressOf };
