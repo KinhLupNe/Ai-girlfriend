@@ -238,6 +238,19 @@ function attemptLine(evt = {}) {
   }
 }
 
+// Title of a chat turn in the flow window. A turn while someone else listens may be
+// the guest's spoken line: a neutral label, never "anh gõ" (final review F7).
+function chatTraceTitle({ isGreeting = false, attachScreen = false, restricted = false } = {}) {
+  if (isGreeting) return 'Lym chào';
+  const base = restricted ? 'lượt có người nghe' : 'anh gõ';
+  return attachScreen ? `${base} + màn hình` : base;
+}
+
+function userTextSummary(length, restricted = false) {
+  const n = Number(length) || 0;
+  return restricted ? `câu vào ${n} ký tự` : `anh gõ ${n} ký tự`;
+}
+
 function createTurnTraceStore({
   filePath = null,
   max = DEFAULT_MAX,
@@ -329,6 +342,18 @@ function createTurnTraceStore({
     }
   }
 
+  // The listener is known only after the trace starts (2.2L): rename it then.
+  function retitle(ref, title) {
+    try {
+      const trace = resolve(ref);
+      if (!trace) return;
+      trace.title = String(title || '');
+      changed(trace.id);
+    } catch {
+      // never break the turn
+    }
+  }
+
   function stage(ref, stageId, patch = {}) {
     try {
       const trace = resolve(ref);
@@ -408,6 +433,7 @@ function createTurnTraceStore({
   return {
     start,
     stage,
+    retitle,
     finish,
     clear,
     note,
@@ -422,6 +448,8 @@ function createTurnTraceStore({
 module.exports = {
   STAGES,
   createTurnTraceStore,
+  chatTraceTitle,
+  userTextSummary,
   redactTrace,
   shortModel,
   shortError,

@@ -1582,9 +1582,14 @@ async function runGuardedReply({
   maxRegens = 1,
   isFatal = (err) => err?.name === 'AbortError' && !err?.stalled
 } = {}) {
+  // A check that throws or returns junk cannot vouch for the text: closed side (I3).
   const codesOf = (t) => {
-    const c = check(t);
-    return Array.isArray(c) ? c : [];
+    try {
+      const c = check(t);
+      return Array.isArray(c) ? c : ['leak_suspect'];
+    } catch {
+      return ['leak_suspect'];
+    }
   };
   const seen = [];
   const note = (codes) => {

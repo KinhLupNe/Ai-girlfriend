@@ -378,7 +378,9 @@ function checkReply(input) {
 
     return CODES.filter((c) => codes.has(c));
   } catch {
-    return [];
+    // A guard that broke cannot vouch for the reply: treat it as a possible leak
+    // (regenerate once, then the safe line). Final review I3.
+    return ['leak_suspect'];
   }
 }
 

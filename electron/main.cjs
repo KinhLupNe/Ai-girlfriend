@@ -167,6 +167,8 @@ function noteUserTurn({ clearAwaiting = true } = {}) {
 // which model answered, what failed. Kept on this machine only.
 const {
   createTurnTraceStore,
+  chatTraceTitle,
+  userTextSummary,
   redactTrace,
   shortModel,
   shortError,
@@ -494,7 +496,7 @@ function maybeRunPrivacyClassification(charId = null) {
 // modes and counts only, never names or what was said.
 const audienceState = require('./services/audienceState.cjs');
 const guestCare = require('./services/guestCare.cjs');
-const GUEST_SUPPORT_HUD = '📞 Nếu đang không an toàn: gọi 115 hoặc người thân.';
+const GUEST_SUPPORT_HUD = guestCare.GUEST_SUPPORT_HUD;
 let audienceStoreCache = { idleMs: 0, store: null };
 // A guest said something worrying this call: he is told once he is alone again (design 23).
 let pendingOwnerNotice = '';
@@ -1848,10 +1850,10 @@ function registerIpcHandlers() {
     turnTraces.start({
       kind: payload.isGreeting ? 'greeting' : 'chat',
       turnId,
-      title: payload.isGreeting ? 'Lym chào' : payload.attachScreen ? 'anh gõ + màn hình' : 'anh gõ'
+      title: chatTraceTitle({ isGreeting: payload.isGreeting, attachScreen: payload.attachScreen })
     });
     if (!payload.isGreeting) {
-      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: `anh gõ ${String(payload.text || '').length} ký tự`, detail: { text: payload.text || '' } });
+      turnTraces.stage(turnId, 'user_text', { state: 'done', summary: userTextSummary(String(payload.text || '').length), detail: { text: payload.text || '' } });
       // The appraisal chain only runs on a line with words in it.
       if (String(payload.text || '').trim()) turnTraces.stage(turnId, 'appraisal', { state: 'running' });
       else turnTraces.stage(turnId, 'appraisal', { state: 'done', summary: 'không có chữ để chấm' });
@@ -1873,6 +1875,9 @@ function registerIpcHandlers() {
     let guestSafety = null;
     let cardShownBefore = false;
     if (restricted) {
+      // The line may be the guest's: a neutral title, never "anh gõ" (F7).
+      turnTraces.retitle(turnId, chatTraceTitle({ attachScreen: payload.attachScreen, restricted: true }));
+      turnTraces.stage(turnId, 'user_text', { summary: userTextSummary(String(payload.text || '').length, true) });
       if (plan.runGuestAppraisal || plan.crisisNow) {
         try {
           guestCtx = guestTurnContext(aud);
@@ -2090,7 +2095,8 @@ function registerIpcHandlers() {
             }
           : {})
       });
-      if (res?.supportCardNow) showSupportCard();
+      // Someone else listening gets the neutral card, never his own (final review F6).
+      if (res?.supportCardNow) showSupportCard(...guestCare.supportCardArgs(restricted));
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       return res;
     } catch (err) {

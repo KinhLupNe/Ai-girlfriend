@@ -160,6 +160,15 @@ function guestTurnPlan({ text = '', state = null, isGreeting = false, speaker = 
   };
 }
 
+// HUD line next to the neutral card (no line addresses "anh").
+const GUEST_SUPPORT_HUD = '📞 Nếu đang không an toàn: gọi 115 hoặc người thân.';
+
+// Arguments for main.showSupportCard: the neutral card whenever someone else may be
+// listening (unknown counts as listening); only his own card when he is alone.
+function supportCardArgs(restricted) {
+  return restricted === false ? [null, ''] : [SUPPORT_CARD_ANYONE, GUEST_SUPPORT_HUD];
+}
+
 // A guest appraisal that came back as a crisis shows the card, once per turn.
 function lateGuestCrisis({ appraisal = null, cardShown = false } = {}) {
   return !cardShown && appraisal?.state === 'khung_hoang';
@@ -172,6 +181,8 @@ module.exports = {
   GUEST_CUES,
   GUEST_APPRAISAL_RULES,
   SUPPORT_CARD_ANYONE,
+  GUEST_SUPPORT_HUD,
+  supportCardArgs,
   buildGuestAppraisalMessages,
   parseGuestAppraisal,
   appraiseGuestTurn,
