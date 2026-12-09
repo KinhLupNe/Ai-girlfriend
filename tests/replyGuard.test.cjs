@@ -132,6 +132,17 @@ test('pair_mismatch: "ngày của mẹ", "người mẹ", "làm mẹ", "như m�
   }
 });
 
+test('pair_mismatch: chỉ áp cho elder; với younger "mẹ" là mẹ của người nghe', () => {
+  const reply =
+    'Chị nghe em kể mà cũng lo quá, hay em nhắc mẹ đi khám sức khỏe cho yên tâm nhé. Dạo này anh Minh hay nhắc là mẹ cứ hay lo nghĩ, em nhớ để ý và động viên mẹ nhiều hơn đấy.';
+  const codes = checkReply({ reply, mode: 'guest', frame: 'younger', address: YOUNGER, stage: 0 });
+  assert.ok(!has(codes, 'pair_mismatch'));
+  for (const frame of ['senior', 'friend', 'stranger']) {
+    assert.ok(!has(checkReply({ reply: 'Mẹ đi chợ chưa ạ?', mode: 'guest', frame, address: FRIEND_M, stage: 0 }), 'pair_mismatch'), frame);
+  }
+  assert.ok(has(elder('Dạ cháu chào mẹ ạ.', { stage: 0 }), 'pair_mismatch'));
+});
+
 // ---- toi_ban ----
 
 test('toi_ban: "Tôi nghĩ bạn nên…"', () => {

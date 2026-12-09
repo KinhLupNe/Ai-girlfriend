@@ -343,11 +343,15 @@ function checkReply(input) {
       }
       if (addr.other !== 'anh' && otherWrong(sentences)) codes.add('other_wrong');
 
-      const parent = addressesParent(sentences, names);
-      const conWrong = selves.has('con') && st < 2 && addr.self !== 'con';
-      const parentWrong = parent && st < 2 && !PARENT_WORDS.has(addr.other);
-      const mixed = selves.has('cháu') && parent;
-      if (conWrong || parentWrong || mixed) codes.add('pair_mismatch');
+      // Only an elder is addressed as "mẹ/bố" (con–mẹ upgrade); with other
+      // frames "mẹ/bố" is a third person seen from the listener (Q11).
+      if (frameName === 'elder') {
+        const parent = addressesParent(sentences, names);
+        const conWrong = selves.has('con') && st < 2 && addr.self !== 'con';
+        const parentWrong = parent && st < 2 && !PARENT_WORDS.has(addr.other);
+        const mixed = selves.has('cháu') && parent;
+        if (conWrong || parentWrong || mixed) codes.add('pair_mismatch');
+      }
 
       if (f.needsParticle && !lowWords.some((w) => PARTICLES.has(w))) codes.add('no_particle');
     }
