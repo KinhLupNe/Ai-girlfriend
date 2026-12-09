@@ -131,6 +131,21 @@ test('guest + speaker(owner): not owner-like -> solo, owner-like -> shared', () 
   assert.equal(b.personId, 'p_me');
 });
 
+test('I1: speaker(owner) unlocks only with an explicit ownerLikePresent false', () => {
+  const g = guestMe();
+  const sh = step(g, { type: 'handback' });
+  for (const st of [g, sh]) {
+    assert.equal(nextAudience(st, { type: 'speaker', who: 'owner' }, { now: T0 + MIN }).mode, 'shared');
+    assert.equal(nextAudience(st, { type: 'speaker', who: 'owner' }).mode, 'shared');
+    assert.equal(step(st, { type: 'speaker', who: 'owner' }, { ownerLikePresent: 'true' }).mode, 'shared');
+    assert.equal(step(st, { type: 'speaker', who: 'owner' }, { ownerLikePresent: 1 }).mode, 'shared');
+    assert.equal(step(st, { type: 'speaker', who: 'owner' }, { ownerLikePresent: undefined }).mode, 'shared');
+    assert.equal(step(st, { type: 'speaker', who: 'owner' }, { ownerLikePresent: false }).mode, 'solo');
+  }
+  const f = step(g, { type: 'guest_farewell' });
+  assert.equal(nextAudience(f, { type: 'speaker', who: 'unknown' }, { now: T0 + MIN }).mode, 'shared');
+});
+
 test('guest + speaker(unknown) keeps guest', () => {
   const g = guestMe();
   const s = step(g, { type: 'speaker', who: 'unknown' });
@@ -257,6 +272,49 @@ test('clock going backwards never returns to solo and never lowers lastTurnAt', 
   const b = step(g, { type: 'turn', at: T0 - 60 * MIN });
   assert.equal(b.mode, 'guest');
   assert.equal(b.lastTurnAt, T0 + 5 * MIN);
+});
+
+test('I2: a switch with the clock behind lastTurnAt starts the segment after the last turn', () => {
+  const s0 = step(SOLO, { type: 'turn', at: T0 + 20 * MIN });
+  const s = step(s0, { type: 'switch', personId: 'p_me' }, { now: T0 + 5 * MIN });
+  assert.equal(s.mode, 'guest');
+  assert.ok(s.segmentStartTs > T0 + 20 * MIN);
+  const g = step(guestMe(), { type: 'turn', at: T0 + 8 * MIN });
+  const m = step(g, { type: 'manual_pick', personId: 'p_bo' }, { now: T0 + 2 * MIN });
+  assert.ok(m.segmentStartTs > T0 + 8 * MIN);
+  // Normal clock: the segment starts at the event time.
+  const n = step(s0, { type: 'switch', personId: 'p_me' }, { now: T0 + 25 * MIN });
+  assert.equal(n.segmentStartTs, T0 + 25 * MIN);
+});
+
+test('M1: switch or manual_pick to owner/stranger ids means an unknown guest', () => {
+  for (const type of ['switch', 'manual_pick']) {
+    for (const personId of ['owner', 'stranger', ' owner ']) {
+      const s = step(SOLO, { type, personId });
+      assert.equal(s.mode, 'guest');
+      assert.equal(s.personId, null);
+      assert.deepEqual(s.present, ['owner', 'stranger']);
+    }
+  }
+});
+
+test('M2: a solo state that lists other people or a personId is treated as shared', () => {
+  const a = step({ ...SOLO, present: ['owner', 'p_me'] }, { type: 'nope' });
+  assert.equal(a.mode, 'shared');
+  assert.deepEqual(a.present, ['owner', 'p_me']);
+  const b = step({ ...SOLO, personId: 'p_me' }, { type: 'nope' });
+  assert.equal(b.mode, 'shared');
+  assert.equal(b.personId, 'p_me');
+  assert.deepEqual(b.present, ['owner', 'p_me']);
+  // Plain solo stays solo.
+  assert.equal(step({ ...SOLO, present: ['owner', 'owner'] }, { type: 'nope' }).mode, 'solo');
+});
+
+test('M2: a saved solo state with other people present loads as shared', () => {
+  const dataDir = makeTempDir();
+  fs.writeFileSync(path.join(dataDir, 'audience_state.json'),
+    JSON.stringify({ ...SOLO, present: ['owner', 'p_me'] }), 'utf-8');
+  assert.equal(storeAt(dataDir, { t: T0 + MIN }).get().mode, 'shared');
 });
 
 // ---- junk input ----

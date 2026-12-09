@@ -19,6 +19,11 @@ const FILE_NAME = 'audience_state.json';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const idOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+// A guest id: the owner and stranger tokens are not people, so both mean an unknown guest.
+const guestIdOf = (v) => {
+  const id = idOf(v);
+  return id === OWNER || id === STRANGER ? null : id;
+};
 
 function soloState(at) {
   const t = fin(at) ? at : 0;
@@ -32,15 +37,16 @@ function sanitize(raw, at) {
   const t = fin(at) ? at : 0;
   const ids = Array.isArray(raw.present) ? raw.present.map(idOf).filter(Boolean) : [];
   const others = [...new Set(ids.filter((id) => id !== OWNER))];
+  const personId = guestIdOf(raw.personId);
   let mode = MODES.has(raw.mode) ? raw.mode : (others.length ? 'shared' : 'solo');
+  // A solo state that still lists someone else is contradictory: take the closed side.
+  if (mode === 'solo' && (others.length || personId)) mode = 'shared';
   const lastTurnAt = fin(raw.lastTurnAt) ? raw.lastTurnAt : t;
   const since = fin(raw.since) ? raw.since : lastTurnAt;
   if (mode === 'solo') {
     const segmentStartTs = fin(raw.segmentStartTs) ? raw.segmentStartTs : since;
     return { mode, personId: null, present: [OWNER], since, lastTurnAt, segmentStartTs, expectNext: null };
   }
-  let personId = idOf(raw.personId);
-  if (personId === OWNER || personId === STRANGER) personId = null;
   if (personId && !others.includes(personId)) others.push(personId);
   if (mode === 'guest' && !personId && !others.includes(STRANGER)) others.push(STRANGER);
   if (!others.length) others.push(STRANGER);
@@ -75,7 +81,8 @@ function toGuest(state, personId, at, newSegment) {
     personId,
     present,
     since: same ? state.since : at,
-    segmentStartTs: newSegment || !same ? at : state.segmentStartTs,
+    // A clock behind the last turn must not pull earlier owner rows into the segment.
+    segmentStartTs: newSegment || !same ? Math.max(at, (state.lastTurnAt || 0) + 1) : state.segmentStartTs,
     expectNext: 'guest'
   };
 }
@@ -101,7 +108,8 @@ function nextAudience(state, event, opts) {
   const o = isObj(opts) ? opts : {};
   const ev = isObj(event) ? event : {};
   const idleMs = fin(o.idleMs) && o.idleMs > 0 ? o.idleMs : DEFAULT_IDLE_MS;
-  const ownerLike = o.ownerLikePresent === true;
+  // Only an explicit false allows the unlock; missing or odd values stay closed.
+  const ownerLike = o.ownerLikePresent !== false;
   const at = fin(ev.at) ? ev.at : (fin(o.now) ? o.now : Date.now());
 
   let s = sanitize(state, at);
@@ -110,10 +118,10 @@ function nextAudience(state, event, opts) {
 
   switch (ev.type) {
     case 'switch':
-      s = toGuest(s, idOf(ev.personId), at, false);
+      s = toGuest(s, guestIdOf(ev.personId), at, false);
       break;
     case 'manual_pick':
-      s = toGuest(s, idOf(ev.personId), at, true);
+      s = toGuest(s, guestIdOf(ev.personId), at, true);
       break;
     case 'handback':
       // Memory stays restricted: the guest may still be in the room.
