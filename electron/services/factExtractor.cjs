@@ -315,6 +315,14 @@ async function extractConversation({
     const sentLastTs = sentCount < slice.messages.length ? Number(slice.messages[sentCount - 1].ts) || slice.lastTs : slice.lastTs;
     const allSent = sentCount === slice.messages.length;
 
+    // The budget cut kept only guests' lines (final review F2): the model would get an
+    // empty transcript. Mark that part read without a call; his lines come next run.
+    // Hints stay queued: they may belong to his lines after the cut.
+    if (!shortened.slice(0, sentCount).some(isOwnerOnlyRow)) {
+      store.setExtractionCursor(targetCharId, targetConvId, sentLastTs, cfg);
+      return { ok: true, skipped: true, reason: 'guests_only', partial: !allSent, userOpsApplied: 0, selfOpsApplied: 0 };
+    }
+
     const result = await llmCaller({ messages, cfg });
     // The character may have been deleted while the model was answering (runs can
     // take ~90s). Writing now would recreate its folder or leak into another one.

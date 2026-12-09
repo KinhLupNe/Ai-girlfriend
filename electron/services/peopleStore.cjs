@@ -206,16 +206,43 @@ function resolveAliasIn(doc, text) {
 function createPeopleStore({ dataDir, now = Date.now } = {}) {
   const file = path.join(dataDir, 'people.json');
 
+  // A corrupt people.json is copied aside once before anything overwrites it
+  // (final review F1): his list of relatives is not lost to a bad write.
+  let backedUpSig = '';
+  function backupCorrupt() {
+    try {
+      const st = fs.statSync(file);
+      const sig = `${st.size}:${st.mtimeMs}`;
+      if (sig === backedUpSig) return;
+      fs.copyFileSync(file, `${file}.bak-${now()}`);
+      backedUpSig = sig;
+    } catch {
+      // no file, or the copy failed: nothing more to do
+    }
+  }
+
+  function readDoc() {
+    if (!fs.existsSync(file)) return { doc: normalizePeopleDoc(null), corrupt: false };
+    try {
+      return { doc: normalizePeopleDoc(JSON.parse(fs.readFileSync(file, 'utf-8'))), corrupt: false };
+    } catch {
+      return { doc: normalizePeopleDoc(null), corrupt: true };
+    }
+  }
+
   function load() {
     try {
-      if (fs.existsSync(file)) return normalizePeopleDoc(JSON.parse(fs.readFileSync(file, 'utf-8')));
+      const r = readDoc();
+      // corrupt file: keep a copy, then go on with an empty doc
+      if (r.corrupt) backupCorrupt();
+      return r.doc;
     } catch {
-      // corrupt file: fall through to an empty doc
+      return normalizePeopleDoc(null);
     }
-    return normalizePeopleDoc(null);
   }
 
   function save(doc) {
+    if (readDoc().corrupt) backupCorrupt();
     writeJsonAtomic(file, doc);
     return doc;
   }

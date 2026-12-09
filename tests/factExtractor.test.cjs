@@ -499,3 +499,37 @@ test('2.2L: hội thoại chỉ có anh → bản chép trích fact giống hệ
     '[HÔM NAY]: Thứ Ba, 2026-12-08\n\n[HỒ SƠ VỀ ANH LIÊN QUAN]:\n(chưa có)\n\n[KÝ ỨC CỦA LYM]:\n(chưa có)\n\n[ĐOẠN CHAT MỚI]:\n[20:00] Anh: hôm nay anh mệt quá\n[20:00] Lym: anh nghỉ chút đi\n[20:01] Anh: mai anh đi khám răng\nLym: em nhắc anh nhé'
   );
 });
+
+test('F2: cắt theo ngân sách mà phần gửi đi chỉ có lời khách → không gọi model, đánh dấu phần đó đã đọc, lượt sau mới gửi câu của anh', async () => {
+  // Budget 700: the prompt with an empty transcript fits (~510), his long turn does not (~950).
+  const long = 'bác kể chuyện dài '.repeat(300);
+  const guestRows = [];
+  for (let i = 0; i < 3; i += 1) {
+    const ts = NOW - 10000 + i * 1000;
+    guestRows.push(
+      { role: 'user', content: `${long} ${i}`, time: '20:05', date: '08/12/2026', ts, speaker: 'p_me', present: ['owner', 'p_me'] },
+      { role: 'assistant', content: 'dạ', time: '20:05', date: '08/12/2026', ts, present: ['owner', 'p_me'] }
+    );
+  }
+  const ctx = setup({ messages: [...guestRows, ...TURN(`mai anh đi khám răng ${'anh kể chuyện dài '.repeat(300)}`, 'em nhắc anh nhé', NOW - 1000)] });
+  const llm = caller('{"nothing_new":true,"user_ops":[],"self_ops":[]}');
+  const first = await extractConversation({
+    charId: ctx.charId, convId: ctx.convId, cfg: ctx.cfg, llmCaller: llm,
+    store: ctx.store, selfStore: ctx.self, reason: 'turns', now: () => NOW, tokenBudget: 700
+  });
+  for (const call of llm.calls) {
+    const sent = call.messages.map((m) => m.content).join('\n');
+    assert.match(sent, /\[ĐOẠN CHAT MỚI\]:\n\S/, 'không bao giờ gửi bản chép rỗng');
+  }
+  assert.equal(llm.calls.length, 0, JSON.stringify(first));
+  assert.ok(pending(ctx) > 0, 'câu của anh vẫn chờ');
+  // Next run reaches his line.
+  for (let k = 0; k < 4 && llm.calls.length === 0; k += 1) {
+    await extractConversation({
+      charId: ctx.charId, convId: ctx.convId, cfg: ctx.cfg, llmCaller: llm,
+      store: ctx.store, selfStore: ctx.self, reason: 'turns', now: () => NOW, tokenBudget: 700
+    });
+  }
+  assert.equal(llm.calls.length, 1);
+  assert.match(llm.calls[0].messages.map((m) => m.content).join('\n'), /mai anh đi khám răng/);
+});

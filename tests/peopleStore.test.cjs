@@ -269,3 +269,20 @@ test('cạnh other có nhãn họ hàng: xưng hô tự điền theo nhãn, vẫ
   assert.equal(got.addressSetBy, 'auto');
   assert.deepEqual([got.frame, got.address.self, got.address.other], ['elder', 'cháu', 'chú']);
 });
+
+test('F1: people.json hỏng được sao lưu một lần trước khi ghi đè', () => {
+  const { dataDir, store, file } = setup(() => 1_800_000_000_000);
+  fs.writeFileSync(file, '{"people": [ {"id": "p_me", "displayName": "mẹ anh"', 'utf-8');
+  const bad = fs.readFileSync(file, 'utf-8');
+  assert.equal(store.load().people.length, 0);
+  store.load();
+  store.upsertPerson({ displayName: 'bố anh' });
+  const baks = fs.readdirSync(dataDir).filter((f) => f.startsWith('people.json.bak-'));
+  assert.equal(baks.length, 1, baks.join(','));
+  assert.equal(fs.readFileSync(path.join(dataDir, baks[0]), 'utf-8'), bad);
+  // The new file is valid and holds the new person.
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf-8')).people.length, 1);
+  // A healthy file is never backed up.
+  store.upsertPerson({ displayName: 'em gái' });
+  assert.equal(fs.readdirSync(dataDir).filter((f) => f.startsWith('people.json.bak-')).length, 1);
+});
