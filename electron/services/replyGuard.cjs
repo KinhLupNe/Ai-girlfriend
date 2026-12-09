@@ -293,7 +293,9 @@ function checkReply({
 
     if (TOI_BAN.test(text.normalize('NFC').replace(BAN_NOUN, '_'))) codes.add('toi_ban');
 
-    if (!crisis && (countSentences(text) > f.maxSentences || lowWords.length > MAX_WORDS)) codes.add('too_long');
+    // A first greeting needs greet + "bạn gái ảo" intro + a polite question.
+    const maxSentences = f.maxSentences + (isFirstIntro === true ? 1 : 0);
+    if (!crisis && (countSentences(text) > maxSentences || lowWords.length > MAX_WORDS)) codes.add('too_long');
 
     if (intimate(sentences, names)) codes.add('intimate');
 

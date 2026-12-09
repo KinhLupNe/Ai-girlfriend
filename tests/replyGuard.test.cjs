@@ -149,6 +149,14 @@ test('too_long: lượt khủng hoảng (crisis) không bắt quá dài', () => 
   assert.ok(!has(elder(FOUR, { crisis: true }), 'too_long'));
 });
 
+test('too_long: lần chào đầu được thêm một câu (câu mẫu elder sweet)', () => {
+  const { FRAMES, fillFrameText } = require('../electron/services/relationFrames.cjs');
+  const intro = fillFrameText(FRAMES.elder.samples.sweet[0], { ...ELDER, owner: 'Minh', name: 'Lym' });
+  assert.ok(!has(elder(intro, { isFirstIntro: true }), 'too_long'));
+  assert.ok(has(elder(intro, { isFirstIntro: false }), 'too_long'));
+  assert.ok(has(elder(FOUR, { isFirstIntro: true }), 'too_long'));
+});
+
 // ---- intimate ----
 
 test('intimate: "nhớ anh quá" ở shared', () => {
