@@ -1,0 +1,295 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { makeTempDir } = require('./helpers.cjs');
+const { createPeopleStore } = require('../electron/services/peopleStore.cjs');
+const {
+  detectAddresseeIntent,
+  guessSpeaker,
+  ownerLikePresent
+} = require('../electron/services/addresseeIntent.cjs');
+
+// A real people store in a temp dir, so resolveAlias behaves exactly as in the app.
+function setupPeople() {
+  const store = createPeopleStore({ dataDir: makeTempDir() });
+  const mom = store.upsertPerson({
+    displayName: 'mẹ anh', aliases: ['mẹ', 'mẹ anh', 'má'],
+    frame: 'elder', address: { self: 'cháu', other: 'bác' }
+  });
+  const dad = store.upsertPerson({
+    displayName: 'bố anh', aliases: ['bố', 'bố anh'],
+    frame: 'elder', address: { self: 'cháu', other: 'bác' }
+  });
+  const sis = store.upsertPerson({
+    displayName: 'em gái anh', aliases: ['em gái', 'em gái anh', 'Ngân'],
+    frame: 'younger', address: { self: 'chị', other: 'em' }
+  });
+  const bro = store.upsertPerson({
+    displayName: 'anh Hùng', aliases: ['Hùng', 'anh Hùng'],
+    frame: 'senior', address: { self: 'em', other: 'anh' }
+  });
+  return { resolveAlias: store.resolveAlias, mom, dad, sis, bro };
+}
+
+const P = setupPeople();
+const detect = (text, presentIds = []) =>
+  detectAddresseeIntent(text, { resolveAlias: P.resolveAlias, presentIds });
+
+// ---- switch, with the person resolved ----
+
+const SWITCH_CASES = [
+  ['em nói chuyện với mẹ anh nhé', () => P.mom.id],
+  ['em chào mẹ anh đi', () => P.mom.id],
+  ['mẹ anh muốn nói chuyện với em nè', () => P.mom.id],
+  ['đây là mẹ anh', () => P.mom.id],
+  ['nói với bố vài câu đi em', () => P.dad.id],
+  ['em gái anh muốn hỏi em cái này', () => P.sis.id],
+  ['em chao me anh di', () => P.mom.id],
+  ['em chào má anh đi', () => P.mom.id],
+  ['Em ơi, chào mẹ anh đi', () => P.mom.id],
+  ['Lym nói chuyện với bố anh một chút nhé', () => P.dad.id],
+  ['em noi chuyen voi me anh nhe', () => P.mom.id],
+  ['em chào Hùng đi', () => P.bro.id],
+  ['mẹ anh vừa đến, em chào mẹ anh đi', () => P.mom.id],
+  ['Ngân muốn nói chuyện với em', () => P.sis.id]
+];
+
+for (const [text, id] of SWITCH_CASES) {
+  test(`switch: "${text}"`, () => {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', JSON.stringify(r));
+    assert.equal(r.personId, id());
+  });
+}
+
+test('switch carries the kin word in canonical (accented) form', () => {
+  assert.equal(detect('em chào mẹ anh đi').kinWord, 'mẹ');
+  assert.equal(detect('em chao me anh di').kinWord, 'mẹ');
+  assert.equal(detect('em gái anh muốn hỏi em cái này').kinWord, 'em gái');
+  assert.equal(detect('em chào mẹ anh đi').confidence, 'high');
+});
+
+// ---- switch to someone not in the list: personId null, low confidence ----
+
+const STRANGER_CASES = [
+  ['em chào bạn anh đi', 'bạn'],
+  ['em chào me anh đi', 'mẹ'], // mixed-accent typo: resolveAlias gives null
+  ['em nói chuyện với ông anh nhé', 'ông'],
+  ['đây là đồng nghiệp anh', 'đồng nghiệp'],
+  ['em chào cô anh đi', 'cô'],
+  ['dì anh muốn nói chuyện với em', 'dì']
+];
+
+for (const [text, kin] of STRANGER_CASES) {
+  test(`switch to unknown person: "${text}"`, () => {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', JSON.stringify(r));
+    assert.equal(r.personId, null);
+    assert.equal(r.kinWord, kin);
+    assert.equal(r.confidence, 'low');
+  });
+}
+
+test('switch with an unknown name still switches (closed side)', () => {
+  for (const text of ['em chào Tuấn đi', 'em nói chuyện với anh Tuấn đi']) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', text);
+    assert.equal(r.personId, null);
+    assert.equal(r.confidence, 'low');
+  }
+});
+
+test('"nói chuyện với anh Hùng" is a switch to Hùng, not a handback', () => {
+  const r = detect('em nói chuyện với anh Hùng đi');
+  assert.equal(r.type, 'switch');
+  assert.equal(r.personId, P.bro.id);
+});
+
+// ---- narration and ordinary talk: never switch ----
+
+const NONE_CASES = [
+  'hôm qua anh nói chuyện với mẹ anh',
+  'mẹ anh vừa gọi',
+  'anh định nói với mẹ chuyện này',
+  'lúc nãy mẹ anh có hỏi về em',
+  'hom qua anh noi chuyen voi me anh',
+  'anh sẽ nói với bố sau',
+  'tuần trước mẹ anh đã hỏi thăm em đấy',
+  'trời mưa to quá',
+  'em nói với anh là hôm nay em thế nào',
+  'em hỏi gì cũng được',
+  'anh có chuyện muốn hỏi em',
+  'em kể cho anh nghe đi',
+  'anh muốn nói chuyện với em',
+  'mẹ anh nấu canh chua ngon lắm',
+  'em có nói chuyện với ai không'
+];
+
+for (const text of NONE_CASES) {
+  test(`none: "${text}"`, () => {
+    const r = detect(text);
+    assert.notEqual(r.type, 'switch', JSON.stringify(r));
+    assert.equal(r.type, 'none', JSON.stringify(r));
+  });
+}
+
+// ---- handback (from the owner) ----
+
+const HANDBACK_CASES = [
+  'em nói chuyện với anh đi',
+  'trả máy cho anh',
+  'xong rồi em',
+  'thôi em chào mẹ đi',
+  'Thôi, em chào mẹ anh đi',
+  'mẹ cúp máy rồi',
+  'em chào tạm biệt bác đi',
+  'em noi chuyen voi anh di',
+  'tra may cho anh nhe'
+];
+
+for (const text of HANDBACK_CASES) {
+  test(`handback: "${text}"`, () => {
+    assert.equal(detect(text).type, 'handback', JSON.stringify(detect(text)));
+  });
+}
+
+test('handback names the guest when it can', () => {
+  assert.equal(detect('thôi em chào mẹ đi').personId, P.mom.id);
+  assert.equal(detect('trả máy cho anh', [P.mom.id]).personId, P.mom.id);
+});
+
+test('"em chào mẹ đi" while mẹ is already present means goodbye (handback)', () => {
+  const r = detect('em chào mẹ đi', [P.mom.id]);
+  assert.equal(r.type, 'handback');
+  assert.equal(r.personId, P.mom.id);
+  assert.equal(r.confidence, 'low');
+  assert.equal(detect('em chào mẹ đi').type, 'switch');
+});
+
+// ---- farewell (from the guest) ----
+
+const FAREWELL_CASES = [
+  'thôi bác đi nhé',
+  'cô về đây cháu',
+  'bác về nhé',
+  'mẹ đi đây con',
+  'thoi bac di nhe',
+  'thôi chị đi nhé em',
+  'tạm biệt cháu nhé'
+];
+
+for (const text of FAREWELL_CASES) {
+  test(`farewell: "${text}"`, () => {
+    assert.equal(detect(text).type, 'farewell', JSON.stringify(detect(text)));
+  });
+}
+
+test('owner asking Lym to greet an elder is not the elder leaving', () => {
+  assert.equal(detect('em chào bác đi nhé').type, 'switch');
+  assert.notEqual(detect('mẹ anh đi rồi').type, 'farewell');
+});
+
+test('farewell attaches the single present guest', () => {
+  const r = detect('bác về nhé', [P.mom.id]);
+  assert.equal(r.personId, P.mom.id);
+  assert.equal(r.kinWord, 'bác');
+});
+
+// ---- invite (address upgrade) ----
+
+const INVITE_CASES = [
+  ['cứ gọi bác là mẹ', 'mẹ'],
+  ['gọi mẹ đi con', 'mẹ'],
+  ['xưng con đi', 'con'],
+  ['gọi là mẹ được rồi', 'mẹ'],
+  ['cu goi bac la me', 'mẹ'],
+  ['con cứ gọi bố là bố nhé', 'bố']
+];
+
+for (const [text, kin] of INVITE_CASES) {
+  test(`invite: "${text}"`, () => {
+    const r = detect(text);
+    assert.equal(r.type, 'invite', JSON.stringify(r));
+    assert.equal(r.kinWord, kin);
+  });
+}
+
+test('owner talking about calling his mother over is not an invite', () => {
+  assert.notEqual(detect('để anh gọi mẹ anh ra đây').type, 'invite');
+  assert.notEqual(detect('em gọi mẹ anh là bác nhé').type, 'invite');
+});
+
+test('detectAddresseeIntent tolerates bad input', () => {
+  assert.equal(detectAddresseeIntent('', {}).type, 'none');
+  assert.equal(detectAddresseeIntent(null).type, 'none');
+  const r = detectAddresseeIntent('em chào mẹ anh đi');
+  assert.equal(r.type, 'switch');
+  assert.equal(r.personId, null);
+  assert.equal(r.kinWord, 'mẹ');
+});
+
+// ---- guessSpeaker ----
+
+const mom = { id: 'p_mom', displayName: 'mẹ anh', aliases: ['mẹ', 'mẹ anh'], frame: 'elder', address: { self: 'cháu', other: 'bác' } };
+const grandma = { id: 'p_ba', displayName: 'bà nội', aliases: ['bà', 'bà nội'], frame: 'elder', address: { self: 'cháu', other: 'bà' } };
+const sis = { id: 'p_sis', displayName: 'em gái anh', aliases: ['em gái'], frame: 'younger', address: { self: 'chị', other: 'em' } };
+const bro = { id: 'p_bro', displayName: 'anh Hùng', aliases: ['Hùng'], frame: 'senior', address: { self: 'em', other: 'anh' } };
+const chi = { id: 'p_chi', displayName: 'chị Lan', aliases: ['Lan'], frame: 'senior', address: { self: 'em', other: 'chị' } };
+
+test('guessSpeaker: owner xưng anh, gọi em', () => {
+  assert.deepEqual(guessSpeaker('anh hỏi em cái này', { present: [mom] }), { who: 'owner', by: 'pronoun' });
+  assert.equal(guessSpeaker('em ơi anh đói quá', { present: [mom] }).who, 'owner');
+  assert.equal(guessSpeaker('em oi anh hoi em cai nay', { present: [] }).who, 'owner');
+  assert.equal(guessSpeaker('mẹ anh muốn nói chuyện với em', { present: [] }).who, 'owner');
+});
+
+test('guessSpeaker: elder calling Lym cháu/con', () => {
+  assert.deepEqual(guessSpeaker('cháu ăn cơm chưa', { present: [mom] }), { who: 'p_mom', by: 'pronoun' });
+  assert.equal(guessSpeaker('chau an com chua', { present: [mom] }).who, 'p_mom');
+  assert.equal(guessSpeaker('ăn cơm chưa con', { present: [mom] }).who, 'p_mom');
+  assert.equal(guessSpeaker('anh Minh đi làm chưa cháu', { present: [mom] }).who, 'p_mom');
+  assert.equal(guessSpeaker('bác hỏi cái này nhé', { present: [mom] }).who, 'p_mom');
+});
+
+test('guessSpeaker: picks the elder matching the self word, else guest', () => {
+  assert.equal(guessSpeaker('bà hỏi cháu cái này', { present: [mom, grandma] }).who, 'p_ba');
+  assert.equal(guessSpeaker('bác hỏi cháu cái này', { present: [mom, grandma] }).who, 'p_mom');
+  assert.equal(guessSpeaker('mẹ hỏi con cái này', { present: [mom, grandma] }).who, 'p_mom');
+  assert.equal(guessSpeaker('cháu ăn cơm chưa', { present: [mom, grandma] }).who, 'guest');
+  assert.equal(guessSpeaker('ông hỏi cháu cái này', { present: [mom] }).who, 'guest');
+  assert.equal(guessSpeaker('cháu ăn cơm chưa', { present: [] }).who, 'guest');
+});
+
+test('guessSpeaker: younger sibling xưng em, gọi chị', () => {
+  assert.deepEqual(guessSpeaker('chị Lym ơi em hỏi', { present: [mom, sis] }), { who: 'p_sis', by: 'pronoun' });
+  assert.equal(guessSpeaker('chi lym oi em hoi cai nay', { present: [sis] }).who, 'p_sis');
+  assert.equal(guessSpeaker('em hỏi chị cái này nhé', { present: [sis] }).who, 'p_sis');
+  assert.equal(guessSpeaker('chị ơi em hỏi', { present: [] }).who, 'guest');
+});
+
+test('guessSpeaker: older sister xưng chị, gọi em', () => {
+  assert.equal(guessSpeaker('chị hỏi em cái này nhé', { present: [chi] }).who, 'p_chi');
+});
+
+test('guessSpeaker: no signal is unknown', () => {
+  assert.deepEqual(guessSpeaker('trời mưa to quá', { present: [mom] }), { who: 'unknown', by: 'none' });
+  assert.equal(guessSpeaker('anh minh đâu rồi', { present: [mom] }).who, 'unknown');
+  assert.equal(guessSpeaker('con mèo nhà ai đây', { present: [mom] }).who, 'unknown');
+  assert.equal(guessSpeaker('', {}).who, 'unknown');
+  assert.equal(guessSpeaker(null).who, 'unknown');
+});
+
+test('guessSpeaker: owner mentions of relatives are not elder self-reference', () => {
+  assert.equal(guessSpeaker('em chào cháu anh đi', { present: [] }).who, 'owner');
+  assert.equal(guessSpeaker('mẹ anh nấu ăn ngon lắm em', { present: [mom] }).who, 'owner');
+});
+
+// ---- ownerLikePresent ----
+
+test('ownerLikePresent: someone Lym calls "anh" is present', () => {
+  assert.equal(ownerLikePresent([{ address: { other: 'anh' } }]), true);
+  assert.equal(ownerLikePresent([mom, sis]), false);
+  assert.equal(ownerLikePresent([mom, bro]), true);
+  assert.equal(ownerLikePresent([]), false);
+  assert.equal(ownerLikePresent(null), false);
+  assert.equal(ownerLikePresent([null, {}]), false);
+});
