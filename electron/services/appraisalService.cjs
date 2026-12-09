@@ -49,6 +49,11 @@ function buildAppraisalMessages({ userText = '', history = [] } = {}) {
   ];
 }
 
+// The default caller: the appraisal chain (3.1 → Gemma → chat model last).
+function chainCaller(cfg = {}, moduleName = 'appraisal') {
+  return (args) => callMemoryLlm({ ...args, cfg, chain: resolveAppraisalChain(cfg), moduleName, maxTokens: MAX_TOKENS, timeoutMs: TIMEOUT_MS });
+}
+
 // One appraisal. Never throws: any failure returns null and the old keyword
 // detectors stand in, as before.
 async function appraiseTurn({
@@ -57,10 +62,20 @@ async function appraiseTurn({
   history = [],
   // For the trace window (2.3c): { model, errors, ms, appraisal }. Never breaks the result.
   onTrace = null,
-  llmCaller = (args) =>
-    callMemoryLlm({ ...args, cfg, chain: resolveAppraisalChain(cfg), moduleName: 'appraisal', maxTokens: MAX_TOKENS, timeoutMs: TIMEOUT_MS })
+  llmCaller = chainCaller(cfg, 'appraisal')
 } = {}) {
   if (!String(userText || '').trim()) return null;
+  return runAppraisal({
+    buildMessages: () => buildAppraisalMessages({ userText, history }),
+    parse: userAppraisal.parseAppraisal,
+    onTrace,
+    llmCaller
+  });
+}
+
+// Shared by his appraisal and a guest's (guestCare.cjs, 2.2L): one call,
+// parse the tag, report to the trace window. Never throws.
+async function runAppraisal({ buildMessages, parse, onTrace = null, llmCaller }) {
   const startedAt = Date.now();
   const report = (info) => {
     try {
@@ -70,14 +85,14 @@ async function appraiseTurn({
     }
   };
   try {
-    const res = await llmCaller({ messages: buildAppraisalMessages({ userText, history }) });
+    const res = await llmCaller({ messages: buildMessages() });
     const errors = Array.isArray(res?.errors) ? res.errors : [];
     if (!res || res.ok === false) {
       report({ model: '', errors, appraisal: null, raw: '' });
       return null;
     }
     const content = typeof res === 'string' ? res : res.content || '';
-    const appraisal = userAppraisal.parseAppraisal(content);
+    const appraisal = parse(content);
     report({ model: res.model || '', errors, appraisal: appraisal || null, raw: content });
     return appraisal ? { appraisal, model: res.model || '' } : null;
   } catch (err) {
@@ -142,6 +157,8 @@ module.exports = {
   DEFAULT_APPRAISAL_CHAIN,
   resolveAppraisalChain,
   buildAppraisalMessages,
+  chainCaller,
+  runAppraisal,
   appraiseTurn,
   waitForAppraisal,
   appraisalForTurn,

@@ -151,6 +151,19 @@ const SUPPORT_CARD = {
   ]
 };
 
+// The same card for anyone else in the room (2.2L, design section 23): a
+// family member or guest. Same numbers and hours (the two middle lines are
+// shared with SUPPORT_CARD); no line addresses "anh".
+const SUPPORT_CARD_ANYONE = {
+  title: 'Không ai phải một mình',
+  lines: [
+    'Nếu đang nghĩ tới chuyện làm hại bản thân, hãy liên lạc với ai đó ngay.',
+    SUPPORT_CARD.lines[1],
+    SUPPORT_CARD.lines[2],
+    'Ngoài giờ đó: gọi ngay cho người thân hoặc một người bạn tin cậy.'
+  ]
+};
+
 // Decided before the model is called, so the card shows even when the
 // model fails, stalls or the turn is stopped.
 // Live only (chat reads the [anh:...] tag instead: a tool call there costs a
@@ -176,6 +189,8 @@ module.exports = {
   HEAVY_DAY_MINUTES,
   WORRY_STREAK,
   SUPPORT_CARD,
+  SUPPORT_CARD_ANYONE,
+  CRISIS_LINE,
   detectCrisis,
   pickNudge,
   buildSafetyBlock
