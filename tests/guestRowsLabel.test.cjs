@@ -79,3 +79,41 @@ test('I1: Live nạp lại 8 dòng gần nhất có nhãn, dòng thường giữ
     { role: 'model', parts: [{ text: 'nhớ anh' }] }
   ]);
 });
+
+test('I1 follow-up: Live gắn nhãn trước khi cắt 8 dòng: câu em trả lời khách ở đầu cửa sổ vẫn có nhãn', () => {
+  const { liveContextTurns } = require('../electron/services/liveService.cjs');
+  const rows = [
+    { role: 'user', content: 'bác đau lưng lắm', speaker: 'p_me', present: ['owner', 'p_me'] },
+    { role: 'assistant', content: 'dạ bác nhớ chườm nóng nha', present: ['owner', 'p_me'] }
+  ];
+  for (let i = 0; i < 7; i += 1) rows.push({ role: i % 2 ? 'assistant' : 'user', content: `câu ${i}` });
+  const texts = liveContextTurns(rows, nameOf).map((t) => t.parts[0].text);
+  assert.equal(texts.length, 8);
+  assert.equal(texts[0], '[em nói với mẹ anh]: dạ bác nhớ chườm nóng nha');
+});
+
+test('I1 follow-up: model bắt chước nhãn "[em nói với …]:" / "[lúc có …] tên:" thì nhãn bị gỡ trước khi hiện và lưu', () => {
+  const { parseStreamingCompleteText } = require('../electron/services/llmService.cjs');
+  const r = (t) => parseStreamingCompleteText(t).reply;
+  assert.equal(r('[emotion:happy] [em nói với mẹ anh]: dạ bác ngồi chơi ạ'), 'dạ bác ngồi chơi ạ');
+  assert.equal(r('[lúc có mẹ anh] mẹ anh: anh ơi, mẹ về rồi à'), 'anh ơi, mẹ về rồi à');
+  assert.equal(r('[emotion:happy] anh ơi\n[em nói với khách]: chào bác'), 'anh ơi\nchào bác');
+  // Ordinary brackets and text are untouched.
+  assert.equal(r('[emotion:happy] Nhà mình có [2] bé mèo với [Mướp] nè.'), 'Nhà mình có [2] bé mèo với [Mướp] nè.');
+});
+
+test('I1 follow-up: khung chat và giọng đọc cũng không hiện, không đọc nhãn bắt chước', async () => {
+  const { SentenceChunker } = await import('../src/voice/sentenceChunker.js');
+  for (const pieces of [
+    ['[emotion:happy] [em nói với', ' mẹ anh]', ': dạ bác ngồi chơi ạ, cháu pha trà nhé.'],
+    ['[lúc có mẹ anh] mẹ', ' anh: anh ơi, mẹ về rồi à, em chào mẹ nhé.']
+  ]) {
+    const sentences = [];
+    const chunker = new SentenceChunker({ onSentence: (x) => sentences.push(x) });
+    for (const piece of pieces) chunker.push(piece);
+    chunker.finish();
+    const shown = `${chunker.visibleText} ${sentences.join(' ')}`;
+    assert.ok(!/em nói với|lúc có|mẹ anh:/.test(shown), shown);
+    assert.ok(/bác ngồi chơi|mẹ về rồi/.test(shown), shown);
+  }
+});

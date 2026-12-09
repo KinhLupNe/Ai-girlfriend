@@ -159,14 +159,19 @@ function buildLiveToolsHint(enabledTools = [], cfg = {}) {
 }
 
 // The last 8 rows Live is given on connect. Rows starting with "[" (tags) are skipped
-// as before; guests' rows are labelled after that check (final review I1).
+// as before (checked on the stored text); guests' rows are labelled (final review I1).
 function liveContextTurns(recentMessages, speakerName = null) {
   const rows = Array.isArray(recentMessages) ? recentMessages : [];
-  const recent = rows.slice(-8).filter((m) => m && m.content && !String(m.content).startsWith('['));
-  return contextAssembler.labelGuestRows(recent, speakerName).map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: String(m.content) }]
-  }));
+  // Labelled over the whole list first: an answer at the start of the window keeps its guest.
+  const labelled = contextAssembler.labelGuestRows(rows, speakerName);
+  return rows
+    .map((m, i) => ({ m, out: labelled[i] }))
+    .slice(-8)
+    .filter(({ m }) => m && m.content && !String(m.content).startsWith('['))
+    .map(({ out }) => ({
+      role: out.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: String(out.content) }]
+    }));
 }
 
 function buildLiveSystemInstruction({

@@ -4,6 +4,9 @@ const MIN_SENTENCE_CHARS = 12;
 const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$/i;
 // The model's hidden appraisal of his line, e.g. [anh:buon|bi_che]: never shown or spoken.
 const APPRAISAL_TAG_RE = /^\[\s*anh\s*:[^\]]*\]$/i;
+// The labels his prompt puts on guests' rows (2.2L), if the model copies them:
+// "[em nói với mẹ anh]: …", "[lúc có mẹ anh] mẹ anh: …". Never shown or spoken.
+const GUEST_LABEL_RE = /^\[(?:em nói với|lúc có)[^\]]*\]$/iu;
 const BARE_EMOTION_RE =
   /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
@@ -24,6 +27,7 @@ export class SentenceChunker {
     this.emotion = 'neutral';
     this.visibleText = '';
     this.pendingSpeech = '';
+    this.labelTail = false;
     this.finished = false;
   }
 
@@ -63,6 +67,18 @@ export class SentenceChunker {
     // Hold back from any trailing '[' in case a [memory:...] or [mood:...] tag is streaming in
     let safePart = '';
     while (this.rawBuffer.length > 0) {
+      // After a copied guest label: drop the "<name>:" that follows it.
+      if (this.labelTail) {
+        const colon = this.rawBuffer.indexOf(':');
+        const nl = this.rawBuffer.indexOf('\n');
+        if (colon !== -1 && colon <= 40 && (nl === -1 || colon < nl)) {
+          this.rawBuffer = this.rawBuffer.slice(colon + 1).replace(/^ +/, '');
+          this.labelTail = false;
+          continue;
+        }
+        if (this.rawBuffer.length <= 40 && nl === -1) break; // wait for more
+        this.labelTail = false;
+      }
       const bracketIdx = this.rawBuffer.indexOf('[');
       if (bracketIdx === -1) {
         safePart += this.rawBuffer;
@@ -106,6 +122,9 @@ export class SentenceChunker {
         this.rawBuffer = rest;
       } else if (PSEUDO_TOOL_TAG_RE.test(fullTag)) {
         this.rawBuffer = rest.replace(/^ +/, '');
+      } else if (GUEST_LABEL_RE.test(fullTag)) {
+        this.rawBuffer = rest.replace(/^ +/, '');
+        this.labelTail = true;
       } else {
         safePart += fullTag;
         this.rawBuffer = rest;

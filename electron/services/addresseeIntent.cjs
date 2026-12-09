@@ -799,11 +799,15 @@ function guessSpeaker(text, opts = {}) {
     const sure = elderRef || (elderSelfSure && !anyAnh && !emRef);
     return out(who, 'pronoun', sure ? 'high' : 'low');
   }
+  // The owner never calls Lym "chị" nor himself "chị": a sibling "em hỏi chị…" with no
+  // "anh" in the line, or an older sister "em ơi chị đói quá" with no owner self-reference,
+  // is sure enough to lock a solo chat.
   if (youngerRef || (emSelfStart && chiMention)) {
-    return out(pickBy(people, (p) => p.address && p.address.other === 'em'), 'pronoun', youngerRef ? 'high' : 'low');
+    return out(pickBy(people, (p) => p.address && p.address.other === 'em'), 'pronoun', youngerRef || !anyAnh ? 'high' : 'low');
   }
   if (chiSelf && emRef) {
-    return out(pickBy(people, (p) => p.address && p.address.other === 'chị'), 'pronoun', 'low');
+    const ownerSelf = anhSubject || anhPossessive || anhStrong;
+    return out(pickBy(people, (p) => p.address && p.address.other === 'chị'), 'pronoun', ownerSelf ? 'low' : 'high');
   }
   // The owner is "anh" only when the speaker clearly says it of himself (design 20.1);
   // a sentence that calls someone "anh" comes from someone else (opening private
@@ -811,7 +815,8 @@ function guessSpeaker(text, opts = {}) {
   const someoneCallsAnh = anhAddressed || anhObject || (politeOrRequest && (anhSubject || anhPossessive));
   if (someoneCallsAnh) {
     const young = people.filter((p) => p.address && p.address.other === 'em');
-    return young.length === 1 ? out(young[0].id, 'pronoun', 'low') : out('unknown', 'none', 'low');
+    // Exactly one listed person calls him "anh": that person is sure enough to lock.
+    return young.length === 1 ? out(young[0].id, 'pronoun', 'high') : out('unknown', 'none', 'low');
   }
   // Talking about the owner in the third person: someone else is speaking.
   if (thirdOwner) return out('guest', 'pronoun', 'low');

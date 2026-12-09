@@ -203,19 +203,35 @@ function resolveAliasIn(doc, text) {
   return hasAccents ? null : pickBest(strip).id;
 }
 
+// people.json path → size:mtime of the corrupt content already backed up (F1).
+const BACKED_UP = new Map();
+
 function createPeopleStore({ dataDir, now = Date.now } = {}) {
   const file = path.join(dataDir, 'people.json');
 
   // A corrupt people.json is copied aside once before anything overwrites it
   // (final review F1): his list of relatives is not lost to a bad write.
-  let backedUpSig = '';
+  // Once per file content, not per store: main makes a new store on every call.
   function backupCorrupt() {
     try {
       const st = fs.statSync(file);
       const sig = `${st.size}:${st.mtimeMs}`;
-      if (sig === backedUpSig) return;
-      fs.copyFileSync(file, `${file}.bak-${now()}`);
-      backedUpSig = sig;
+      if (BACKED_UP.get(file) === sig) return;
+      const bad = fs.readFileSync(file);
+      const base = path.basename(file);
+      const dir = path.dirname(file);
+      // A copy left by an earlier run with the same bytes is enough.
+      const already = fs.readdirSync(dir).some((f) => {
+        if (!f.startsWith(`${base}.bak-`)) return false;
+        try {
+          const p = path.join(dir, f);
+          return fs.statSync(p).size === bad.length && fs.readFileSync(p).equals(bad);
+        } catch {
+          return false;
+        }
+      });
+      if (!already) fs.copyFileSync(file, `${file}.bak-${now()}`);
+      BACKED_UP.set(file, sig);
     } catch {
       // no file, or the copy failed: nothing more to do
     }

@@ -223,6 +223,10 @@ function turnToolSchemas(payload = {}, cfg = {}, opts = {}) {
   return toolRegistry.getEnabledToolSchemas(cfg).filter((t) => t?.function?.name !== 'vrm_action');
 }
 
+// The labels his prompt puts on guests' rows (contextAssembler.labelGuestRows), if the
+// model copies them at the start of a line: "[em nói với mẹ anh]: …", "[lúc có X] X: …".
+const GUEST_LABEL_RE = /^[ \t]*\[(?:em nói với|lúc có)[^\]\n]*\][ \t]*(?:[^:\n[\]]{0,40}:)?[ \t]*/gimu;
+
 function parseStreamingCompleteText(rawText) {
   let text = String(rawText || '').trim();
   let emotion = 'neutral';
@@ -254,6 +258,7 @@ function parseStreamingCompleteText(rawText) {
 
   // Strip any stray bracket tags
   text = text
+    .replace(GUEST_LABEL_RE, '')
     .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
     .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
     .replace(PSEUDO_TOOL_TAG_RE, '')

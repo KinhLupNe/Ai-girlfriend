@@ -286,3 +286,13 @@ test('F1: people.json hỏng được sao lưu một lần trước khi ghi đè
   store.upsertPerson({ displayName: 'em gái' });
   assert.equal(fs.readdirSync(dataDir).filter((f) => f.startsWith('people.json.bak-')).length, 1);
 });
+
+test('F1 follow-up: nhiều store mới trên cùng file hỏng chỉ tạo một bản sao lưu', () => {
+  const dataDir = makeTempDir();
+  const file = path.join(dataDir, 'people.json');
+  fs.writeFileSync(file, '{"people": [ broken', 'utf-8');
+  let t = 1_800_000_000_000;
+  for (let i = 0; i < 5; i += 1) createPeopleStore({ dataDir, now: () => (t += 1) }).load();
+  const baks = fs.readdirSync(dataDir).filter((f) => f.startsWith('people.json.bak-'));
+  assert.equal(baks.length, 1, baks.join(','));
+});

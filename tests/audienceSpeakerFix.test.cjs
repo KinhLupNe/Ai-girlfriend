@@ -175,3 +175,32 @@ test('I4: lỗi khi xác định người nghe — câu nói: lượt này là k
   // Junk never throws and stays closed.
   assert.equal(turnAudienceOnError(null, { inputSource: 'voice', now: NaN }).state.mode, 'guest');
 });
+
+// ---- follow-up: guests who self-refer as "chị" or call the owner "anh" still lock solo ----
+
+const SIS = { id: 'p_em', displayName: 'em gái anh', aliases: ['em gái'], frame: 'younger', address: { self: 'chị', other: 'em' } };
+const WITH_SIS = normalizePeopleDoc({ owner: { name: 'Minh' }, people: [SIS] });
+
+test('C1 follow-up: "em ơi chị đói quá" khi solo → khách (anh không bao giờ xưng chị)', () => {
+  for (const doc of [EMPTY, WITH_MOM]) {
+    const { res, next } = turn(SOLO, 'em ơi chị đói quá', 'voice', doc, T0 + MIN);
+    assert.equal(next.mode, 'guest', JSON.stringify(res.events));
+  }
+  assert.equal(guessSpeaker('em ơi chị đói quá', { present: [] }).confidence, 'high');
+  assert.equal(guessSpeaker('em hỏi chị cái này nhé', { present: [] }).confidence, 'high');
+});
+
+test('C1 follow-up: "anh ơi cho em mượn sạc" khi có đúng một em trong danh sách → khách (người đó)', () => {
+  const { res, next } = turn(SOLO, 'anh ơi cho em mượn sạc', 'voice', WITH_SIS, T0 + MIN);
+  assert.equal(next.mode, 'guest', JSON.stringify(res.events));
+  assert.equal(next.personId, 'p_em');
+  // Nobody younger listed: nobody to name, stays solo (unknown).
+  assert.equal(turn(SOLO, 'anh ơi cho em mượn sạc', 'voice', EMPTY, T0 + MIN).next.mode, 'solo');
+});
+
+test('C1 follow-up: các câu kể chuyện của anh vẫn solo khi có em gái trong danh sách', () => {
+  for (const text of OWNER_NARRATION) {
+    assert.equal(turn(SOLO, text, 'voice', WITH_SIS, T0 + MIN).next.mode, 'solo', text);
+  }
+  assert.equal(turn(SOLO, 'em ơi anh đói quá', 'voice', WITH_SIS, T0 + MIN).next.mode, 'solo');
+});
