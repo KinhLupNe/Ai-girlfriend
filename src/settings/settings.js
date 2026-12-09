@@ -526,7 +526,7 @@ function populateForm(cfg) {
   $('cfg-barge-in').checked = config.bargeInEnabled !== false;
   $('cfg-barge-hold').value = config.bargeInHoldMs ?? 220;
 
-  $('cfg-tts-provider').value = config.ttsProvider || 'vieneu';
+  $('cfg-tts-provider').value = config.ttsProvider || 'minimax';
   $('cfg-tts-fallback').checked = Boolean(config.ttsAutoFallback);
   $('cfg-mm-model').value = config.minimaxModel || 'speech-02-hd';
   $('cfg-mm-speed').value = config.minimaxSpeed ?? 1.0;
@@ -675,7 +675,7 @@ function populateCharacterEditor(charObj) {
   const voiceOn = Boolean(charObj.voiceOverride);
   $('cfg-char-voice-override').checked = voiceOn;
   $('char-voice-override-box').classList.toggle('hidden', !voiceOn);
-  $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'vieneu';
+  $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'minimax';
   $('cfg-char-mm-speed').value = charObj.minimaxSpeed ?? config.minimaxSpeed ?? 1.0;
   $('cfg-char-mm-voice').value = charObj.minimaxVoiceId || config.minimaxVoiceId || '';
   $('cfg-char-vieneu-voice').value = charObj.vieneuVoice || config.vieneuVoice || 'Trúc Ly';
@@ -1136,7 +1136,7 @@ $('cfg-stt-preset').addEventListener('change', () => {
 });
 
 function syncTtsProviderVisibility() {
-  const ttsProv = $('cfg-tts-provider')?.value || 'vieneu';
+  const ttsProv = $('cfg-tts-provider')?.value || 'minimax';
   $('minimax-section')?.classList.toggle('hidden', ttsProv !== 'minimax');
 }
 

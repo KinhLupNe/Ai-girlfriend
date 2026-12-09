@@ -46,7 +46,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 1.1 — Tinh chỉnh | v1.1.0 | ✅ Đã push, có tag `v1.1.0` | |
 | 2.1 — Vận hành & độ bền | v1.2.0 | ✅ Đã push (chưa có tag) | |
 | 2.1b — Ổn định model & fallback | | ✅ Đã push | [báo cáo](bao-cao/2026-12-08-2.1b-model-on-dinh.md) |
-| 2.1c — Giảm độ trễ giọng nói: giọng VieNeu Trúc Ly thay Edge | | ✅ Đã merge vào `main` 09/12 (chưa push), chờ anh thử | [thiết kế](superpowers/specs/2026-12-09-giong-vieneu-design.md) · [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
+| 2.1c — Giảm độ trễ giọng nói: MiniMax chính, VieNeu Trúc Ly dự phòng (thay Edge) | | ✅ Đã merge vào `main` 09/12 (chưa push), chờ anh thử | [thiết kế](superpowers/specs/2026-12-09-giong-vieneu-design.md) · [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
