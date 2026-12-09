@@ -152,35 +152,41 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
     return { ok: false, error: 'MiniMax đang tạm bỏ qua vì hết credit/quota' };
   }
 
+  // Test truyền nguồn giả để không gọi mạng, không ghi vào data/.
+  const synthesizers = options.deps?.synthesizers || SYNTHESIZERS;
+  const usage = options.deps?.usage || usageTracker;
+  const log = options.deps?.log || ((msg) => telemetry.recordEvent('tts', msg, 'warn'));
+
   const errors = [];
   for (let i = 0; i < chain.length; i += 1) {
     const name = chain[i];
     try {
-      const res = await SYNTHESIZERS[name](cleanText, cfg, externalSignal);
+      const res = await synthesizers[name](cleanText, cfg, externalSignal);
       if (res?.ok) {
-        usageTracker.recordTtsUsage({ provider: name, chars: cleanText.length });
+        usage.recordTtsUsage({ provider: name, chars: cleanText.length });
       }
-      if (name === provider) return res;
-      usageTracker.recordFallback();
+      // Chỉ là dự phòng khi nguồn đứng trước vừa lỗi thật. Nguồn chính bị bỏ qua
+      // từ đầu (chưa có key, đang tạm bỏ vì hết tiền) thì không báo mỗi câu.
+      if (i === 0) return res;
+      usage.recordFallback();
       return {
         ...res,
         usedFallback: true,
-        fallbackFrom: PROVIDER_NAMES[provider],
+        fallbackFrom: PROVIDER_NAMES[chain[i - 1]],
         fallbackTo: PROVIDER_NAMES[name]
       };
     } catch (err) {
-      if (externalSignal?.aborted || err?.name === 'AbortError') {
+      // Chỉ dừng hẳn khi lượt bị huỷ từ ngoài (anh nói chen). MiniMax tự hết hạn
+      // 20 giây cũng ném AbortError, lúc đó vẫn phải thử nguồn sau.
+      if (externalSignal?.aborted) {
         return { ok: false, aborted: true, error: 'Aborted' };
       }
       if (name === 'minimax') pauseMinimaxIfBilling(err, minimaxKey);
-      errors.push(`${PROVIDER_NAMES[name]}: ${err.message}`);
+      const message = err?.name === 'AbortError' ? 'quá thời gian chờ' : err?.message || String(err);
+      errors.push(`${PROVIDER_NAMES[name]}: ${message}`);
       const next = chain[i + 1];
       if (next) {
-        telemetry.recordEvent(
-          'tts',
-          `${PROVIDER_NAMES[name]} lỗi (${err.message}), tự chuyển dự phòng sang ${PROVIDER_NAMES[next]}`,
-          'warn'
-        );
+        log(`${PROVIDER_NAMES[name]} lỗi (${message}), tự chuyển dự phòng sang ${PROVIDER_NAMES[next]}`);
       }
     }
   }

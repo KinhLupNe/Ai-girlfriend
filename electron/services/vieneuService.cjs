@@ -10,6 +10,7 @@ const DEFAULT_VOICE = 'Trúc Ly';
 const DEFAULT_PORT = 8765;
 const READY_TIMEOUT_MS = 120000; // nạp model lần đầu mất khoảng 20–25 giây
 const SYNTH_TIMEOUT_MS = 30000;
+const FAIL_COOLDOWN_MS = 60000; // bật hỏng thì một phút sau mới thử bật lại
 
 function resolveVieneuDir(cfg = {}, appRoot) {
   const custom = String(cfg.vieneuDir || '').trim();
@@ -91,28 +92,36 @@ function createVieneuService({
   exists = fs.existsSync,
   log = () => {},
   pollMs = 500,
-  readyTimeoutMs = READY_TIMEOUT_MS
+  readyTimeoutMs = READY_TIMEOUT_MS,
+  failCooldownMs = FAIL_COOLDOWN_MS
 } = {}) {
   let child = null;
   let startPromise = null;
   let startedPort = 0;
   let outputTail = '';
+  let failedUntil = 0;
+  let lastFailure = null;
 
   const baseUrl = (port) => `http://127.0.0.1:${port}`;
 
-  async function isHealthy(port) {
+  // { ready, error }: error khác rỗng nghĩa là server nạp model hỏng, chờ thêm vô ích.
+  async function checkHealth(port) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1500);
     try {
       const res = await fetch(`${baseUrl(port)}/health`, { signal: controller.signal });
-      if (!res.ok) return false;
+      if (!res.ok) return { ready: false, error: null };
       const json = await res.json().catch(() => ({}));
-      return json?.ready === true;
+      return { ready: json?.ready === true, error: json?.error ? String(json.error) : null };
     } catch {
-      return false;
+      return { ready: false, error: null };
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function isHealthy(port) {
+    return (await checkHealth(port)).ready;
   }
 
   function keepTail(chunk) {
@@ -150,27 +159,52 @@ function createVieneuService({
     const port = resolvePort(cfg);
     if (startPromise && startedPort === port) return startPromise;
     if (startPromise && startedPort !== port) stop();
+    if (Date.now() < failedUntil && startedPort === port && lastFailure) {
+      return Promise.reject(lastFailure);
+    }
     startedPort = port;
     const attempt = (async () => {
       if (await isHealthy(port)) return;
       if (!child) child = launch(cfg);
       const proc = child;
       const deadline = Date.now() + readyTimeoutMs;
+      let loadError = null;
       while (Date.now() < deadline) {
         await sleep(pollMs);
-        if (await isHealthy(port)) {
+        const health = await checkHealth(port);
+        if (health.ready) {
           log('Server VieNeu sẵn sàng', 'info');
           return;
+        }
+        if (health.error) {
+          loadError = health.error;
+          break;
         }
         if (proc && proc.exitCode != null) break;
         if (proc && child !== proc) break; // tiến trình đã tắt hoặc lỗi khi bật
       }
       const tail = outputTail.trim().split('\n').slice(-3).join(' | ');
-      throw new Error(`VieNeu chưa sẵn sàng${tail ? `: ${tail}` : ''}`);
+      const detail = loadError || tail;
+      throw new Error(`VieNeu chưa sẵn sàng${detail ? `: ${detail}` : ''}`);
     })();
     startPromise = attempt;
-    attempt.catch(() => {
-      if (startPromise === attempt) startPromise = null;
+    attempt.catch((err) => {
+      if (startPromise !== attempt) return;
+      startPromise = null;
+      // Tắt tiến trình hỏng (giữ cổng và bộ nhớ GPU) và nhớ lỗi một lúc, để các câu
+      // sau sang dự phòng ngay thay vì bật lại và chờ ở mỗi câu.
+      const proc = child;
+      child = null;
+      if (proc && proc.exitCode == null) {
+        try {
+          proc.kill();
+        } catch {
+          // đã tắt
+        }
+      }
+      lastFailure = err;
+      failedUntil = Date.now() + failCooldownMs;
+      log(`${err.message}. Thử bật lại sau ${Math.round(failCooldownMs / 1000)} giây`, 'warn');
     });
     return attempt;
   }
@@ -218,6 +252,8 @@ function createVieneuService({
     const proc = child;
     child = null;
     startPromise = null;
+    failedUntil = 0;
+    lastFailure = null;
     if (proc && proc.exitCode == null) {
       try {
         proc.kill();

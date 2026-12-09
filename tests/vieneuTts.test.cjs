@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const http = require('node:http');
 
-const { planTtsChain } = require('../electron/services/ttsService.cjs');
+const { planTtsChain, synthesizeSpeech } = require('../electron/services/ttsService.cjs');
 const {
   buildVieneuLaunch,
   resolveVieneuDir,
@@ -47,6 +47,78 @@ test('nguồn cũ "edge" hoặc lạ được coi là VieNeu, không còn đọc
   const cfg = { ttsAutoFallback: true, minimaxApiKey: 'k' };
   assert.deepEqual(planTtsChain('edge', cfg), ['vieneu', 'minimax']);
   assert.deepEqual(planTtsChain('', cfg), ['vieneu', 'minimax']);
+});
+
+// ---- Đọc lần lượt theo thứ tự nguồn (nguồn giả, không gọi mạng, không ghi data/) ----
+
+function fakeDeps(handlers) {
+  const usage = { calls: [], fallbacks: 0 };
+  return {
+    usage,
+    deps: {
+      synthesizers: handlers,
+      usage: {
+        recordTtsUsage: (x) => usage.calls.push(x.provider),
+        recordFallback: () => (usage.fallbacks += 1)
+      },
+      log: () => {}
+    }
+  };
+}
+const okAudio = (provider) => async () => ({ ok: true, mime: 'audio/wav', base64: 'AA==', provider });
+
+test('MiniMax quá hạn 20 giây (tự huỷ) thì vẫn chuyển sang VieNeu, không im lặng', async () => {
+  const timeout = async () => {
+    throw new DOMException('This operation was aborted', 'AbortError');
+  };
+  const { deps, usage } = fakeDeps({ minimax: timeout, vieneu: okAudio('vieneu') });
+  const res = await synthesizeSpeech(
+    'Anh ơi',
+    { ttsProvider: 'minimax', ttsAutoFallback: true, minimaxApiKey: 'k-timeout', ttsVieneuMigrated: true },
+    new AbortController().signal,
+    { deps }
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.provider, 'vieneu');
+  assert.equal(res.usedFallback, true);
+  assert.equal(usage.fallbacks, 1);
+});
+
+test('anh nói chen (huỷ từ ngoài) thì dừng hẳn, không thử nguồn sau', async () => {
+  const controller = new AbortController();
+  let vieneuCalled = false;
+  const { deps } = fakeDeps({
+    minimax: async () => {
+      controller.abort();
+      throw new DOMException('Aborted', 'AbortError');
+    },
+    vieneu: async () => {
+      vieneuCalled = true;
+      return { ok: true };
+    }
+  });
+  const res = await synthesizeSpeech(
+    'Anh ơi',
+    { ttsProvider: 'minimax', ttsAutoFallback: true, minimaxApiKey: 'k-abort' },
+    controller.signal,
+    { deps }
+  );
+  assert.equal(res.aborted, true);
+  assert.equal(vieneuCalled, false);
+});
+
+test('chọn MiniMax mà chưa có key thì đọc thẳng VieNeu, không báo "đang dùng dự phòng" mỗi câu', async () => {
+  const { deps, usage } = fakeDeps({ vieneu: okAudio('vieneu') });
+  const res = await synthesizeSpeech(
+    'Anh ơi',
+    { ttsProvider: 'minimax', ttsAutoFallback: true, minimaxApiKey: '' },
+    null,
+    { deps }
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.usedFallback, undefined);
+  assert.equal(usage.fallbacks, 0);
+  assert.deepEqual(usage.calls, ['vieneu']);
 });
 
 // ---- Lệnh chạy server VieNeu ----
@@ -129,7 +201,7 @@ function startFakeServer({ ready = true } = {}) {
       calls.push({ method: req.method, url: req.url, body });
       if (req.url === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ready: state.ready }));
+        res.end(JSON.stringify({ ready: state.ready, error: state.error || null }));
         return;
       }
       if (req.url === '/tts' && req.method === 'POST') {
@@ -205,6 +277,50 @@ test('server báo lỗi thì ném lỗi có chữ VieNeu để chuyển dự ph�
   } finally {
     svc.stop();
     fake.server.close();
+  }
+});
+
+test('server nạp model lỗi thì báo lỗi ngay, tắt tiến trình, không chờ 2 phút', async () => {
+  const fake = await startFakeServer({ ready: false });
+  fake.state.error = 'CUDA out of memory';
+  let killed = 0;
+  const svc = createVieneuService({
+    appRoot: APP_ROOT,
+    exists: () => true,
+    pollMs: 20,
+    readyTimeoutMs: 5000,
+    spawn: () => ({ on() {}, kill: () => (killed += 1), exitCode: null }),
+    log: () => {}
+  });
+  const t0 = Date.now();
+  try {
+    await assert.rejects(() => svc.synthesize('Chào', { vieneuPort: fake.port }), /out of memory/);
+    assert.ok(Date.now() - t0 < 2000, 'báo lỗi ngay chứ không chờ hết hạn');
+    assert.equal(killed, 1);
+  } finally {
+    svc.stop();
+    fake.server.close();
+  }
+});
+
+test('bật VieNeu hỏng thì nhớ lỗi một lúc, câu sau không bật lại', async () => {
+  let spawned = 0;
+  const svc = createVieneuService({
+    appRoot: APP_ROOT,
+    exists: () => true,
+    pollMs: 10,
+    spawn: () => {
+      spawned += 1;
+      return { on() {}, kill() {}, exitCode: 1 }; // thoát ngay (thiếu thư mục, thiếu uv…)
+    },
+    log: () => {}
+  });
+  try {
+    await assert.rejects(() => svc.synthesize('Một', { vieneuPort: 1 }), /VieNeu/);
+    await assert.rejects(() => svc.synthesize('Hai', { vieneuPort: 1 }), /VieNeu/);
+    assert.equal(spawned, 1);
+  } finally {
+    svc.stop();
   }
 });
 
