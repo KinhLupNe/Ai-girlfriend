@@ -132,3 +132,33 @@ test('F4: câu gõ trong Live có lời chuyển thì chuyển dù tắt bắt l
   // Voice lines still follow the toggle.
   assert.equal(mgr._audienceSwitchIn('em chào mẹ anh đi'), null);
 });
+
+// 10/12/2026: gọi Live thật cho thấy khung hình gửi bằng sendRealtimeInput({ video })
+// bị bỏ qua ("Tôi không thấy hình ảnh nào"). Ảnh đưa vào ngữ cảnh bằng
+// sendClientContent (chưa xong lượt) thì Live đọc được, cả khi anh hỏi bằng giọng.
+test('ảnh màn hình vào Live bằng ngữ cảnh (sendClientContent, chưa xong lượt), không phải khung video', () => {
+  const { LiveSessionManager } = require('../electron/services/liveService.cjs');
+  const mgr = new LiveSessionManager();
+  const sent = { client: [], realtime: [] };
+  mgr.session = {
+    sendClientContent: (x) => sent.client.push(x),
+    sendRealtimeInput: (x) => sent.realtime.push(x)
+  };
+  mgr.status = 'connected';
+  assert.equal(mgr.sendVideoFrame('data:image/jpeg;base64,QUJD'), true);
+  assert.equal(sent.realtime.length, 0);
+  assert.equal(sent.client.length, 1);
+  const msg = sent.client[0];
+  assert.equal(msg.turnComplete, false);
+  assert.deepEqual(msg.turns[0].parts[0], { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } });
+  assert.equal(msg.turns[0].role, 'user');
+});
+
+test('chưa kết nối Live hay ảnh rỗng thì không gửi', () => {
+  const { LiveSessionManager } = require('../electron/services/liveService.cjs');
+  const mgr = new LiveSessionManager();
+  assert.equal(mgr.sendVideoFrame('QUJD'), false);
+  mgr.session = { sendClientContent: () => assert.fail('không được gửi') };
+  mgr.status = 'connected';
+  assert.equal(mgr.sendVideoFrame(''), false);
+});

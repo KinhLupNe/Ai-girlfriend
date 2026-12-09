@@ -1891,6 +1891,8 @@ function registerIpcHandlers() {
       speaker: aud.speaker
     });
     const restricted = plan.restricted;
+    // 2.2L: màn hình là của anh. Con mắt bật cả lúc có khách thì câu khách không kèm ảnh.
+    if (restricted && payload.attachScreen) payload.attachScreen = false;
     let guestCtx = null;
     let guestSafety = null;
     let cardShownBefore = false;

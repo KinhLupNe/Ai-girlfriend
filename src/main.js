@@ -8,6 +8,7 @@ import { ScreenWatcher } from './vision/screenWatcher.js';
 import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
 import { showsOnHud } from './hud/hudPolicy.js';
+import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
 
 const api = window.lymAPI;
 
@@ -85,7 +86,10 @@ let isBubbleHovered = false;
 let isTransformMode = false;
 let canvasDragMode = null;
 let canvasLastMouse = { x: 0, y: 0 };
-let attachScreenNext = false;
+// Con mắt (10/12/2026): bật thì câu nào anh nói hay gõ cũng kèm ảnh màn hình,
+// cả chế độ thường lẫn Live, tới khi anh bấm tắt.
+let eyeOn = false;
+const liveScreenGate = createLiveScreenGate();
 let vadMutedTemporarily = true;
 let isChatWindowOpen = false;
 let isLiveModeActive = false;
@@ -329,6 +333,7 @@ const liveAudioClient = new LiveAudioClient({
     liveVadSpeaking = Boolean(speaking);
     if (isLiveModeActive) {
       syncMicUi();
+      if (speaking && liveScreenGate.onSpeechStart({ eyeOn })) sendLiveScreenFrame();
     }
   },
   onError: (msg) => {
@@ -348,14 +353,28 @@ function syncLiveButtonUi() {
       : 'Bật chế độ Live Mode (Gemini 3.8 Live thời gian thực)';
 }
 
+// Chụp một ảnh màn hình gửi vào phiên Live (Lym thấy nó cùng câu anh đang nói).
+async function sendLiveScreenFrame() {
+  if (!isLiveModeActive || !api.captureScreenOnce || !api.liveSendVideo) return false;
+  try {
+    const shot = await api.captureScreenOnce(config.visionSourceId || '');
+    if (shot?.ok && shot.base64 && isLiveModeActive) {
+      await api.liveSendVideo(shot.base64);
+      return true;
+    }
+  } catch (err) {
+    api.recordError?.({ module: 'vision', message: err?.message || 'Live screen frame failed' });
+  }
+  return false;
+}
+
 async function sendToLiveSession(text, attachScreen = false) {
   const promptText = String(text || '').trim() || 'Nhìn màn hình giúp anh xem sao.';
-  api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen } });
-  if (attachScreen && api.captureScreenOnce) {
-    const shot = await api.captureScreenOnce(config.visionSourceId || '');
-    if (shot?.ok && shot.base64) {
-      await api.liveSendVideo(shot.base64);
-    }
+  const withScreen = shouldAttachScreen({ eyeOn, text: promptText, attachScreen });
+  api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen: withScreen } });
+  if (withScreen) {
+    liveScreenGate.noteSent();
+    await sendLiveScreenFrame();
   }
   const res = await api.liveSendText(promptText);
   if (!res?.ok && res?.error) {
@@ -450,10 +469,17 @@ api.onLiveEvent?.((evt = {}) => {
   }
   if (evt.type === 'interrupted') {
     stopLiveOutputPlayback();
+    liveScreenGate.onTurnEnd();
+    return;
+  }
+  if (evt.type === 'user_turn') {
+    liveScreenGate.onTurnEnd();
     return;
   }
   if (evt.type === 'input_transcript' && evt.text) {
     api.pushHudEvent({ type: 'user', text: evt.text });
+    // Mắt bật, hoặc anh bảo "nhìn màn hình", "em nhìn đây"…: gửi ảnh cho câu này.
+    if (isLiveModeActive && liveScreenGate.onTranscript(evt.text, { eyeOn })) sendLiveScreenFrame();
     return;
   }
   if (evt.type === 'output_transcript' && evt.text) {
@@ -735,19 +761,13 @@ window.addEventListener('mouseup', () => {
 // Chat & Screen Attach Controls
 async function sendUserMessage() {
   const text = chatInput.value.trim();
-  if (!text && !attachScreenNext) return;
+  if (!text) return;
   chatInput.value = '';
-  const shouldAttach = attachScreenNext;
-  attachScreenNext = false;
-  btnAttachScreen.classList.remove('screen-attached');
   if (isLiveModeActive) {
-    await sendToLiveSession(text || 'Nhìn màn hình giúp anh xem sao.', shouldAttach);
+    await sendToLiveSession(text);
     return;
   }
-  await turnManager.sendText(text || 'Nhìn màn hình giúp anh xem sao.', {
-    attachScreen: shouldAttach,
-    inputSource: 'typed'
-  });
+  await turnManager.sendText(text, { inputSource: 'typed' });
 }
 
 btnSend.addEventListener('click', sendUserMessage);
@@ -768,13 +788,26 @@ btnStopTurn.addEventListener('click', () => {
   scheduleBubbleFade(3000);
 });
 
+function syncEyeUi() {
+  btnAttachScreen.classList.toggle('screen-attached', eyeOn);
+  btnAttachScreen.title = eyeOn
+    ? 'Đang bật: câu nào anh nói hay gõ em cũng xem màn hình. Bấm để tắt'
+    : 'Bật để câu nào anh nói hay gõ em cũng xem màn hình (tắt thì anh bảo "nhìn màn hình" em mới xem)';
+}
+
 btnAttachScreen.addEventListener('click', () => {
-  attachScreenNext = !attachScreenNext;
-  btnAttachScreen.classList.toggle('screen-attached', attachScreenNext);
-  if (attachScreenNext) {
-    chatInput.focus();
-  }
+  eyeOn = !eyeOn;
+  turnManager.setAlwaysAttachScreen(eyeOn);
+  syncEyeUi();
+  showBubble(
+    eyeOn
+      ? 'Bật xem màn hình rồi nha, anh nói gì em cũng nhìn màn hình cùng anh.'
+      : 'Tắt xem màn hình rồi. Cần thì anh bảo "em nhìn màn hình" nhé.',
+    `${config.badgePrefix || 'Gatebox'} · màn hình`
+  );
+  scheduleBubbleFade(3000);
 });
+syncEyeUi();
 
 // Game / Screen Watch Toggle
 btnGameWatch.addEventListener('click', () => {

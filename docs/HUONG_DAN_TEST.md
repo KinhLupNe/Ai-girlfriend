@@ -262,6 +262,23 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ---
 
+### 2.12 Con mắt: Lym xem màn hình khi anh nói, cả ở Live
+
+- **Để làm gì:** bật con mắt thì câu nào anh nói hay gõ Lym cũng nhìn màn hình; tắt thì anh bảo "nhìn màn hình", "em nhìn đây" Lym vẫn nhìn. Chạy cả chế độ thường lẫn Live.
+- **Làm:**
+  1. Mở một trang có chữ to dễ đọc (ví dụ trang báo). Tắt hẳn app rồi mở lại.
+  2. Bật Live. Con mắt đang tắt, nói qua mic: "em nhìn màn hình xem anh đang đọc gì".
+  3. Nói tiếp: "anh mệt quá".
+  4. Bấm con mắt (nút sáng, Lym báo "Bật xem màn hình rồi nha"). Nói: "cái tiêu đề to nhất là gì".
+  5. Gõ vào ô chat "thế còn ảnh bên cạnh thì sao" rồi bấm Gửi.
+  6. Tắt Live, giữ con mắt bật, nói qua mic "em thấy gì không". Bấm tắt con mắt.
+- **Đúng khi:**
+  - Bước 2, 4, 5, 6: Lym nói đúng nội dung đang có trên màn hình.
+  - Bước 3: Lym trả lời bình thường, không nhắc màn hình.
+  - Con mắt không tự tắt sau khi gửi; chỉ tắt khi anh bấm.
+- **Sai khi:** Lym nói "không thấy hình" hay đoán bừa nội dung; con mắt tự tắt; bước 3 Lym tả màn hình khi con mắt đang tắt.
+- **Lưu ý:** có khách (nhãn người nghe đang hiện) thì câu không kèm ảnh, kể cả khi con mắt bật. Mỗi ảnh tốn thêm lượt xử lý, nên chỉ bật con mắt khi cần.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

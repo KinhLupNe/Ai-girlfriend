@@ -2,6 +2,7 @@ import { SentenceChunker } from './sentenceChunker.js';
 import { AudioQueue, randomTinPauseMs } from './audioQueue.js';
 import { gestureForEmotion } from './emotionGesture.js';
 import { VadController } from './vadController.js';
+import { shouldAttachScreen } from '../vision/screenAttachPolicy.js';
 
 export const TURN_STATES = {
   IDLE: 'IDLE',
@@ -10,9 +11,6 @@ export const TURN_STATES = {
   THINKING: 'THINKING',
   SPEAKING: 'SPEAKING'
 };
-
-const SCREEN_INTENT_RE =
-  /nhìn màn hình|xem màn hình|trên màn hình|màn hình đang|đang mở gì|lỗi gì đây|xem hộ|soi màn hình|chơi ổn không|cảnh này/i;
 
 export class TurnManager {
   constructor({
@@ -154,6 +152,11 @@ export class TurnManager {
     return this.state === TURN_STATES.SPEAKING || this.audioQueue.isPlaying;
   }
 
+  // Con mắt bật: câu nào anh nói hay gõ cũng kèm ảnh màn hình (10/12/2026).
+  setAlwaysAttachScreen(on) {
+    this.alwaysAttachScreen = Boolean(on);
+  }
+
   setSceneSummary(summary) {
     if (summary) this.lastSceneSummary = summary;
   }
@@ -247,7 +250,7 @@ export class TurnManager {
       return;
     }
 
-    const autoAttach = SCREEN_INTENT_RE.test(text);
+    const autoAttach = shouldAttachScreen({ eyeOn: this.alwaysAttachScreen, text });
     this.onUserMessage(text, { source: 'voice', attachScreen: autoAttach });
     await this._runLlmTurn({
       turnId,
@@ -281,7 +284,7 @@ export class TurnManager {
       ttsFirstAudioMs: null
     };
 
-    const autoAttach = attachScreen || (!isGreeting && SCREEN_INTENT_RE.test(clean));
+    const autoAttach = shouldAttachScreen({ eyeOn: this.alwaysAttachScreen, text: clean, attachScreen, isGreeting });
     if (!isGreeting) {
       this.onUserMessage(clean, { source: 'text', attachScreen: autoAttach });
     }

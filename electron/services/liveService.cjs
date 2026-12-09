@@ -942,8 +942,12 @@ class LiveSessionManager {
     const clean = String(base64Jpeg || '').replace(/^data:image\/\w+;base64,/, '').trim();
     if (!clean || !this.session || this.status !== 'connected') return false;
     try {
-      this.session.sendRealtimeInput({
-        video: { data: clean, mimeType: 'image/jpeg' }
+      // 10/12/2026: gửi kiểu khung video (sendRealtimeInput) thì gemini-3.8-live bỏ
+      // qua, trả lời "không thấy hình". Đưa ảnh vào ngữ cảnh, chưa xong lượt, thì
+      // Live đọc được cùng câu anh gõ hay nói ngay sau đó (đã gọi thật để kiểm).
+      this.session.sendClientContent({
+        turns: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: clean } }] }],
+        turnComplete: false
       });
       return true;
     } catch {

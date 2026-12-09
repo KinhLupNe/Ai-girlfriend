@@ -16,7 +16,7 @@
 |---|---|
 | **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` và push lên GitHub 09/12**: 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). Sau đó merge thêm vào `main` (chưa push): giai đoạn 3 phần 1 (`feat/nhieu-nguoi-nghe`) và 2.1c giọng VieNeu Trúc Ly thay Edge (`feat/vieneu-tts`, [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md)). |
 | **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. **Phần 1 (Lym nói chuyện với người nhà) code xong**, đã merge vào `main` 09/12 (chưa push), chờ anh thử: [báo cáo](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). 1160/1160 test qua; bài đo thật: 0 lần lộ chuyện riêng, giám khảo 12/15. Phần 2 (nhớ riêng từng người) viết kế hoạch sau. |
-| **Chờ anh thử** | **2.2L phần 1 (`HUONG_DAN_TEST.md` mục 9)**, 2.1c giọng VieNeu (mục 2.9–2.10), 2.1d clone giọng VieNeu (mục 2.11), 2.2M (mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
+| **Chờ anh thử** | **2.2L phần 1 (`HUONG_DAN_TEST.md` mục 9)**, 2.1c giọng VieNeu (mục 2.9–2.10), 2.1d clone giọng VieNeu (mục 2.11), 2.3e con mắt xem màn hình (mục 2.12), 2.2M (mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
 | **Tiếp theo** | Anh thử 2.2L phần 1 và giọng VieNeu (cả hai đã merge, chưa push). Sau đó viết kế hoạch phần 2 (nhớ riêng từng người) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
@@ -48,6 +48,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.1b — Ổn định model & fallback | | ✅ Đã push | [báo cáo](bao-cao/2026-12-08-2.1b-model-on-dinh.md) |
 | 2.1c — Giảm độ trễ giọng nói: MiniMax chính, VieNeu Trúc Ly dự phòng (thay Edge) | | ✅ Đã merge vào `main` 09/12 (chưa push), chờ anh thử | [thiết kế](superpowers/specs/2026-12-09-giong-vieneu-design.md) · [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
 | 2.1d — Clone giọng VieNeu trong Cài đặt (thả file ghi âm, đặt tên) | | ✅ Đã commit vào `main` 09/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-09-2.1d-clone-giong-vieneu.md) |
+| 2.3e — Con mắt: Lym xem màn hình mỗi câu khi bật, bảo "nhìn màn hình" là xem, cả ở Live | | ✅ Đã commit vào `main` 10/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-10-2.3e-con-mat-xem-man-hinh.md) |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
@@ -359,7 +360,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Lưu lời thoại Live vào đoạn chat, cập nhật tâm trạng và ký ức như chế độ Thường
 - [x] Tự nối lại phiên mượt khi kết nối sắp hết hạn / bị ngắt
 - [x] Gọi tool trong Live mà không ngắt mạch hội thoại
-- [x] Gửi khung hình màn hình vào Live
+- [x] Gửi ảnh màn hình vào Live (10/12 sửa: cách cũ gửi khung video bị Live bỏ qua; giờ đưa ảnh vào ngữ cảnh, kèm khi anh nói nếu con mắt bật hoặc anh bảo "nhìn màn hình". [Báo cáo](bao-cao/2026-12-10-2.3e-con-mat-xem-man-hinh.md))
 - [x] Không gửi âm thanh khi im lặng (tiết kiệm tiền)
 - [x] Chọn model thường hoặc model suy nghĩ sâu (thấp / vừa / cao)
 - [x] Chọn giọng gốc Gemini hoặc giọng clone MiniMax (tự dự phòng Edge)
