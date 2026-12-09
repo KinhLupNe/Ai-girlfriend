@@ -122,24 +122,121 @@ test('MiniMax hỏng một lần thì các câu sau một lúc đọc thẳng Vi
   assert.equal(minimaxCalls, 2);
 });
 
-test('MiniMax chậm (bị VieNeu vượt) cũng tạm nghỉ, câu sau đọc thẳng VieNeu', async () => {
+const hangMinimax = (counter) => (text, cfg, signal) => {
+  counter.n += 1;
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+  });
+};
+
+test('MiniMax chậm một câu thì câu đó đọc VieNeu, câu sau vẫn thử MiniMax', async () => {
+  const counter = { n: 0 };
+  const { deps } = fakeDeps({ minimax: hangMinimax(counter), vieneu: okAudio('vieneu') }, { hedgeMs: 20 });
+  const first = await synthesizeSpeech('Câu một', cfgOf('k-slow2'), null, { deps });
+  assert.equal(first.provider, 'vieneu');
+  await synthesizeSpeech('Câu hai', cfgOf('k-slow2'), null, { deps });
+  assert.equal(counter.n, 2, 'một câu chậm chưa đủ để nghỉ MiniMax');
+});
+
+test('MiniMax chậm hai câu liền thì nghỉ MiniMax, câu thứ ba đọc thẳng VieNeu', async () => {
+  const counter = { n: 0 };
+  const { deps } = fakeDeps({ minimax: hangMinimax(counter), vieneu: okAudio('vieneu') }, { hedgeMs: 20 });
+  await synthesizeSpeech('Câu một', cfgOf('k-slow3'), null, { deps });
+  await synthesizeSpeech('Câu hai', cfgOf('k-slow3'), null, { deps });
+  const third = await synthesizeSpeech('Câu ba', cfgOf('k-slow3'), null, { deps });
+  assert.equal(third.provider, 'vieneu');
+  assert.equal(counter.n, 2);
+});
+
+test('câu dài thì chờ MiniMax lâu hơn trước khi đọc song song, tối đa 5 giây', () => {
+  assert.equal(tts.hedgeDelayFor('Anh ơi'), 2500);
+  assert.ok(tts.hedgeDelayFor('a'.repeat(120)) > 2500);
+  assert.equal(tts.hedgeDelayFor('a'.repeat(2000)), 5000);
+});
+
+test('cả hai cùng hỏng: lỗi ghi đúng tên từng giọng; MiniMax hết tiền thì nghỉ 10 phút', async () => {
+  let clock = 5_000_000;
   let minimaxCalls = 0;
   const { deps } = fakeDeps(
     {
-      minimax: (text, cfg, signal) => {
+      minimax: async () => {
         minimaxCalls += 1;
-        return new Promise((resolve, reject) => {
-          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-        });
+        await new Promise((r) => setTimeout(r, 40));
+        throw new Error('MiniMax HTTP 200: insufficient balance');
+      },
+      vieneu: async () => {
+        throw new Error('VieNeu chưa sẵn sàng');
+      }
+    },
+    { hedgeMs: 10, now: () => clock }
+  );
+  const res = await synthesizeSpeech('Anh ơi', cfgOf('k-bill'), null, { deps });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /MiniMax: .*insufficient balance/);
+  assert.match(res.error, /VieNeu: .*chưa sẵn sàng/);
+  clock += 2 * 60_000;
+  await synthesizeSpeech('Câu sau', cfgOf('k-bill'), null, { deps });
+  assert.equal(minimaxCalls, 1, 'hết tiền thì 2 phút sau vẫn chưa gọi lại MiniMax');
+});
+
+test('MiniMax hết tiền sau khi VieNeu đã đọc thay: vẫn nghỉ 10 phút', async () => {
+  let clock = 7_000_000;
+  let minimaxCalls = 0;
+  const { deps } = fakeDeps(
+    {
+      minimax: async () => {
+        minimaxCalls += 1;
+        await new Promise((r) => setTimeout(r, 30));
+        throw new Error('insufficient balance');
       },
       vieneu: okAudio('vieneu')
     },
-    { hedgeMs: 20 }
+    { hedgeMs: 5, now: () => clock }
   );
-  await synthesizeSpeech('Câu một', cfgOf('k-slow2'), null, { deps });
-  const second = await synthesizeSpeech('Câu hai', cfgOf('k-slow2'), null, { deps });
-  assert.equal(second.provider, 'vieneu');
+  // VieNeu thắng trước; MiniMax báo hết tiền sau đó.
+  await synthesizeSpeech('Câu một', cfgOf('k-bill2'), null, { deps });
+  await new Promise((r) => setTimeout(r, 60));
+  clock += 2 * 60_000;
+  await synthesizeSpeech('Câu hai', cfgOf('k-bill2'), null, { deps });
   assert.equal(minimaxCalls, 1);
+});
+
+test('tắt dự phòng: MiniMax lỗi một lần thì câu sau vẫn thử MiniMax, không im cả phút', async () => {
+  let minimaxCalls = 0;
+  const { deps } = fakeDeps(
+    {
+      minimax: async () => {
+        minimaxCalls += 1;
+        if (minimaxCalls === 1) throw new Error('MiniMax HTTP 503: busy');
+        return { ok: true, provider: 'minimax' };
+      }
+    },
+    { hedgeMs: 10 }
+  );
+  const cfg = { ttsProvider: 'minimax', ttsAutoFallback: false, minimaxApiKey: 'k-nofb2' };
+  await synthesizeSpeech('Câu một', cfg, null, { deps });
+  const second = await synthesizeSpeech('Câu hai', cfg, null, { deps });
+  assert.equal(second.provider, 'minimax');
+  assert.equal(minimaxCalls, 2);
+});
+
+test('nói chen lúc đang chờ bên còn lại (nguồn không nghe lệnh huỷ) vẫn dừng ngay', async () => {
+  const controller = new AbortController();
+  const slowIgnore = () => new Promise((r) => setTimeout(() => r({ ok: true, provider: 'minimax' }), 400));
+  const { deps } = fakeDeps(
+    {
+      minimax: slowIgnore,
+      vieneu: async () => {
+        controller.abort();
+        throw new Error('VieNeu lỗi');
+      }
+    },
+    { hedgeMs: 5 }
+  );
+  const started = Date.now();
+  const res = await synthesizeSpeech('Anh ơi', cfgOf('k-abort3'), controller.signal, { deps });
+  assert.equal(res.aborted, true);
+  assert.ok(Date.now() - started < 200);
 });
 
 test('tắt dự phòng thì không đọc song song VieNeu, chỉ chờ MiniMax', async () => {

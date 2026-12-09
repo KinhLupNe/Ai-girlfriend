@@ -13,7 +13,11 @@ const MINIMAX_BILLING_ERROR_RE = /insufficient|credit|balance|quota|top-?up|余�
 const MINIMAX_DOWN_PAUSE_MS = 60 * 1000;
 // Chờ MiniMax tối đa ngần này; quá thì đọc song song bằng VieNeu, bên nào xong trước thắng.
 const MINIMAX_HEDGE_MS = 2500;
-const MINIMAX_TIMEOUT_MS = 12000;
+const MINIMAX_HEDGE_MAX_MS = 5000;
+// Có VieNeu đỡ thì chờ MiniMax tối đa 12 giây; không có dự phòng thì 20 giây như cũ.
+const MINIMAX_HEDGED_TIMEOUT_MS = 12000;
+const MINIMAX_TIMEOUT_MS = 20000;
+let minimaxSlowStreak = 0;
 let minimaxPausedUntil = 0;
 let minimaxPausedKey = '';
 
@@ -51,6 +55,7 @@ function pauseMinimaxAfterFailure(err, apiKey, now = Date.now()) {
 function _resetTtsState() {
   minimaxPausedUntil = 0;
   minimaxPausedKey = '';
+  minimaxSlowStreak = 0;
 }
 
 function linkAbortSignal(controller, externalSignal) {
@@ -64,7 +69,7 @@ function linkAbortSignal(controller, externalSignal) {
   return () => externalSignal.removeEventListener('abort', onAbort);
 }
 
-async function synthesizeMiniMax(text, cfg, externalSignal) {
+async function synthesizeMiniMax(text, cfg, externalSignal, { timeoutMs = MINIMAX_TIMEOUT_MS } = {}) {
   const apiKey = (cfg.minimaxApiKey || '').trim();
   if (!apiKey) {
     throw new Error('Chưa nhập MiniMax API Key.');
@@ -77,7 +82,7 @@ async function synthesizeMiniMax(text, cfg, externalSignal) {
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MINIMAX_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const unlink = linkAbortSignal(controller, externalSignal);
 
   try {
@@ -121,7 +126,8 @@ async function synthesizeMiniMax(text, cfg, externalSignal) {
     }
 
     const buffer = Buffer.from(hexAudio, 'hex');
-    minimaxPausedUntil = 0;
+    // Bị huỷ vì VieNeu đã đọc thay thì không xoá lần nghỉ vừa đặt.
+    if (!controller.signal.aborted) minimaxPausedUntil = 0;
     return {
       ok: true,
       mime: 'audio/mpeg',
@@ -157,7 +163,7 @@ function planTtsChain(provider, cfg = {}, { minimaxPaused = false } = {}) {
 
 const SYNTHESIZERS = {
   vieneu: (text, cfg, signal) => vieneuService.synthesize(text, cfg, signal),
-  minimax: (text, cfg, signal) => synthesizeMiniMax(text, cfg, signal)
+  minimax: (text, cfg, signal, opts) => synthesizeMiniMax(text, cfg, signal, opts)
 };
 
 async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
@@ -194,7 +200,7 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       log,
       minimaxKey,
       now,
-      hedgeMs: Number.isFinite(options.deps?.hedgeMs) ? options.deps.hedgeMs : MINIMAX_HEDGE_MS
+      hedgeMs: Number.isFinite(options.deps?.hedgeMs) ? options.deps.hedgeMs : hedgeDelayFor(cleanText)
     });
   }
 
@@ -222,7 +228,11 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       if (externalSignal?.aborted) {
         return { ok: false, aborted: true, error: 'Aborted' };
       }
-      if (name === 'minimax') pauseMinimaxAfterFailure(err, minimaxKey, now());
+      // Không có VieNeu đỡ thì chỉ nghỉ khi hết tiền; lỗi thoáng qua thì câu sau thử lại.
+      if (name === 'minimax') {
+        if (chain.length > 1) pauseMinimaxAfterFailure(err, minimaxKey, now());
+        else pauseMinimaxIfBilling(err, minimaxKey, now());
+      }
       const message = err?.name === 'AbortError' ? 'quá thời gian chờ' : err?.message || String(err);
       errors.push(`${PROVIDER_NAMES[name]}: ${message}`);
       const next = chain[i + 1];
@@ -234,10 +244,19 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
   return { ok: false, error: errors.join(' | ') };
 }
 
-// MiniMax trước; quá hedgeMs mà chưa xong thì đọc song song bằng VieNeu, bên nào
-// xong trước thắng, bên kia bị huỷ. MiniMax hỏng thì sang VieNeu ngay.
+// Chờ MiniMax bao lâu trước khi đọc song song: câu dài thì MiniMax làm lâu hơn
+// là chuyện thường, nên cho thêm thời gian (tối đa 5 giây).
+function hedgeDelayFor(text) {
+  const extra = Math.max(0, String(text || '').length - 40) * 25;
+  return Math.min(MINIMAX_HEDGE_MAX_MS, MINIMAX_HEDGE_MS + extra);
+}
+
+// MiniMax trước; quá thời gian chờ mà chưa xong thì đọc song song bằng VieNeu,
+// bên nào xong trước thắng, bên kia bị huỷ. MiniMax hỏng thì sang VieNeu ngay.
+// Chậm một câu thì chỉ câu đó đọc VieNeu; chậm hai câu liền mới nghỉ MiniMax.
 async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage, log, minimaxKey, now, hedgeMs }) {
-  if (externalSignal?.aborted) return { ok: false, aborted: true, error: 'Aborted' };
+  const aborted = () => ({ ok: false, aborted: true, error: 'Aborted' });
+  if (externalSignal?.aborted) return aborted();
   const mmCtrl = new AbortController();
   const vnCtrl = new AbortController();
   const unlinkMm = linkAbortSignal(mmCtrl, externalSignal);
@@ -251,16 +270,25 @@ async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage
         (res) => ({ ok: Boolean(res?.ok), res }),
         (err) => ({ ok: false, err })
       );
-
+  const errText = (r) => {
+    if (r.err) return r.err.name === 'AbortError' ? 'quá thời gian chờ' : r.err.message || String(r.err);
+    return r.res?.error || 'không có tiếng';
+  };
   const asFallback = (res) => {
     usage.recordFallback();
     return { ...res, usedFallback: true, fallbackFrom: PROVIDER_NAMES.minimax, fallbackTo: PROVIDER_NAMES.vieneu };
   };
-  const errText = (err) => (err?.name === 'AbortError' ? 'quá thời gian chờ' : err?.message || String(err));
+  const minimaxOk = (res) => {
+    minimaxSlowStreak = 0;
+    usage.recordTtsUsage({ provider: 'minimax', chars: text.length });
+    return res;
+  };
+  // Lỗi thật của MiniMax (kể cả hết tiền) quyết định nghỉ bao lâu.
+  const minimaxFailed = (r) => pauseMinimaxAfterFailure(r.err || new Error(errText(r)), minimaxKey, now());
 
   let timer = null;
   try {
-    const mm = settle(() => synthesizers.minimax(text, cfg, mmCtrl.signal));
+    const mm = settle(() => synthesizers.minimax(text, cfg, mmCtrl.signal, { timeoutMs: MINIMAX_HEDGED_TIMEOUT_MS }));
     const hedge = new Promise((resolve) => {
       timer = setTimeout(() => resolve('hedge'), Math.max(0, hedgeMs));
     });
@@ -268,23 +296,19 @@ async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage
 
     if (first !== 'hedge') {
       clearTimeout(timer);
-      if (first.ok) {
-        usage.recordTtsUsage({ provider: 'minimax', chars: text.length });
-        return first.res;
-      }
-      if (externalSignal?.aborted) return { ok: false, aborted: true, error: 'Aborted' };
-      // MiniMax hỏng hẳn (lỗi hoặc trả về không có tiếng): sang VieNeu ngay.
-      const reason = first.err ? errText(first.err) : first.res?.error || 'không có tiếng';
-      errors.push(`MiniMax: ${reason}`);
-      pauseMinimaxAfterFailure(first.err || new Error(reason), minimaxKey, now());
-      log(`MiniMax lỗi (${reason}), tự chuyển dự phòng sang VieNeu`);
+      if (first.ok) return minimaxOk(first.res);
+      if (externalSignal?.aborted) return aborted();
+      // MiniMax hỏng hẳn: sang VieNeu ngay.
+      errors.push(`MiniMax: ${errText(first)}`);
+      minimaxFailed(first);
+      log(`MiniMax lỗi (${errText(first)}), tự chuyển dự phòng sang VieNeu`);
       const vn = await settle(() => synthesizers.vieneu(text, cfg, vnCtrl.signal));
       if (vn.ok) {
         usage.recordTtsUsage({ provider: 'vieneu', chars: text.length });
         return asFallback(vn.res);
       }
-      if (externalSignal?.aborted) return { ok: false, aborted: true, error: 'Aborted' };
-      errors.push(`VieNeu: ${vn.err ? errText(vn.err) : vn.res?.error || 'không có tiếng'}`);
+      if (externalSignal?.aborted) return aborted();
+      errors.push(`VieNeu: ${errText(vn)}`);
       return { ok: false, error: errors.join(' | ') };
     }
 
@@ -293,29 +317,46 @@ async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage
     const tagged = [mm.then((r) => ({ who: 'minimax', ...r })), vn.then((r) => ({ who: 'vieneu', ...r }))];
     let winner = await Promise.race(tagged);
     if (!winner.ok) {
-      // Bên xong trước hỏng: chờ bên còn lại.
+      errors.push(`${PROVIDER_NAMES[winner.who]}: ${errText(winner)}`);
+      if (winner.who === 'minimax') minimaxFailed(winner);
+      if (externalSignal?.aborted) return aborted();
+      // Bên xong trước hỏng: chờ bên còn lại, nhưng anh nói chen thì dừng ngay.
       const other = winner.who === 'minimax' ? tagged[1] : tagged[0];
-      if (winner.who === 'minimax') {
-        errors.push(`MiniMax: ${winner.err ? errText(winner.err) : 'không có tiếng'}`);
+      const stop = new Promise((resolve) => {
+        if (!externalSignal) return;
+        externalSignal.addEventListener('abort', () => resolve('aborted'), { once: true });
+      });
+      const next = await Promise.race([other, stop]);
+      if (next === 'aborted') return aborted();
+      winner = next;
+      if (!winner.ok) {
+        errors.push(`${PROVIDER_NAMES[winner.who]}: ${errText(winner)}`);
+        if (winner.who === 'minimax') minimaxFailed(winner);
       }
-      winner = await other;
     }
-    if (externalSignal?.aborted) return { ok: false, aborted: true, error: 'Aborted' };
+    if (externalSignal?.aborted) return aborted();
 
     if (winner.ok && winner.who === 'minimax') {
       vnCtrl.abort();
-      usage.recordTtsUsage({ provider: 'minimax', chars: text.length });
-      return winner.res;
+      return minimaxOk(winner.res);
     }
     if (winner.ok) {
       mmCtrl.abort();
-      pauseMinimaxAfterFailure(new Error('MiniMax chậm'), minimaxKey, now());
-      log(`MiniMax chậm quá ${hedgeMs} ms, đọc bằng VieNeu và tạm nghỉ MiniMax 1 phút`);
+      // MiniMax có thể báo lỗi thật (hết tiền) ngay sau khi bị VieNeu vượt.
+      mm.then((r) => {
+        if (!r.ok && !(r.err?.name === 'AbortError')) minimaxFailed(r);
+      });
+      minimaxSlowStreak += 1;
+      if (minimaxSlowStreak >= 2) {
+        minimaxSlowStreak = 0;
+        pauseMinimax(minimaxKey, MINIMAX_DOWN_PAUSE_MS, now());
+        log('MiniMax chậm hai câu liền, tạm nghỉ MiniMax 1 phút, đọc bằng VieNeu');
+      } else {
+        log(`MiniMax chậm quá ${hedgeMs} ms, câu này đọc bằng VieNeu`);
+      }
       usage.recordTtsUsage({ provider: 'vieneu', chars: text.length });
       return asFallback(winner.res);
     }
-    pauseMinimaxAfterFailure(new Error('MiniMax lỗi'), minimaxKey, now());
-    errors.push(`VieNeu: ${winner.err ? errText(winner.err) : 'không có tiếng'}`);
     return { ok: false, error: errors.join(' | ') };
   } finally {
     clearTimeout(timer);
@@ -433,5 +474,6 @@ module.exports = {
   normalizeTtsProvider,
   testVoice,
   fetchMinimaxVoices,
+  hedgeDelayFor,
   _resetTtsState
 };
