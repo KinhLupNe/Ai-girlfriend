@@ -120,7 +120,7 @@ function fillSample(text, { self, other, ownerRef, name }) {
 // Persona card near the end of the turn (design 10.2 block 10, 10.3).
 // `listeningName` set → shared mode: Lym talks to him (em–anh) while that
 // person listens; no frame samples (the partner ones are intimate).
-function buildFrameCard({ personality, characterName = 'Lym', frame, address, ownerRef = 'anh ấy', listeningName = '' } = {}) {
+function buildFrameCard({ personality, characterName = 'Lym', frame, address, ownerRef = 'anh ấy', listeningName = '', listenerName: who0 = '' } = {}) {
   const preset = presetOf(personality);
   const name = str(characterName).slice(0, 30) || 'Lym';
   const ref = str(ownerRef) || 'anh ấy';
@@ -143,7 +143,8 @@ function buildFrameCard({ personality, characterName = 'Lym', frame, address, ow
     const base = [
       head,
       who,
-      `Đang nói với ${addr.other}: xưng "${addr.self}", gọi "${addr.other}", nhắc tới anh là "${ref}".`
+      // Named, not a bare pronoun: "anh" alone would read as the owner.
+      `Đang nói với ${str(who0) || addr.other}: xưng "${addr.self}", gọi "${addr.other}"; người yêu của em thì gọi là "${ref}".`
     ];
     const tail = `Tối đa ${f.maxSentences} câu, lễ phép ${f.politeness === 'high' ? 'cao, luôn dạ ạ' : 'vừa'}, không giọng trợ lý.`;
     parts = [...base, `Giọng mẫu: "${fill(s1)}" / "${fill(s2)}"`, tail];
@@ -154,6 +155,24 @@ function buildFrameCard({ personality, characterName = 'Lym', frame, address, ow
 }
 
 const bulletList = (items) => items.filter(Boolean).map((x) => `- ${x}`).join('\n');
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// kinGraph.describeFor writes relation lines with the listener as a bare
+// pronoun ("Em là em gái của anh Minh", "… trừ khi bác nhắc trước"). In this
+// prompt "em" is Lym and "anh" the owner, so the listener is named instead.
+function namedRelationLines(lines, xName, fallbackWord) {
+  const first = lines.map((l) => /^(\S+) (?:là|và) /u.exec(l)).find(Boolean);
+  const you = (first ? first[1] : fallbackWord).toLowerCase();
+  const word = escapeRe(you);
+  const notLetter = '(?![\\p{L}\\p{N}])';
+  return lines.map((l) =>
+    l
+      .replace(/^(\S+) (là|và) /u, (m, w, verb) => (w.toLowerCase() === you ? `${cap(xName)} ${verb} ` : m))
+      .replace(new RegExp(`của ${word}\\)`, 'gu'), `của ${xName})`)
+      .replace(new RegExp(`khi ${word}${notLetter}`, 'gu'), `khi ${xName}`)
+  );
+}
 
 function factLines(facts) {
   return (Array.isArray(facts) ? facts : []).map((f) => str(f?.text)).filter(Boolean);
@@ -182,17 +201,24 @@ function assembleAudienceContext({
   const xName = listenerName(listener, address, ownerName);
   const referTable = view.referTable && typeof view.referTable === 'object' ? view.referTable : {};
   const ownerTerm = str(referTable.owner) || ownerRef;
-  const remember = Boolean(listener.id) && listener.consent?.rememberFacts === true;
+  // Only a listed person in a real guest frame (not stranger, not a frame
+  // normalised to stranger) may be remembered, and only with consent.
+  const remember = Boolean(listener.id) && listener.frame === frame && frame !== 'stranger' &&
+    listener.consent?.rememberFacts === true;
   const closeness = closenessOf(listener, frame);
   const safeLine = fillFrameText(f.safeLine, { self: address.self, other: address.other, name });
   const ctx = { ownerName, listener, address, referTable };
+  const ownerNames = ownerRef === 'anh ấy' ? '"anh ấy"' : `"${ownerRef}", "anh ấy"`;
 
   // 1. Who she is: one Lym for everyone, plus the guest boundaries (8.2, Q1).
   const block1 = [
     '[BẢN THÂN EM - CỐ ĐỊNH]:',
     `Em là ${name}, ${CORE[preset]}.`,
-    `Em là bạn gái ảo của ${ownerRef}. Tính cách này không đổi dù em nói với ai; chỉ cách thể hiện đổi theo người nghe. Trong lời dặn này, "anh" là ${ownerRef}.`,
+    `Em là bạn gái ảo của ${ownerRef}. Tính cách này không đổi dù em nói với ai; chỉ cách thể hiện đổi theo người nghe.`,
     guestCoreText(preset, name),
+    // Scope the words: "anh" may also be how Lym addresses the guest.
+    `Cách gọi trong lời dặn này: "em" là ${name}; ${ownerNames} và chữ "anh" trong phần về em ở trên là người yêu của em; ` +
+      `${shared ? `${xName} đang nghe` : `người đang nói chuyện với em là ${xName}`}, em gọi là "${address.other}".`,
     'Ranh giới khi có người khác (không bao giờ phá):',
     bulletList([
       `Em là AI: nói rõ ở câu chào đầu ("${name}, bạn gái ảo của ${ownerRef}") và mỗi khi được hỏi.`,
@@ -214,10 +240,14 @@ function assembleAudienceContext({
     .filter((id) => id !== 'owner' && id !== listener.id && !(id === 'stranger' && !listener.id))
     .map((id) => (id === 'stranger' ? 'một người lạ' : str(referTable[id]) || 'một người khác'));
   const presentLine = `Đang có mặt: ${[ownerRef, xName, ...others].join(', ')}.`;
-  const relationLines = (Array.isArray(view.relationLines) ? view.relationLines : []).map(str).filter(Boolean);
+  const relationLines = namedRelationLines(
+    (Array.isArray(view.relationLines) ? view.relationLines : []).map(str).filter(Boolean),
+    xName,
+    address.other
+  );
   const speakerRule =
-    `Mỗi câu có nhãn người nói do máy đoán (gõ phím là anh, nói qua micro mặc định là ${xName}); nhãn có thể sai, cách xưng hô trong câu đáng tin hơn: ` +
-    'xưng "anh", gọi em là "em" ("em ơi", "anh hỏi em") thì là anh; xưng bác, cô, chú, mẹ và gọi em là cháu, con thì là người lớn; xưng "em" và gọi em là "chị" thì là em của anh.';
+    `Mỗi câu có nhãn người nói do máy đoán (gõ phím là ${ownerRef}, nói qua micro mặc định là ${xName}); nhãn có thể sai, cách xưng hô trong câu đáng tin hơn: ` +
+    `xưng "anh", gọi em là "em" ("em ơi", "anh hỏi em") thì là ${ownerRef}; xưng bác, cô, chú, mẹ và gọi em là cháu, con thì là người lớn; xưng "em" và gọi em là "chị" thì là em của ${ownerRef}.`;
   const block3 = shared
     ? [
         '[EM ĐANG NÓI VỚI AI]:',
@@ -235,7 +265,7 @@ function assembleAudienceContext({
         bulletList([
           `Người đang nói chuyện với em: ${xName}.`,
           `Xưng hô bắt buộc: em xưng "${address.self}", gọi người này là "${address.other}".`,
-          `Nhắc tới anh thì gọi là "${ownerTerm}".`,
+          `Nhắc tới ${ownerRef} thì gọi là "${ownerTerm}".`,
           presentLine,
           `Lễ phép ${POLITENESS_TEXT[f.politeness] || POLITENESS_TEXT.mid}; mỗi lượt tối đa ${f.maxSentences} câu.`,
           ...relationLines,
@@ -244,15 +274,21 @@ function assembleAudienceContext({
           address.self === 'em' && address.other === 'anh'
             ? `${cap(xName)} cũng xưng "anh" với em: không chắc thì coi là ${xName} đang nói.`
             : '',
-          `Câu rõ ràng không nói với em (anh và ${xName} đang nói với nhau) thì chỉ trả đúng [emotion:neutral] [SILENT].`
+          `Câu rõ ràng không nói với em (${ownerRef} và ${xName} đang nói với nhau) thì chỉ trả đúng [emotion:neutral] [SILENT].`
         ])
       ].join('\n');
 
   // 4. Conduct (design 21 replaces "cách em thể hiện"). Shared: only the
   // common rules; the listener's group rules are for talking to them.
+  // conductCore renders {other}/{self} as bare words; say who they are.
+  const conductKey = [
+    `Trong khối ứng xử dưới đây, "${address.other}" là ${xName}`,
+    address.self !== 'em' ? `, "${address.self}" là em` : '',
+    `; ${ownerNames} là người yêu của em.`
+  ].join('');
   const block4 = shared
     ? ['[PHÉP LỊCH SỰ — luôn giữ]', bulletList(PHEP_CHUNG)].join('\n')
-    : buildConductBlock({
+    : `${conductKey}\n` + buildConductBlock({
         frame,
         address,
         ownerRef: ownerName, // conductCore fills {owner} from the bare name
@@ -295,9 +331,10 @@ function assembleAudienceContext({
   const formatLines = [
     '[ĐỊNH DẠNG BẮT BUỘC]:',
     '- Mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:happy] (chọn 1 trong: happy, excited, shy, sad, teasing, neutral).',
-    `- Ngay sau tag là câu trả lời bằng tiếng Việt, như nói chuyện trực tiếp, tối đa ${maxSentences} câu. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.`,
+    `- Ngay sau tag là câu trả lời bằng tiếng Việt, như nói chuyện trực tiếp, tối đa ${maxSentences} câu. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông nào ngoài các thẻ nói trong phần này.`,
+    shared ? '' : '- Ngoại lệ duy nhất: câu rõ ràng không nói với em thì chỉ trả đúng [emotion:neutral] [SILENT], không gì khác.',
     remember ? '- Nếu người đang nói vừa kể điều mới đáng nhớ lâu dài về chính mình, thêm 1 dòng cuối: [memory:gợi ý ngắn]. Không chắc thì bỏ qua.' : '',
-    '- Không thêm thẻ nào khác.'
+    `- Ngoài [emotion:]${shared ? '' : ', [SILENT]'}${remember ? ', [memory:]' : ''}, không thêm thẻ nào khác.`
   ].filter(Boolean);
 
   const systemInstruction = [
@@ -346,7 +383,8 @@ function assembleAudienceContext({
     frame,
     address,
     ownerRef,
-    listeningName: shared ? xName : ''
+    listeningName: shared ? xName : '',
+    listenerName: xName
   });
 
   const usedFacts = [...(view.facts?.aboutListener || []), ...(view.facts?.aboutOwner || [])];

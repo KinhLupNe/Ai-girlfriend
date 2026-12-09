@@ -188,6 +188,63 @@ test('khung partner hay khung lạ của khách bị coi như người lạ', ()
   assert.ok(!ctx.systemInstruction.includes('"chồng"'));
   assert.ok(ctx.systemInstruction.includes('xưng "em"'));
   assert.ok(ctx.systemInstruction.includes('quen anh Minh thế nào'), 'luật người lạ');
+  assert.ok(!ctx.systemInstruction.includes('[memory:'), 'khung partner bị coi như người lạ: không ghi nhớ');
+});
+
+// ---- fix round 1 ----
+
+test('người có hồ sơ nhưng khung stranger, đồng ý nhớ: vẫn không có thẻ memory', () => {
+  const run = { personId: 'p_hcon', present: ['owner', 'p_hcon'], listenerToken: 'p_hcon' };
+  const { sys, view } = pipeline(run);
+  assert.equal(view.listener.id, 'p_hcon');
+  assert.equal(view.listener.consent.rememberFacts, true);
+  assert.ok(!sys.includes('[memory:'));
+});
+
+test('dòng quan hệ gọi người nghe bằng tên, không bằng đại từ trần', () => {
+  const younger = pipeline(RUNS.younger).sys;
+  const friend = pipeline(RUNS.friend).sys;
+  for (const sys of [younger, friend]) {
+    const bad = sys.split('\n').filter((l) => /^- (Em là em|Anh là bạn|Anh là bố)/.test(l));
+    assert.deepEqual(bad, []);
+  }
+  assert.ok(younger.includes('- Em Lan là em gái của anh Minh.'), younger);
+  assert.ok(friend.includes('- Anh Hùng là bạn của anh Minh.'), friend);
+  assert.ok(friend.includes('- Anh Hùng là bố của'), friend);
+});
+
+test('khối 1 nói rõ ai là ai; khối ứng xử có dòng giải nghĩa đại từ', () => {
+  const younger = pipeline(RUNS.younger).sys;
+  assert.ok(younger.includes('"em" là Lym'));
+  assert.ok(younger.includes('người đang nói chuyện với em là em Lan, em gọi là "em"'));
+  const friend = pipeline(RUNS.friend).sys;
+  assert.ok(friend.includes('Trong khối ứng xử dưới đây, "anh" là anh Hùng; "anh Minh", "anh ấy" là người yêu của em.'));
+  const elder = pipeline(RUNS.elder).sys;
+  assert.ok(elder.includes('Trong khối ứng xử dưới đây, "bác" là mẹ anh Minh, "cháu" là em;'));
+  const stranger = pipeline(RUNS.stranger).sys;
+  assert.ok(stranger.includes('Trong khối ứng xử dưới đây, "anh" là khách;'));
+  const shared = pipeline(RUNS.shared).sys;
+  assert.ok(shared.includes('mẹ anh Minh đang nghe, em gọi là "bác"'));
+  assert.ok(!shared.includes('Trong khối ứng xử dưới đây'));
+});
+
+test('thẻ nhắc vai gọi tên người đang nói chuyện', () => {
+  assert.ok(pipeline(RUNS.elder).ctx.personaCard.includes('Đang nói với mẹ anh Minh: xưng "cháu", gọi "bác"'));
+  assert.ok(pipeline(RUNS.friend).ctx.personaCard.includes('Đang nói với anh Hùng: xưng "em", gọi "anh"; người yêu của em thì gọi là "anh Minh"'));
+  assert.ok(pipeline(RUNS.stranger).ctx.personaCard.includes('Đang nói với khách:'));
+});
+
+test('[SILENT] là ngoại lệ có tên trong khối định dạng, chỉ ở guest', () => {
+  const guest = pipeline(RUNS.younger).sys;
+  const fmt = guest.slice(guest.indexOf('[ĐỊNH DẠNG BẮT BUỘC]'));
+  assert.ok(fmt.includes('Ngoại lệ duy nhất: câu rõ ràng không nói với em thì chỉ trả đúng [emotion:neutral] [SILENT]'));
+  assert.ok(fmt.includes('- Ngoài [emotion:], [SILENT], [memory:], không thêm thẻ nào khác.'));
+  assert.ok(!fmt.includes('- Không thêm thẻ nào khác.'));
+  const stranger = pipeline(RUNS.stranger).sys;
+  assert.ok(stranger.includes('- Ngoài [emotion:], [SILENT], không thêm thẻ nào khác.'));
+  const shared = pipeline(RUNS.shared).sys;
+  assert.ok(!shared.includes('[SILENT]'));
+  assert.ok(shared.includes('- Ngoài [emotion:], [memory:], không thêm thẻ nào khác.'));
 });
 
 test('anh chưa có tên: "bạn gái ảo của anh ấy"', () => {
