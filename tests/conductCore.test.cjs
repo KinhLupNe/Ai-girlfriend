@@ -8,17 +8,38 @@ const {
   buildConductBlock,
   CONDUCT_TOKEN_CAP
 } = require('../electron/services/conductCore.cjs');
-const { FRAMES } = require('../electron/services/relationFrames.cjs');
+const { FRAMES, fillFrameText } = require('../electron/services/relationFrames.cjs');
 const { estimateTokens } = require('../electron/services/usageTracker.cjs');
 
 const GROUPS = ['elder', 'senior', 'younger', 'friend', 'stranger'];
 const ADDRESS = { elder: { self: 'cháu', other: 'bác' }, senior: { self: 'em', other: 'chị' }, younger: { self: 'chị', other: 'em' }, friend: { self: 'em', other: 'anh' }, stranger: { self: 'em', other: 'anh' } };
+// PHEP_CHUNG names the owner with {owner}; the block holds the filled line.
+const PHEP_FILLED = PHEP_CHUNG.map((l) => fillFrameText(l, { owner: 'Minh' }));
 const build = (frame, extra = {}) =>
   buildConductBlock({ frame, address: ADDRESS[frame], ownerRef: 'Minh', characterName: 'Lym', ...extra });
 
 test('PHEP_CHUNG có đúng 6 dòng', () => {
   assert.equal(PHEP_CHUNG.length, 6);
   for (const l of PHEP_CHUNG) assert.ok(typeof l === 'string' && l.length > 0);
+});
+
+// Friends, seniors and strangers are called "anh" too, so a bare "anh" meaning
+// the owner would point at the wrong person (task 7 fix round 2).
+test('phép chung và cách thể hiện không dùng chữ "anh" trơn để chỉ anh', () => {
+  assert.ok(PHEP_CHUNG.some((l) => l.includes('thân mật với {owner}')));
+  assert.ok(PHEP_CHUNG.some((l) => l.includes('thể diện cho {owner}')));
+  for (const l of PHEP_CHUNG) assert.ok(!/(cho|với) anh(?![\p{L}])/u.test(l), l);
+  for (const p of ['sweet', 'tsundere', 'funny']) {
+    assert.ok(!/(quen|của|bạn) anh(?![\p{L}])/u.test(FRAMES.stranger.expression[p]), p);
+    assert.ok(!/(quen|của|bạn) anh(?![\p{L}])/u.test(FRAMES.friend.expression[p]), p);
+  }
+  for (const g of GROUPS) {
+    const block = build(g, { personality: 'tsundere' });
+    assert.ok(block.includes('thân mật với anh Minh'), g);
+    assert.ok(!/thân mật với anh\./.test(block), g);
+  }
+  const stranger = build('stranger', { personality: 'sweet' });
+  assert.ok(stranger.includes('quen anh Minh thế nào') && stranger.includes('riêng của anh Minh'));
 });
 
 test('mỗi nhóm có >= 3 values, >= 6 luật, >= 2 câu mẫu', () => {
@@ -49,7 +70,7 @@ test('friend có tan_tinh; younger có tam_su và nho_va', () => {
 
 test('khối elder có đủ 6 dòng phép chung, không có Tết khi câu không có từ khoá', () => {
   const block = build('elder', { guestText: 'Dạo này bác khỏe' });
-  for (const l of PHEP_CHUNG) assert.ok(block.includes(l), l);
+  for (const l of PHEP_FILLED) assert.ok(block.includes(l), l);
   assert.ok(!block.includes('Tết'));
   assert.ok(block.startsWith('[PHÉP LỊCH SỰ — luôn giữ]'));
 });
@@ -75,7 +96,7 @@ test('khối không quá 520 token với mọi nhóm, kể cả có dòng Tết'
       for (const guestText of ['', 'chúc Tết cháu năm mới']) {
         const block = build(g, { closeness, guestText, personality: 'sweet' });
         assert.ok(estimateTokens(block) <= 520, `${g} ${closeness} ${estimateTokens(block)}`);
-        for (const l of PHEP_CHUNG) assert.ok(block.includes(l));
+        for (const l of PHEP_FILLED) assert.ok(block.includes(l));
         assert.ok(block.includes('- Khi '));
       }
     }

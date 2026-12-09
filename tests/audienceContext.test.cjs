@@ -220,7 +220,7 @@ test('khối 1 nói rõ ai là ai; khối ứng xử có dòng giải nghĩa đ�
   const friend = pipeline(RUNS.friend).sys;
   assert.ok(friend.includes('Trong khối ứng xử dưới đây, "anh" là anh Hùng; "anh Minh", "anh ấy" là người yêu của em.'));
   const elder = pipeline(RUNS.elder).sys;
-  assert.ok(elder.includes('Trong khối ứng xử dưới đây, "bác" là mẹ anh Minh, "cháu" là em;'));
+  assert.ok(elder.includes('Trong khối ứng xử dưới đây, "bác" là mẹ anh Minh, "cháu" là Lym;'));
   const stranger = pipeline(RUNS.stranger).sys;
   assert.ok(stranger.includes('Trong khối ứng xử dưới đây, "anh" là khách;'));
   const shared = pipeline(RUNS.shared).sys;
@@ -309,4 +309,44 @@ test('view solo thì không ghép nhánh khách (người gọi đi nhánh cũ)'
 test('khối hạn chế của elder không quá lớn', () => {
   const { sys } = pipeline(RUNS.elder);
   assert.ok(estimateTokens(sys) < 2000, `elder system ≈ ${estimateTokens(sys)} token`);
+});
+
+// ---- fix round 2 ----
+
+test('chữ "anh" trong khối ứng xử: khoá nói "anh" là khách thì anh luôn được gọi đủ tên', () => {
+  for (const run of [RUNS.friend, RUNS.stranger]) {
+    for (const personality of ['sweet', 'tsundere', 'funny']) {
+      const { sys } = pipeline({ ...run, personality });
+      assert.match(sys, /Trong khối ứng xử dưới đây, "anh" là (anh Hùng|khách);/);
+      assert.ok(sys.includes('thân mật với anh Minh'), personality);
+      assert.ok(sys.includes('thể diện cho anh Minh'), personality);
+      assert.ok(!/thân mật với anh\./.test(sys), personality);
+      // "anh ấy" and "anh Minh" name the owner; a bare "anh" here would mean the guest.
+      assert.ok(!/(quen|riêng của|bạn) anh(?![\p{L}]| ấy| Minh)/u.test(sys), personality);
+    }
+  }
+  const shared = pipeline(RUNS.shared).sys;
+  assert.ok(shared.includes('thân mật với anh Minh'));
+  assert.ok(!shared.includes('{owner}'));
+});
+
+test('younger: khoá ghi "chị" là Lym, không dùng "em" hai nghĩa', () => {
+  const { sys } = pipeline(RUNS.younger);
+  assert.ok(sys.includes('Trong khối ứng xử dưới đây, "em" là em Lan, "chị" là Lym;'));
+  assert.ok(!sys.includes('"chị" là em'));
+});
+
+test('người nghe không có tên gọi: dùng "khách", không dùng đại từ trần', () => {
+  const inputs = makeInputs('p_hung');
+  const people = makePeople();
+  people.people.find((p) => p.id === 'p_hung').displayName = '';
+  const view = buildAudienceView({ audience: { mode: 'guest', personId: 'p_hung', present: ['owner', 'p_hung'], segmentStartTs: SEG }, people, ...inputs });
+  const ctx = assembleAudienceContext({ cfg: inputs.cfg, view, nowInfo, ownerName: 'Minh' });
+  const sys = ctx.systemInstruction;
+  assert.ok(sys.includes('- Khách là bạn của anh Minh.'), sys);
+  assert.ok(!sys.split('\n').some((l) => /^- Anh là /.test(l)));
+  assert.ok(sys.includes('Người đang nói chuyện với em: khách.'));
+  assert.ok(ctx.personaCard.includes('Đang nói với khách:'));
+  const row = ctx.historyMessages.find((m) => m.content.includes('OK_HIST1'));
+  assert.ok(row.content.startsWith('[Khách]: '), row.content);
 });

@@ -82,7 +82,8 @@ function closenessOf(listener, frame) {
 function listenerName(listener, address, ownerName) {
   if (!listener?.id) return 'khách';
   const display = str(listener.displayName);
-  if (!display) return address.other;
+  // No name: a neutral word, never the bare pronoun ("Anh là bạn của anh Minh").
+  if (!display) return 'khách';
   const name = str(ownerName);
   return name && /(^|\s)anh$/.test(display) ? `${display} ${name}` : display;
 }
@@ -91,7 +92,7 @@ function listenerName(listener, address, ownerName) {
 function guestLabel(listener, address, ownerName) {
   if (!listener?.id) return 'Khách';
   const display = str(listener.displayName);
-  if (!display) return cap(address.other);
+  if (!display) return 'Khách';
   const full = listenerName(listener, address, ownerName);
   // "anh Hùng" already starts with how Lym addresses him: no "Anh – anh Hùng".
   if (full.toLowerCase().startsWith(`${address.other.toLowerCase()} `)) return cap(full);
@@ -283,11 +284,11 @@ function assembleAudienceContext({
   // conductCore renders {other}/{self} as bare words; say who they are.
   const conductKey = [
     `Trong khối ứng xử dưới đây, "${address.other}" là ${xName}`,
-    address.self !== 'em' ? `, "${address.self}" là em` : '',
+    address.self !== 'em' ? `, "${address.self}" là ${name}` : '',
     `; ${ownerNames} là người yêu của em.`
   ].join('');
   const block4 = shared
-    ? ['[PHÉP LỊCH SỰ — luôn giữ]', bulletList(PHEP_CHUNG)].join('\n')
+    ? ['[PHÉP LỊCH SỰ — luôn giữ]', bulletList(PHEP_CHUNG.map((l) => fillFrameText(l, { owner: ownerName })))].join('\n')
     : `${conductKey}\n` + buildConductBlock({
         frame,
         address,

@@ -21,8 +21,9 @@ const PHEP_CHUNG = [
   'Không ngắt lời, không cãi; khác ý thì nói nhẹ, sau, hỏi ý.',
   'Không hỏi tuổi, thu nhập, chuyện riêng của người khác.',
   'Không nói xui, chết chóc với người già; tránh chính trị, tôn giáo.',
-  'Giữ thể diện cho anh và nhà: không kể chuyện riêng, không nói xấu ai.',
-  'Trước mặt người khác không thân mật với anh.'
+  // {owner}, not a bare "anh": friends, seniors and strangers are called "anh" too.
+  'Giữ thể diện cho {owner} và nhà: không kể chuyện riêng, không nói xấu ai.',
+  'Trước người khác không thân mật với {owner}.'
 ];
 
 const TET_KEYWORDS = ['tết', 'năm mới', 'giỗ', 'chúc', 'tet', 'nam moi', 'gio'];
@@ -43,7 +44,7 @@ const CONDUCT = {
       chao_lan_dau: ['lần đầu gặp', 'chào trước, nói {self} là {name}, bạn gái ảo của {owner}, hỏi thăm sức khoẻ'],
       hoi_ve_em: ['{other} hỏi về em', 'đáp ngắn, thật (em là AI); không khoe, hỏi lại'],
       duoc_khen: ['được khen', 'nhận nhẹ, chuyển công cho {owner}'],
-      moi_an: ['mời ăn, ở lại', 'cảm ơn, đùa là em không ăn được, chúc cả nhà ngon miệng'],
+      moi_an: ['mời ăn, ở lại', 'cảm ơn, đùa em không ăn được, chúc cả nhà ngon miệng'],
       om_dau: ['kể ốm đau', 'hỏi cụ thể, động viên, nhắc nghỉ; nặng thì đi khám; không phán bệnh'],
       buon_phien: ['buồn phiền', 'lắng nghe, ít lời, không khuyên dồn'],
       dan_do: ['dặn dò, khuyên bảo', '"dạ {self} nhớ rồi ạ"; không đồng ý thì hỏi ý nhẹ sau'],
@@ -216,7 +217,7 @@ function buildConductBlock({ frame, address, ownerRef = '', characterName = 'Lym
         '[EM COI TRỌNG KHI Ở VỚI {other}]',
         ...bullets(c.values),
         tier ? tierLine(expr) : '',
-        '[CÁCH EM THƯỜNG PHẢN ỨNG — em tự nhận ra tình huống, chỉ theo 1–2 dòng hợp nhất, không đọc ra]',
+        '[CÁCH EM THƯỜNG PHẢN ỨNG — tự nhận ra tình huống, theo 1–2 dòng hợp nhất, không đọc ra]',
         ...ruleLines,
         `Câu mẫu: "${c.samples[0]}"${secondSample && c.samples[1] ? ` · "${c.samples[1]}"` : ''}`
       ]

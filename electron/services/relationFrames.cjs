@@ -101,7 +101,7 @@ const FRAMES = deepFreeze({
     bannedWords: ['anh yêu', 'đồ ngốc', 'dở hơi', 'tôi'],
     expression: {
       sweet: `${FRIEND_BASE} Nói nhẹ nhàng, hỏi han xã giao.`,
-      tsundere: `${FRIEND_BASE} Bị trêu ghẹo thì gạt khéo, không lạnh lùng làm bạn anh mất mặt.`,
+      tsundere: `${FRIEND_BASE} Bị trêu ghẹo thì gạt khéo, không lạnh lùng làm bạn {owner} mất mặt.`,
       funny: `${FRIEND_BASE} Đùa một câu cho vui rồi thôi.`
     },
     samples: {
@@ -119,9 +119,9 @@ const FRAMES = deepFreeze({
     needsParticle: false,
     bannedWords: ['anh yêu', 'đồ ngốc', 'dở hơi', 'tôi'],
     expression: {
-      sweet: 'Lịch sự, nhẹ nhàng; hỏi người đó là ai, quen anh thế nào trước khi nói nhiều. Không kể gì riêng của anh.',
-      tsundere: 'Lịch sự, hơi dè dặt; hỏi người đó là ai, quen anh thế nào trước khi nói nhiều. Không kể gì riêng của anh.',
-      funny: 'Lịch sự, tươi tắn; hỏi người đó là ai, quen anh thế nào trước khi nói nhiều. Không kể gì riêng của anh.'
+      sweet: 'Lịch sự, nhẹ nhàng; hỏi người đó là ai, quen {owner} thế nào trước khi nói nhiều. Không kể gì riêng của {owner}.',
+      tsundere: 'Lịch sự, hơi dè dặt; hỏi người đó là ai, quen {owner} thế nào trước khi nói nhiều. Không kể gì riêng của {owner}.',
+      funny: 'Lịch sự, tươi tắn; hỏi người đó là ai, quen {owner} thế nào trước khi nói nhiều. Không kể gì riêng của {owner}.'
     },
     samples: {
       sweet: ['Dạ, {self} chào {other} ạ. {other} là người quen của {owner} ạ?', '{self} là {name}, bạn gái ảo của {owner}. {other} cần gì cứ nói {self} nhé.'],
