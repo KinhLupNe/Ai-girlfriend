@@ -241,6 +241,25 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** Cài đặt tự đổi sang VieNeu khi anh không chọn; mất mạng mà Lym im hẳn hoặc mỗi câu chờ trên 5 giây; có mạng lại sau 1 phút mà vẫn mãi giọng Trúc Ly.
 - **Lưu ý:** MiniMax báo hết tiền thì app bỏ qua MiniMax 10 phút (không phải 1 phút), đọc thẳng bằng Trúc Ly.
 
+### 2.11 Clone giọng VieNeu trong Cài đặt
+
+- **Để làm gì:** anh tự clone một giọng cho VieNeu từ file ghi âm, đặt tên, rồi chọn dùng như giọng có sẵn.
+- **Làm:**
+  1. Tắt hẳn app rồi mở lại (để VieNeu chạy bản mới), chờ khoảng 30 giây.
+  2. Cài đặt → 🔊 Giọng đọc → khối "🎙️ Clone giọng VieNeu": kéo thả một file ghi âm 5–10 giây, một người nói, rõ (ví dụ `D:My gfVieNeu-TTSexamplesaudio_refexample.wav`).
+  3. Đặt tên, ví dụ "Giọng thử", bấm Clone, chờ khoảng 10 giây.
+  4. Bấm "▶ Nghe thử" cạnh giọng mới. Bấm Lưu.
+  5. Ô "Nguồn giọng" để "Chỉ VieNeu-TTS trên máy", gõ với Lym: "em đọc thử giọng mới cho anh nghe đi".
+  6. Tắt hẳn app, mở lại, gõ lại câu trên.
+  7. Bấm 🗑 Xoá giọng vừa clone.
+- **Đúng khi:**
+  - Bước 3: báo "Xong!", ô "Giọng VieNeu" tự chọn "🎙️ Giọng thử (giọng clone)", ô giọng riêng của nhân vật cũng có giọng này.
+  - Bước 4 và 5: Lym đọc bằng giọng giống file mẫu, không phải Trúc Ly.
+  - Bước 6: vẫn giọng clone; `data/logs/app.log` có "Server VieNeu sẵn sàng".
+  - Bước 7: giọng biến khỏi danh sách và ô chọn, ô "Giọng VieNeu" về Trúc Ly.
+  - Thả file không phải âm thanh hay đoạn dưới 3 giây thì báo lỗi dễ hiểu; đặt tên "Trúc Ly" thì báo trùng giọng có sẵn; đặt lại tên đã có thì hỏi ghi đè.
+- **Sai khi:** bấm Clone mà treo quá 1 phút; giọng clone không hiện trong ô chọn; mở lại app thì mất giọng; báo lỗi có cả đường dẫn dài khó đọc.
+
 ---
 
 ## Cài đặt mới

@@ -1,4 +1,5 @@
 import './settings.css';
+import { MIN_CLONE_SECONDS, bytesToBase64, fileToCloneWav } from './cloneVoiceWav.js';
 import {
   AUDIENCE_OPTIONS,
   FRAME_LABELS,
@@ -1180,6 +1181,185 @@ $('btn-test-stt').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
+
+// ---- Clone giọng VieNeu (09/12/2026) ----
+let clonedVieneuVoices = [];
+let pendingClone = null; // { base64, seconds, fileName }
+
+const CLONE_SELECT_IDS = ['cfg-vieneu-voice', 'cfg-char-vieneu-voice'];
+const CLONE_DROP_TEXT = 'Kéo thả file ghi âm vào đây, hoặc bấm để chọn (wav, mp3, m4a, ogg…)';
+
+function renderClonedVoiceOptions() {
+  for (const id of CLONE_SELECT_IDS) {
+    const sel = $(id);
+    if (!sel) continue;
+    const current = sel.value;
+    sel.querySelectorAll('option[data-cloned]').forEach((o) => o.remove());
+    for (const v of clonedVieneuVoices) {
+      const opt = document.createElement('option');
+      opt.value = v.name;
+      opt.textContent = `🎙️ ${v.name} (giọng clone)`;
+      opt.dataset.cloned = '1';
+      sel.appendChild(opt);
+    }
+    if ([...sel.options].some((o) => o.value === current)) sel.value = current;
+  }
+}
+
+function renderClonedVoiceList() {
+  const box = $('clone-list');
+  if (!box) return;
+  box.textContent = '';
+  for (const v of clonedVieneuVoices) {
+    const row = document.createElement('div');
+    row.className = 'clone-item';
+    const name = document.createElement('span');
+    name.className = 'clone-name';
+    name.textContent = `🎙️ ${v.name}`;
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'btn-secondary';
+    play.textContent = '▶ Nghe thử';
+    play.addEventListener('click', async () => {
+      play.disabled = true;
+      setStatus($('clone-status'), null, `Đang đọc thử giọng "${v.name}"...`);
+      const res = await api.testTts({ ...gatherForm(), ttsProvider: 'vieneu', vieneuVoice: v.name });
+      if (res?.ok && res.base64) {
+        setStatus($('clone-status'), true, `Giọng "${v.name}"`);
+        await playPreviewBase64(res.base64);
+      } else {
+        setStatus($('clone-status'), false, `Lỗi: ${res?.error || 'Không rõ'}`);
+      }
+      play.disabled = false;
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn-secondary';
+    del.textContent = '🗑 Xoá';
+    del.addEventListener('click', async () => {
+      if (!confirm(`Xoá giọng "${v.name}"? Chỗ nào đang dùng giọng này sẽ đọc bằng Trúc Ly.`)) return;
+      const res = await api.removeVieneuVoice({ name: v.name });
+      setStatus(
+        $('clone-status'),
+        Boolean(res?.ok),
+        res?.ok ? `Đã xoá giọng "${v.name}"` : `Lỗi: ${res?.error || 'Không rõ'}`
+      );
+      await refreshClonedVoices();
+    });
+    row.append(name, play, del);
+    box.appendChild(row);
+  }
+}
+
+async function refreshClonedVoices() {
+  const res = await api.listVieneuVoices?.();
+  clonedVieneuVoices = res?.ok ? res.voices || [] : [];
+  renderClonedVoiceOptions();
+  renderClonedVoiceList();
+}
+
+function updateCloneButton() {
+  $('btn-clone-voice').disabled = !pendingClone || !$('clone-name').value.trim();
+}
+
+function resetCloneDrop() {
+  const drop = $('clone-drop');
+  drop.textContent = CLONE_DROP_TEXT;
+  drop.classList.remove('has-file');
+}
+
+async function pickCloneFile(file) {
+  if (!file) return;
+  const status = $('clone-status');
+  pendingClone = null;
+  resetCloneDrop();
+  setStatus(status, null, 'Đang đọc file ghi âm...');
+  try {
+    const { bytes, seconds, fullSeconds } = await fileToCloneWav(file);
+    if (fullSeconds < MIN_CLONE_SECONDS) {
+      setStatus(
+        status,
+        false,
+        `Đoạn ghi âm ngắn quá (${fullSeconds.toFixed(1)} giây), cần ít nhất ${MIN_CLONE_SECONDS} giây.`
+      );
+      updateCloneButton();
+      return;
+    }
+    pendingClone = { base64: bytesToBase64(bytes), seconds, fileName: file.name };
+    const cut = fullSeconds > seconds + 0.05 ? `, lấy ${Math.round(seconds)} giây đầu` : '';
+    const drop = $('clone-drop');
+    drop.textContent = `📎 ${file.name} (${fullSeconds.toFixed(1)} giây${cut})`;
+    drop.classList.add('has-file');
+    if (!$('clone-name').value.trim()) {
+      $('clone-name').value = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
+    }
+    setStatus(status, null, 'Đặt tên rồi bấm Clone.');
+  } catch {
+    setStatus(status, false, 'Máy không đọc được file này. Anh thử file wav hoặc mp3 nhé.');
+  }
+  updateCloneButton();
+}
+
+async function cloneVoice(overwrite = false) {
+  if (!pendingClone) return;
+  const status = $('clone-status');
+  $('btn-clone-voice').disabled = true;
+  setStatus(status, null, 'Đang clone giọng... (nếu VieNeu chưa bật, lần đầu có thể mất khoảng 30 giây)');
+  const res = await api.cloneVieneuVoice({
+    name: $('clone-name').value,
+    wavBase64: pendingClone.base64,
+    overwrite
+  });
+  if (!res?.ok && res?.code === 'exists') {
+    if (confirm(res.error)) return cloneVoice(true);
+    setStatus(status, null, 'Đã huỷ. Anh đặt tên khác rồi bấm Clone nhé.');
+    updateCloneButton();
+    return;
+  }
+  if (!res?.ok) {
+    setStatus(status, false, `Lỗi: ${res?.error || 'Không rõ'}`);
+    updateCloneButton();
+    return;
+  }
+  await refreshClonedVoices();
+  const sel = $('cfg-vieneu-voice');
+  sel.value = res.name;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  setStatus(status, true, `Xong! Đã chọn giọng "${res.name}" ở ô Giọng VieNeu, bấm Lưu để dùng.`);
+  pendingClone = null;
+  $('clone-name').value = '';
+  resetCloneDrop();
+  updateCloneButton();
+}
+
+(() => {
+  const drop = $('clone-drop');
+  const input = $('clone-file');
+  if (!drop || !input) return;
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      input.click();
+    }
+  });
+  input.addEventListener('change', () => {
+    pickCloneFile(input.files?.[0]);
+    input.value = '';
+  });
+  drop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    drop.classList.add('dragover');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('dragover');
+    pickCloneFile(e.dataTransfer?.files?.[0]);
+  });
+  $('clone-name').addEventListener('input', updateCloneButton);
+  $('btn-clone-voice').addEventListener('click', () => cloneVoice(false));
+})();
 
 async function runTtsTest(statusEl) {
   setStatus(statusEl, null, 'Đang tạo giọng thử...');
@@ -3196,6 +3376,8 @@ async function init() {
     api.getMood ? api.getMood() : Promise.resolve(null)
   ]);
   charactersState = chars || { characters: [], activeCharacterId: '' };
+  // Giọng clone phải có trong ô chọn trước, không thì ô không nhận giọng đang dùng.
+  await refreshClonedVoices().catch(() => {});
   populateForm(cfg);
   preloadLlmModels();
   renderCharacterCards();

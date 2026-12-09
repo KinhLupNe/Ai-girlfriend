@@ -8,12 +8,17 @@ nhanh hơn nhiều so với kiểu streaming của server có sẵn trong VieNeu
 
     GET  /health  -> {"ready": bool, "loading": bool, "error": str|null, "voice": str}
     POST /tts     {"text": "...", "voice": "Trúc Ly"} -> audio/wav (16-bit, mono)
+    POST /voices  {"name": "...", "path": "D:/...wav"} -> {"ok": true}   (clone giọng từ file ghi âm)
+    POST /voices/remove {"name": "..."} -> {"ok": true}
+
+Giọng anh tự clone nằm trong --voices-file (data/vieneu-voices/voices.json), nạp lại mỗi lần bật.
 
 Chỉ dùng thư viện chuẩn Python, numpy và vieneu (đã có trong .venv của VieNeu).
 """
 import argparse
 import io
 import json
+import os
 import sys
 import threading
 import time
@@ -23,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-STATE = {"tts": None, "ready": False, "loading": True, "error": None, "voice": None, "voices": {}}
+STATE = {"tts": None, "ready": False, "loading": True, "error": None, "voice": None, "voices": {}, "custom": set()}
 INFER_LOCK = threading.Lock()  # GPU chỉ tạo một câu một lúc
 
 
@@ -57,12 +62,41 @@ def to_wav_bytes(audio, sample_rate):
     return buf.getvalue()
 
 
-def load_model(default_voice):
+def load_custom_voices(tts, voices_file):
+    """Nạp lại các giọng anh đã clone; giọng nào hỏng thì bỏ qua."""
+    if not voices_file:
+        return
+    try:
+        with open(voices_file, "r", encoding="utf-8") as fh:
+            entries = json.load(fh).get("voices") or []
+    except FileNotFoundError:
+        return
+    except Exception as exc:  # noqa: BLE001
+        log(f"đọc danh sách giọng clone lỗi: {exc}")
+        return
+    base = os.path.dirname(os.path.abspath(voices_file))
+    for entry in entries:
+        name = str(entry.get("name") or "").strip()
+        file = os.path.basename(str(entry.get("file") or ""))
+        path = os.path.join(base, file)
+        if not name or not file or not os.path.exists(path):
+            continue
+        try:
+            tts.add_voice(name, path)
+            STATE["custom"].add(name)
+        except Exception as exc:  # noqa: BLE001
+            log(f"nạp giọng clone '{name}' lỗi: {exc}")
+    if STATE["custom"]:
+        log(f"nạp {len(STATE['custom'])} giọng clone")
+
+
+def load_model(default_voice, voices_file=None):
     try:
         t = time.time()
         from vieneu import Vieneu
 
         tts = Vieneu()
+        load_custom_voices(tts, voices_file)
         voices = dict(tts.list_preset_voices())
         vid = pick_voice(voices, default_voice)
         if vid is None:
@@ -96,7 +130,65 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": "not found"})
 
+    def _read_json(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+
+    def _voices(self):
+        if not STATE["ready"]:
+            self._json(503, {"error": STATE["error"] or "đang nạp model"})
+            return
+        try:
+            payload = self._read_json()
+            name = str(payload.get("name") or "").strip()
+            if not name:
+                self._json(400, {"error": "thiếu tên giọng"})
+                return
+            tts = STATE["tts"]
+            if self.path == "/voices/remove":
+                if name not in STATE["custom"]:
+                    self._json(200, {"ok": True})  # không có, coi như đã xoá
+                    return
+                with INFER_LOCK:
+                    tts.remove_voice(name)
+                    STATE["custom"].discard(name)
+                    STATE["voices"] = dict(tts.list_preset_voices())
+                log(f"xoá giọng clone '{name}'")
+                self._json(200, {"ok": True})
+                return
+            path = str(payload.get("path") or "")
+            if not path or not os.path.exists(path):
+                self._json(400, {"error": "không thấy file ghi âm"})
+                return
+            if name not in STATE["custom"] and name in dict((v, k) for k, v in STATE["voices"].items()):
+                self._json(400, {"error": "trùng tên giọng có sẵn"})
+                return
+            t = time.time()
+            with INFER_LOCK:
+                tts.add_voice(name, path)
+                try:
+                    tts.infer("Xin chào anh.", voice=name)  # thử ngay: hỏng thì báo luôn
+                except Exception:
+                    if name not in STATE["custom"]:
+                        tts.remove_voice(name)
+                    raise
+                STATE["custom"].add(name)
+                STATE["voices"] = dict(tts.list_preset_voices())
+            log(f"clone giọng '{name}' xong sau {time.time() - t:.1f}s")
+            self._json(200, {"ok": True})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            try:
+                self._json(400, {"error": f"{type(exc).__name__}: {exc}"})
+            except OSError:
+                pass
+
     def do_POST(self):
+        if self.path in ("/voices", "/voices/remove"):
+            self._voices()
+            return
         if self.path != "/tts":
             self._json(404, {"error": "not found"})
             return
@@ -136,11 +228,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--voice", default="Trúc Ly")
+    parser.add_argument("--voices-file", default="")
     args = parser.parse_args()
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.daemon_threads = True
-    threading.Thread(target=load_model, args=(args.voice,), daemon=True).start()
+    threading.Thread(target=load_model, args=(args.voice, args.voices_file), daemon=True).start()
     log(f"nghe ở 127.0.0.1:{args.port}, đang nạp model...")
     try:
         server.serve_forever()

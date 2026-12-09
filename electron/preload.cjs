@@ -78,6 +78,9 @@ contextBridge.exposeInMainWorld('lymAPI', {
   previewMinimaxVoice: (payload) => ipcRenderer.invoke('tts:preview-voice', payload),
   saveVoiceAlias: (payload) => ipcRenderer.invoke('tts:save-voice-alias', payload),
   fetchMinimaxVoices: (payload) => ipcRenderer.invoke('tts:fetch-minimax-voices', payload),
+  listVieneuVoices: () => ipcRenderer.invoke('vieneu-voices:list'),
+  cloneVieneuVoice: (payload) => ipcRenderer.invoke('vieneu-voices:add', payload),
+  removeVieneuVoice: (payload) => ipcRenderer.invoke('vieneu-voices:remove', payload),
 
   // Smart Screen Watch
   listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),

@@ -27,10 +27,12 @@ function resolveVoice(cfg = {}) {
   return String(cfg.vieneuVoice || '').trim() || DEFAULT_VOICE;
 }
 
-function buildVieneuLaunch(cfg = {}, { appRoot, exists = fs.existsSync } = {}) {
+function buildVieneuLaunch(cfg = {}, { appRoot, exists = fs.existsSync, voicesFile = '' } = {}) {
   const dir = resolveVieneuDir(cfg, appRoot);
   const serverScript = path.join(appRoot, 'tools', 'vieneu', 'server.py');
   const serverArgs = [serverScript, '--port', String(resolvePort(cfg)), '--voice', resolveVoice(cfg)];
+  // Giọng anh tự clone: server nạp lại mỗi lần bật.
+  if (voicesFile) serverArgs.push('--voices-file', voicesFile);
   const venvPython = path.join(dir, '.venv', 'Scripts', 'python.exe');
   const env = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' };
   if (exists(venvPython)) {
@@ -93,7 +95,8 @@ function createVieneuService({
   log = () => {},
   pollMs = 500,
   readyTimeoutMs = READY_TIMEOUT_MS,
-  failCooldownMs = FAIL_COOLDOWN_MS
+  failCooldownMs = FAIL_COOLDOWN_MS,
+  voicesFile = ''
 } = {}) {
   let child = null;
   let startPromise = null;
@@ -129,7 +132,7 @@ function createVieneuService({
   }
 
   function launch(cfg) {
-    const spec = buildVieneuLaunch(cfg, { appRoot, exists });
+    const spec = buildVieneuLaunch(cfg, { appRoot, exists, voicesFile });
     log(`Bật server VieNeu: ${spec.command} (cổng ${resolvePort(cfg)}, giọng ${resolveVoice(cfg)})`, 'info');
     outputTail = '';
     const proc = spawn(spec.command, spec.args, {
@@ -244,6 +247,43 @@ function createVieneuService({
     }
   }
 
+  // Clone giọng: server đọc file ghi âm, trích hồ sơ giọng, đăng ký theo tên.
+  async function postVoices(cfg, route, body, timeoutMs) {
+    try {
+      await ensureReady(cfg);
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${baseUrl(resolvePort(cfg))}${route}`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.ok === false) {
+        return { ok: false, error: String(json?.error || `VieNeu HTTP ${res.status}`) };
+      }
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.name === 'AbortError' ? 'quá thời gian chờ' : err.message;
+      return { ok: false, error: `VieNeu không clone được: ${msg}` };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function addVoice(cfg = {}, name, wavPath) {
+    return postVoices(cfg, '/voices', { name, path: wavPath }, 120000);
+  }
+
+  function removeVoice(cfg = {}, name) {
+    return postVoices(cfg, '/voices/remove', { name }, 15000);
+  }
+
   function warmUp(cfg = {}) {
     return ensureReady(cfg).catch((err) => log(`Chưa bật được VieNeu: ${err.message}`, 'warn'));
   }
@@ -263,16 +303,17 @@ function createVieneuService({
     }
   }
 
-  return { synthesize, warmUp, stop, isHealthy };
+  return { synthesize, warmUp, stop, isHealthy, addVoice, removeVoice };
 }
 
 let defaultService = null;
 function getDefaultService() {
   if (!defaultService) {
-    const { APP_ROOT } = require('./configStore.cjs');
+    const { APP_ROOT, DATA_DIR } = require('./configStore.cjs');
     const telemetry = require('./telemetry.cjs');
     defaultService = createVieneuService({
       appRoot: APP_ROOT,
+      voicesFile: path.join(DATA_DIR, 'vieneu-voices', 'voices.json'),
       log: (msg, level = 'info') => telemetry.recordEvent('tts', msg, level)
     });
   }
@@ -287,5 +328,7 @@ module.exports = {
   createVieneuService,
   synthesize: (text, cfg, signal) => getDefaultService().synthesize(text, cfg, signal),
   warmUp: (cfg) => getDefaultService().warmUp(cfg),
-  stop: () => getDefaultService().stop()
+  stop: () => getDefaultService().stop(),
+  addVoice: (cfg, name, wavPath) => getDefaultService().addVoice(cfg, name, wavPath),
+  removeVoice: (cfg, name) => getDefaultService().removeVoice(cfg, name)
 };

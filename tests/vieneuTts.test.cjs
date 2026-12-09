@@ -302,8 +302,8 @@ test('bật VieNeu hỏng thì nhớ lỗi một lúc, câu sau không bật l�
     log: () => {}
   });
   try {
-    await assert.rejects(() => svc.synthesize('Một', { vieneuPort: 1 }), /VieNeu/);
-    await assert.rejects(() => svc.synthesize('Hai', { vieneuPort: 1 }), /VieNeu/);
+    await assert.rejects(() => svc.synthesize('Một', { vieneuPort: 65530 }), /VieNeu/);
+    await assert.rejects(() => svc.synthesize('Hai', { vieneuPort: 65530 }), /VieNeu/);
     assert.equal(spawned, 1);
   } finally {
     svc.stop();

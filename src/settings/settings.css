@@ -1600,3 +1600,45 @@ button.status-card:hover {
   flex: 1;
   font-size: 12.5px;
 }
+
+/* Clone giọng VieNeu */
+.clone-drop {
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.clone-drop:hover,
+.clone-drop:focus-visible,
+.clone-drop.dragover {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.04);
+  outline: none;
+}
+.clone-drop.has-file {
+  color: #e2e8f0;
+  border-style: solid;
+}
+.clone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.clone-list .clone-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.clone-list .clone-item .clone-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

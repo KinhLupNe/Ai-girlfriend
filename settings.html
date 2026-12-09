@@ -673,6 +673,23 @@
                 </label>
               </div>
 
+              <div id="vieneu-clone-section" class="sub-section">
+                <div class="field">
+                  <span>🎙️ Clone giọng VieNeu</span>
+                  <div id="clone-drop" class="clone-drop" tabindex="0" role="button">
+                    Kéo thả file ghi âm vào đây, hoặc bấm để chọn (wav, mp3, m4a, ogg…)
+                  </div>
+                  <input id="clone-file" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.flac" hidden />
+                  <div class="caption-row">Nên dùng đoạn 5–10 giây, một người nói, rõ, ít tiếng ồn. VieNeu dùng tối đa 8 giây đầu.</div>
+                  <div class="secret-row">
+                    <input id="clone-name" type="text" maxlength="40" placeholder="Đặt tên cho giọng này..." />
+                    <button type="button" id="btn-clone-voice" class="btn-secondary" disabled>Clone</button>
+                  </div>
+                  <span id="clone-status" class="status-text"></span>
+                  <div id="clone-list" class="clone-list"></div>
+                </div>
+              </div>
+
               <div id="minimax-section" class="sub-section">
                 <div class="field">
                   <span>Giọng MiniMax (tìm theo tên hoặc dán Voice ID)</span>

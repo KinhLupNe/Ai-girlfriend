@@ -42,6 +42,8 @@ const telemetry = require('./services/telemetry.cjs');
 const usageTracker = require('./services/usageTracker.cjs');
 const ttsService = require('./services/ttsService.cjs');
 const vieneuService = require('./services/vieneuService.cjs');
+const vieneuVoices = require('./services/vieneuVoices.cjs');
+const vieneuVoiceStore = vieneuVoices.createVoiceStore({ dir: path.join(DATA_DIR, 'vieneu-voices') });
 const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
@@ -2238,6 +2240,51 @@ function registerIpcHandlers() {
       telemetry.recordError({ module: 'tts', message: err.message });
       return { ok: false, error: err.message };
     }
+  });
+
+  // Clone giọng VieNeu (09/12/2026): anh thả file ghi âm, đặt tên; clone thử ngay,
+  // được mới lưu vào data/vieneu-voices/.
+  ipcMain.handle('vieneu-voices:list', () => {
+    return { ok: true, voices: vieneuVoiceStore.list().map((v) => ({ name: v.name, createdAt: v.createdAt })) };
+  });
+
+  ipcMain.handle('vieneu-voices:add', async (_event, payload = {}) => {
+    const existingNames = vieneuVoiceStore.list().map((v) => v.name);
+    const check = vieneuVoices.validateVoiceName(payload.name, { existingNames, overwrite: Boolean(payload.overwrite) });
+    if (!check.ok) return { ok: false, code: check.code, name: check.name, error: check.error };
+    let wav;
+    try {
+      wav = Buffer.from(String(payload.wavBase64 || ''), 'base64');
+    } catch {
+      wav = null;
+    }
+    if (!vieneuVoices.isWavBuffer(wav)) {
+      return { ok: false, code: 'bad_audio', error: 'File ghi âm không đọc được (hoặc lớn quá 10 MB).' };
+    }
+    const pending = vieneuVoiceStore.writePending(wav);
+    const res = await vieneuService.addVoice(loadEffectiveConfig(), check.name, pending);
+    if (!res.ok) {
+      vieneuVoiceStore.discard(pending);
+      telemetry.recordEvent('tts', `Clone giọng VieNeu hỏng: ${res.error}`, 'warn');
+      return { ok: false, code: 'clone_failed', error: vieneuVoices.friendlyCloneError(res.error) };
+    }
+    vieneuVoiceStore.commit(check.name, pending);
+    telemetry.recordEvent('tts', `Đã clone giọng VieNeu "${check.name}"`, 'info');
+    return { ok: true, name: check.name };
+  });
+
+  ipcMain.handle('vieneu-voices:remove', async (_event, payload = {}) => {
+    const name = String(payload.name || '');
+    if (!vieneuVoiceStore.remove(name)) return { ok: false, error: 'Không thấy giọng này.' };
+    // Server đang chạy thì gỡ luôn; chưa bật thì lần bật sau tự không nạp nữa.
+    vieneuService.removeVoice(loadEffectiveConfig(), name).catch(() => {});
+    // Đang dùng giọng vừa xoá thì về Trúc Ly.
+    const cfg = loadConfig();
+    if (cfg.vieneuVoice === name) {
+      cfg.vieneuVoice = vieneuService.DEFAULT_VOICE;
+      broadcastToWindows('config:updated', saveConfigFile(cfg));
+    }
+    return { ok: true };
   });
 
   ipcMain.handle('tts:fetch-minimax-voices', (_event, payload = {}) => {
