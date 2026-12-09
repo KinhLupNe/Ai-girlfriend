@@ -1,0 +1,255 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { buildAudienceView } = require('../electron/services/audienceGate.cjs');
+const { buildTurnMessages, TOOL_FIRST_RULE, FAREWELL_RULES } = require('../electron/services/contextAssembler.cjs');
+const { TURN_RHYTHM, guestCoreText } = require('../electron/services/personaCore.cjs');
+const { CARD_MAX_CHARS } = require('../electron/services/personaExpression.cjs');
+const { estimateTokens } = require('../electron/services/usageTracker.cjs');
+const { assembleAudienceContext, buildFrameCard } = require('../electron/services/audienceContext.cjs');
+const { SEG, makePeople, makeInputs } = require('./fixtures/audienceCanary.cjs');
+
+const nowInfo = { full: 'Thứ Tư, 09/12/2026 20:15', date: '09/12/2026', time: '20:15' };
+
+function pipeline({ mode = 'guest', personId, present, listenerToken, personality = 'tsundere', safetyBlock = '', tweak }) {
+  const inputs = makeInputs(listenerToken);
+  if (tweak) tweak(inputs);
+  const cfg = { ...inputs.cfg, personality, toolsHint: 'CANARY_TOOLS' };
+  const people = makePeople();
+  const view = buildAudienceView({
+    audience: { mode, personId, present, segmentStartTs: SEG },
+    people,
+    charId: 'lym',
+    ...inputs,
+    cfg
+  });
+  const ctx = assembleAudienceContext({
+    cfg,
+    view,
+    nowInfo,
+    weatherText: 'Hà Nội 18°C',
+    currentUserText: inputs.currentUserText,
+    safetyBlock,
+    ownerName: people.owner.name
+  });
+  const card = ctx.personaCard;
+  const messages = buildTurnMessages({
+    systemInstruction: ctx.systemInstruction,
+    historyMessages: ctx.historyMessages,
+    userContent: inputs.currentUserText,
+    personaCard: card
+  });
+  return { view, ctx, messages, all: JSON.stringify(messages), sys: ctx.systemInstruction };
+}
+
+const RUNS = {
+  elder: { personId: 'p_me', present: ['owner', 'p_me'], listenerToken: 'p_me' },
+  elderBa: { personId: 'p_ba', present: ['owner', 'p_ba'], listenerToken: 'p_ba' },
+  younger: { personId: 'p_lan', present: ['owner', 'p_lan'], listenerToken: 'p_lan' },
+  friend: { personId: 'p_hung', present: ['owner', 'p_hung'], listenerToken: 'p_hung' },
+  stranger: { personId: null, present: ['owner', 'stranger'], listenerToken: 'stranger' },
+  shared: { mode: 'shared', personId: 'p_me', present: ['owner', 'p_me', 'p_lan'], listenerToken: null }
+};
+
+// ---- Review Focus 1: canaries through the whole pipeline ----
+
+for (const [name, run] of Object.entries(RUNS)) {
+  for (const personality of ['tsundere', 'sweet']) {
+    test(`chim hoàng yến toàn prompt: ${name} (${personality})`, () => {
+      const { all } = pipeline({ ...run, personality });
+      const leaked = all.match(/CANARY_?[A-Z0-9_]*/g);
+      assert.equal(leaked, null, `lọt: ${leaked && leaked.join(', ')}`);
+      assert.ok(!all.includes('lời nhắc riêng'), 'không dùng cfg.systemPrompt');
+    });
+  }
+}
+
+test('chim hoàng yến: đối chứng dương, dữ liệu được phép thì vào prompt', () => {
+  const { all } = pipeline(RUNS.elder);
+  assert.ok(all.includes('OK_HIST1'));
+  assert.ok(all.includes('OK_HIST2'));
+  assert.ok(all.includes('NOTE_FAMILY'));
+  assert.ok(all.includes('OK_FAMILY'));
+});
+
+// ---- elder prompt ----
+
+test('elder: xưng cháu – bác, có dạ, bạn gái ảo, phép lịch sự và luật ứng xử', () => {
+  const { sys, all } = pipeline({ ...RUNS.elder, personality: 'sweet' });
+  for (const w of ['cháu', 'bác', 'dạ', 'bạn gái ảo', '[PHÉP LỊCH SỰ', '[CÁCH EM THƯỜNG PHẢN ỨNG']) {
+    assert.ok(all.toLowerCase().includes(w.toLowerCase()), `thiếu ${w}`);
+  }
+  assert.ok(sys.includes('bạn gái ảo của anh Minh'));
+  // one Lym: voice and short story are shared with his core
+  assert.ok(sys.includes('giọng Bắc'));
+});
+
+test('elder: không có values viết cho anh, TURN_RHYTHM, luật công cụ, thẻ mood, quy tắc tạm biệt của anh', () => {
+  const { all, sys } = pipeline({ ...RUNS.elder, personality: 'sweet' });
+  assert.ok(!all.includes('Thương bằng việc làm'));
+  assert.ok(!all.includes('Dễ tha'));
+  assert.ok(!all.includes('Ranh giới (không bao giờ phá)'), 'BOUNDARIES của anh không vào');
+  assert.ok(!all.includes(TURN_RHYTHM.slice(0, 40)));
+  assert.ok(!all.includes(TOOL_FIRST_RULE.slice(0, 40)));
+  assert.ok(!all.includes(FAREWELL_RULES.slice(0, 30)));
+  assert.ok(!all.includes('[mood:'));
+  assert.ok(!all.includes('CANARY_TOOLS'));
+  assert.ok(sys.includes('[SILENT]'), 'guest được trả [SILENT]');
+});
+
+test('elder: lịch sử có nhãn người nói', () => {
+  const { ctx } = pipeline({
+    ...RUNS.elder,
+    tweak: (inputs) => inputs.memory.recentMessages.push(
+      { role: 'user', content: 'OK_OWNER_ROW em chào bác đi', ts: SEG + 4000, speaker: 'owner', present: ['owner', 'p_me'] },
+      { role: 'user', content: 'OK_NOSPEAKER dòng cũ không có speaker', ts: SEG + 5000, present: ['owner', 'p_me'] }
+    )
+  });
+  const h = ctx.historyMessages;
+  const guestRow = h.find((m) => m.content.includes('OK_HIST1'));
+  assert.equal(guestRow.role, 'user');
+  assert.ok(guestRow.content.startsWith('[Bác – mẹ anh Minh]: '), guestRow.content);
+  const assistantRow = h.find((m) => m.content.includes('OK_HIST2'));
+  assert.equal(assistantRow.role, 'assistant');
+  assert.equal(assistantRow.content, 'OK_HIST2 dạ cháu chào ạ');
+  assert.ok(h.find((m) => m.content.includes('OK_OWNER_ROW')).content.startsWith('[Anh Minh]: '));
+  assert.ok(h.find((m) => m.content.includes('OK_NOSPEAKER')).content.startsWith('[Anh Minh]: '));
+});
+
+test('elder: khối ứng xử thay khối thể hiện, khối 3 có quy ước người nói', () => {
+  const { sys } = pipeline(RUNS.elder);
+  assert.ok(sys.includes('[EM ĐANG NÓI VỚI AI]'));
+  assert.ok(sys.includes('micro'));
+  assert.ok(sys.includes('"cháu"') && sys.includes('"bác"'));
+  // order of the design 10.2 blocks
+  const order = ['[BẢN THÂN EM - CỐ ĐỊNH]', '[THỜI GIAN HIỆN TẠI]', '[EM ĐANG NÓI VỚI AI]', '[PHÉP LỊCH SỰ', '[QUAN HỆ CỦA EM VỚI NGƯỜI NÀY]', '[ĐIỀU EM BIẾT VỀ', '[ĐIỀU EM ĐƯỢC NÓI VỀ', '[ĐỊNH DẠNG BẮT BUỘC]'];
+  const pos = order.map((h) => sys.indexOf(h));
+  assert.ok(pos.every((p) => p >= 0), `thiếu khối: ${order.filter((_, i) => pos[i] < 0)}`);
+  assert.deepEqual([...pos].sort((a, b) => a - b), pos, 'sai thứ tự khối');
+  assert.ok(sys.includes('mới nói chuyện lần đầu'));
+});
+
+test('bà nội: gọi bà, không gọi bác', () => {
+  const { sys } = pipeline(RUNS.elderBa);
+  assert.ok(sys.includes('gọi người này là "bà"'));
+});
+
+test('safetyBlock có thì nằm trong prompt', () => {
+  const { sys } = pipeline({ ...RUNS.elder, safetyBlock: '[AN TOÀN — KHÁCH]: hỏi bác có an toàn không.' });
+  assert.ok(sys.includes('[AN TOÀN — KHÁCH]: hỏi bác có an toàn không.'));
+  const { sys: none } = pipeline(RUNS.elder);
+  assert.ok(!none.includes('[AN TOÀN'));
+});
+
+// ---- other frames ----
+
+test('younger: xưng chị – em; thẻ memory khi được nhớ', () => {
+  const { sys } = pipeline(RUNS.younger);
+  assert.ok(sys.includes('"chị"'));
+  assert.ok(sys.includes('[memory:'));
+});
+
+test('memory: tắt rememberFacts thì không có thẻ memory', () => {
+  const people = makePeople();
+  people.people.find((p) => p.id === 'p_lan').consent.rememberFacts = false;
+  const inputs = makeInputs('p_lan');
+  const view = buildAudienceView({ audience: { mode: 'guest', personId: 'p_lan', present: ['owner', 'p_lan'], segmentStartTs: SEG }, people, ...inputs });
+  const ctx = assembleAudienceContext({ cfg: inputs.cfg, view, nowInfo, ownerName: 'Minh' });
+  assert.ok(!ctx.systemInstruction.includes('[memory:'));
+});
+
+test('stranger: không bao giờ có thẻ memory, xưng em – anh, nhãn Khách', () => {
+  const { sys, ctx } = pipeline(RUNS.stranger);
+  assert.ok(!sys.includes('[memory:'));
+  assert.ok(sys.includes('xưng "em"'));
+  const row = ctx.historyMessages.find((m) => m.content.includes('OK_HIST1'));
+  assert.ok(row.content.startsWith('[Khách]: '), row.content);
+});
+
+test('friend: không có luật của khung khác, có quy ước tán tỉnh; bạn cũng xưng anh thì coi là bạn', () => {
+  const { sys, ctx } = pipeline(RUNS.friend);
+  assert.ok(sys.includes('tán tỉnh'));
+  assert.ok(!sys.includes('hỏi thăm sức khoẻ'), 'không có luật của elder');
+  assert.ok(!sys.includes('xưng "cháu"'));
+  assert.ok(sys.includes('Anh Hùng cũng xưng "anh" với em: không chắc thì coi là anh Hùng đang nói.'));
+  const row = ctx.historyMessages.find((m) => m.content.includes('OK_HIST1'));
+  assert.ok(row.content.startsWith('[Anh Hùng]: '), row.content);
+});
+
+test('khung partner hay khung lạ của khách bị coi như người lạ', () => {
+  const view = {
+    mode: 'guest',
+    listener: { id: 'p_x', displayName: 'anh X', frame: 'partner', address: { self: 'vợ', other: 'chồng' }, consent: { rememberFacts: true }, state: null },
+    present: ['owner', 'p_x'],
+    facts: { aboutListener: [], aboutOwner: [] },
+    episodes: [], history: [], selfItems: [], ownerNotes: '', relationLines: [], referTable: { owner: 'anh Minh' }, moodLabel: ''
+  };
+  const ctx = assembleAudienceContext({ cfg: { characterName: 'Lym', personality: 'sweet' }, view, nowInfo, ownerName: 'Minh' });
+  assert.ok(!ctx.systemInstruction.includes('"vợ"'));
+  assert.ok(!ctx.systemInstruction.includes('"chồng"'));
+  assert.ok(ctx.systemInstruction.includes('xưng "em"'));
+  assert.ok(ctx.systemInstruction.includes('quen anh Minh thế nào'), 'luật người lạ');
+});
+
+test('anh chưa có tên: "bạn gái ảo của anh ấy"', () => {
+  const inputs = makeInputs('p_me');
+  const people = makePeople();
+  people.owner.name = '';
+  const view = buildAudienceView({ audience: { mode: 'guest', personId: 'p_me', present: ['owner', 'p_me'], segmentStartTs: SEG }, people, ...inputs });
+  const ctx = assembleAudienceContext({ cfg: inputs.cfg, view, nowInfo, ownerName: '' });
+  assert.ok(ctx.systemInstruction.includes('bạn gái ảo của anh ấy'));
+  assert.ok(!ctx.systemInstruction.includes('anh anh'));
+  const row = ctx.historyMessages.find((m) => m.content.includes('OK_HIST1'));
+  assert.ok(row.content.startsWith('[Bác – mẹ anh]: '), row.content);
+});
+
+// ---- shared ----
+
+test('shared: em – anh, có dòng X đang nghe, không có khối ứng xử của X', () => {
+  const { sys, ctx } = pipeline(RUNS.shared);
+  assert.match(sys, /mẹ anh Minh đang nghe: không gọi anh bằng từ thân mật/);
+  assert.ok(sys.includes('[PHÉP LỊCH SỰ'));
+  assert.ok(!sys.includes('[CÁCH EM THƯỜNG PHẢN ỨNG'), 'không có luật ứng xử của X');
+  assert.ok(!sys.includes('[SILENT]'), 'shared không trả [SILENT]');
+  assert.ok(ctx.personaCard.includes('xưng "em", gọi "anh"'));
+  assert.ok(ctx.personaCard.includes('mẹ anh Minh đang nghe'));
+});
+
+// ---- frame card ----
+
+test('buildFrameCard ≤ CARD_MAX_CHARS cho mọi khung × tính cách', () => {
+  const address = { elder: { self: 'cháu', other: 'bác' }, senior: { self: 'em', other: 'chị' }, younger: { self: 'chị', other: 'em' }, friend: { self: 'em', other: 'anh' }, stranger: { self: 'em', other: 'anh' } };
+  for (const frame of Object.keys(address)) {
+    for (const personality of ['tsundere', 'sweet', 'funny', 'la_lam']) {
+      const card = buildFrameCard({ personality, characterName: 'Lymmmmmmmmmmmmmmmmmmmmmmmmmmmmm', frame, address: address[frame], ownerRef: 'anh Nguyễn Văn Minh Hoàng' });
+      assert.ok(card.length <= CARD_MAX_CHARS, `${frame}/${personality}: ${card.length}`);
+      assert.ok(card.includes(`xưng "${address[frame].self}"`), card);
+      assert.ok(!/\{(self|other|owner|name)\}/.test(card), card);
+    }
+  }
+  const elder = buildFrameCard({ personality: 'sweet', characterName: 'Lym', frame: 'elder', address: address.elder, ownerRef: 'anh Minh' });
+  assert.ok(elder.includes('bạn gái ảo của anh Minh'));
+  assert.ok(elder.startsWith('[NHẮC VAI'));
+});
+
+// ---- guestCoreText ----
+
+test('guestCoreText: giọng và chuyện ngắn, không values hay ranh giới viết cho anh', () => {
+  const t = guestCoreText('sweet', 'Lym');
+  assert.ok(t.includes('giọng Bắc'));
+  assert.ok(t.includes('Em là Lym'));
+  assert.ok(!t.includes('Thương bằng việc làm'));
+  assert.ok(!t.includes('Ranh giới'));
+  assert.ok(!t.includes('{{NAME}}'));
+  const fallback = guestCoreText('tsundere', 'Mai');
+  assert.ok(fallback.startsWith('Em là Mai, bạn gái ảo'));
+  assert.equal(fallback.split('\n').length, 1);
+});
+
+test('view solo thì không ghép nhánh khách (người gọi đi nhánh cũ)', () => {
+  assert.throws(() => assembleAudienceContext({ cfg: {}, view: { mode: 'solo' }, nowInfo }));
+});
+
+test('khối hạn chế của elder không quá lớn', () => {
+  const { sys } = pipeline(RUNS.elder);
+  assert.ok(estimateTokens(sys) < 2000, `elder system ≈ ${estimateTokens(sys)} token`);
+});
