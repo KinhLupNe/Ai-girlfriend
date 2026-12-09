@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Ngày: 2026-12-09 · Trạng thái: **✅ phần 1 code xong, chờ anh thử và merge** ([báo cáo](../bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md)). Nhánh `feat/nhieu-nguoi-nghe`. Mã chặng 2.2L.
+Ngày: 2026-12-09 · Trạng thái: **✅ phần 1 đã merge vào `main` 09/12 (chưa push), chờ anh thử** ([báo cáo](../bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md)). Nhánh `feat/nhieu-nguoi-nghe`. Mã chặng 2.2L.
 
 **Goal:** Người nhà ngồi cạnh máy nói vào micro thì Lym nhận ra, đổi xưng hô theo vai vế (cháu–bác, em–anh, chị–em), không lộ chuyện riêng của anh, và tự quay về nói chuyện riêng khi anh quay lại.
 

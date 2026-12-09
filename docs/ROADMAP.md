@@ -15,12 +15,12 @@
 | | |
 |---|---|
 | **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` và push lên GitHub 09/12**: 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). 514/514 test qua, build qua trên `main`. |
-| **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. **Phần 1 (Lym nói chuyện với người nhà) code xong**, chờ anh thử và đồng ý merge: [báo cáo](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). 1160/1160 test qua; bài đo thật: 0 lần lộ chuyện riêng, giám khảo 12/15. Phần 2 (nhớ riêng từng người) viết kế hoạch sau. |
+| **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. **Phần 1 (Lym nói chuyện với người nhà) code xong**, đã merge vào `main` 09/12 (chưa push), chờ anh thử: [báo cáo](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). 1160/1160 test qua; bài đo thật: 0 lần lộ chuyện riêng, giám khảo 12/15. Phần 2 (nhớ riêng từng người) viết kế hoạch sau. |
 | **Chờ anh thử** | **2.2L phần 1 (`HUONG_DAN_TEST.md` mục 9)**, 2.2M (mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
 | **Tiếp theo** | Anh thử 2.2L phần 1, đồng ý thì merge `feat/nhieu-nguoi-nghe`. Sau đó viết kế hoạch phần 2 (nhớ riêng từng người) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
-| **Nhánh** | `main` có đủ 2.2I, 2.3c, 2.2M, 2.3d, đã push 09/12. Giai đoạn 3 phần 1 code xong trên `feat/nhieu-nguoi-nghe`, chưa merge |
+| **Nhánh** | `main` có đủ 2.2I, 2.3c, 2.2M, 2.3d, đã push 09/12. Giai đoạn 3 phần 1 đã merge vào `main` 09/12, chưa push. Giọng VieNeu ở nhánh `feat/vieneu-tts`, chưa merge |
 
 **Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
@@ -56,7 +56,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.2I — Lym chủ động và biết nhìn lại (K9, giai đoạn 2) | | ✅ Đã merge, đã push 09/12 | [thiết kế](bo-nao/40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](bo-nao/40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) · [báo cáo](bo-nao/40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](bo-nao/tom-tat/GD2-chu-dong-nhin-lai.md) |
 | 2.2I-AT — Gói an toàn nhỏ (K2) | | ✅ Đã merge | [thiết kế](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](bo-nao/10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](bo-nao/tom-tat/GD1b-goi-an-toan.md) |
 | 2.2M — Quyết việc trước khi nói (K8, ý số 8) | | ✅ Đã merge, đã push 09/12 | [thiết kế](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](bo-nao/30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md) |
-| 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 🔄 Phần 1 code xong trên `feat/nhieu-nguoi-nghe`, chờ anh thử và merge; phần 2 chưa | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
+| 2.2L — Một Lym, nhiều người nghe (K2–K8) | | 🔄 Phần 1 đã merge vào `main` 09/12 (chưa push), chờ anh thử; phần 2 chưa | [thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
 | 2.2J — Nhớ theo nghĩa (K4) | | ⬜ Chưa làm | |
 | 2.3 — Live Mode | v1.4.0 | ✅ Đã push | |
 | 2.3.1 — Sửa lỗi, TTS nhanh, Extension 2.3.0 | v1.4.x | ✅ Đã push, chưa chạy thử Opera thật | |
@@ -332,7 +332,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Thẻ hỗ trợ (115 + đường dây Ngày Mai đã xác minh) khi có dấu hiệu tự hại; Lym gác vai dỗi/trêu; cả Live
 - [ ] Lym được phép không đồng ý, không chiều theo mọi thứ, không ghen khi anh đi chơi với bạn bè *(không nằm trong thiết kế 1b; lõi sweet đã có phần "có chính kiến"; xét lại ở giai đoạn 2)*
 
-#### 2.2L — Một Lym, nhiều người nghe 🔄 (K2–K8, phần 1 code xong trên `feat/nhieu-nguoi-nghe`, chờ anh thử và merge)
+#### 2.2L — Một Lym, nhiều người nghe 🔄 (K2–K8, phần 1 đã merge vào `main` 09/12, chưa push)
 > [Thiết kế](bo-nao/20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · cách test: `HUONG_DAN_TEST.md` mục 9.
 > Nghiên cứu:
 > - [nhân cách nhiều vai](bo-nao/01-nghien-cuu/nhan-cach-nhieu-vai/Nh%C3%A2n%20c%C3%A1ch%20nhi%E1%BB%81u%20vai%20x%C3%A3%20h%E1%BB%99i.md)

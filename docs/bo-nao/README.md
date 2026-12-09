@@ -11,7 +11,7 @@
 > Kế hoạch toàn app (giọng nói, giao diện, phát hành…) vẫn nằm ở [`docs/ROADMAP.md`](../ROADMAP.md).
 >
 > Cập nhật: 09/12/2026. Gộp theo yêu cầu của anh qua phiên side quest: "đồng ý, nhắn phiên chính làm theo thứ tự đó".
-> 09/12/2026: giai đoạn 3 phần 1 (Lym nói chuyện với người nhà) code xong, chờ anh thử và merge; phần 2 chưa.
+> 09/12/2026: giai đoạn 3 phần 1 (Lym nói chuyện với người nhà) đã merge vào `main`, chờ anh thử; phần 2 chưa.
 
 **Ký hiệu trạng thái:**
 - ✅ đã làm và đã merge
@@ -32,7 +32,7 @@
 | 2 | **Lõi nhân cách dày** (V2), làm cùng **tình huống thống nhất** (V3) — giai đoạn 1 | K1, K6 | ✅ xong cho sweet, đã merge 08/12/2026 | [thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-08-loi-nhan-cach-design.md) · [kế hoạch](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-loi-nhan-cach.md) · [báo cáo](10-tang-ben/loi-nhan-cach/bao-cao/2026-12-08-2.2K-loi-nhan-cach.md) · [tóm tắt](tom-tat/GD1-lym-la-ai.md) |
 | 3 | **Giai đoạn 2:** Lym chủ động nhắn + tự ngẫm có bước anh duyệt, sửa trí nhớ bỏ sót | K9 | ✅ đã merge, push 09/12 | [thiết kế](40-vong-cham/thiet-ke/2026-12-08-chu-dong-nhin-lai-design.md) · [kế hoạch](40-vong-cham/ke-hoach/2026-12-08-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md) · [tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md) |
 | — | **Gói an toàn nhỏ:** nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ khi có dấu hiệu tự hại, quy tắc quan hệ lành mạnh | K2 | ✅ giai đoạn 1b, đã merge 08/12/2026 | [thiết kế](10-tang-ben/chuan-muc-ranh-gioi/thiet-ke/2026-12-08-goi-an-toan-design.md) · [kế hoạch](10-tang-ben/chuan-muc-ranh-gioi/ke-hoach/2026-12-08-goi-an-toan.md) · [báo cáo](10-tang-ben/chuan-muc-ranh-gioi/bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md) · [tóm tắt](tom-tat/GD1b-goi-an-toan.md) |
-| 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) — giai đoạn 3 | K2–K8 | 🔄 phần 1 (A–C) code xong trên `feat/nhieu-nguoi-nghe`, chờ anh thử và merge; phần 2 (D, nhớ riêng từng người) chưa | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
+| 4 | **Một Lym, nhiều người nghe** (V4–V6, giai đoạn A–D) — giai đoạn 3 | K2–K8 | 🔄 phần 1 (A–C) đã merge vào `main` 09/12, chờ anh thử; phần 2 (D, nhớ riêng từng người) chưa | [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
 | 5 | Sau đó: cam kết (V7), bản kể cho người ngoài (V8), tiến hoá có duyệt (V9), nhớ theo nghĩa (khuyến nghị 7) | K4, K9, K1 | ⬜ | |
 | 6 | Để xa: hiểu người kia đang thế nào (V10), Live Mode cho mọi khối (V11) | K6, K7, K8 | ⬜ | Bằng chứng còn yếu |
 | 7 | **Sau cùng:** tsundere và lầy lội có lõi dày, màn sửa lõi trong Cài đặt | K1 | ⬜ | Anh chốt 08/12/2026: bộ não phải hoàn chỉnh trước. Bản nháp ở mục 7.2, 7.4 của thiết kế lõi |
@@ -102,9 +102,9 @@ Bị thay, vì lõi nhân cách phải làm trước.
 
 | Giai đoạn | Nội dung | Thành |
 |---|---|---|
-| A | Nền dữ liệu (bảng người, khung quan hệ) và cổng lọc | V4 (K3, K7) · ✅ phần 1, chờ merge |
-| B | Đổi người nghe bằng tay | V4 (K6) · ✅ phần 1, chờ merge |
-| C | Lời chuyển, bộ soát câu, chữ "AI" khi chào | V5 (K2, K8) · ✅ phần 1, chờ merge |
+| A | Nền dữ liệu (bảng người, khung quan hệ) và cổng lọc | V4 (K3, K7) · ✅ phần 1, đã merge |
+| B | Đổi người nghe bằng tay | V4 (K6) · ✅ phần 1, đã merge |
+| C | Lời chuyển, bộ soát câu, chữ "AI" khi chào | V5 (K2, K8) · ✅ phần 1, đã merge |
 | D | Nhớ riêng, độ thân từng người, đồ thị gia đình | V6 (K3, K4, K5) · đồ thị đã làm ở phần 1; còn lại ⬜ phần 2 |
 | E | Live | V11 |
 | — | Nhận giọng | ❌ Bỏ (anh từ bỏ) |

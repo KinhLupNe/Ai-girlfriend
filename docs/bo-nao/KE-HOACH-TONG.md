@@ -16,7 +16,7 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, code xong trên `feat/nhieu-nguoi-nghe`, chưa merge. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). Trước đó: giai đoạn 2 và 2.2M ✅ đã merge, push 09/12 ([tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md)) |
+| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, đã merge vào `main` 09/12/2026 (chưa push), chờ anh thử. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). Trước đó: giai đoạn 2 và 2.2M ✅ đã merge, push 09/12 ([tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md)) |
 | **Bước kế** | Anh thử phần 1 và đồng ý merge. Sau đó viết kế hoạch **giai đoạn 3, phần 2: Lym nhớ riêng từng người** để anh duyệt |
 | **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9) và đồng ý merge; thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7) |
 
@@ -145,7 +145,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
 | 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ✅ đã merge, push 09/12 |
-| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | 🔄 phần 1 code xong, chờ anh thử và merge; phần 2 chưa |
+| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | 🔄 phần 1 đã merge 09/12, chờ anh thử; phần 2 chưa |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
 | 6 | Các tính cách khác (tsundere, lầy lội), màn sửa lõi | K1 | 2.2K-2 | ⬜ sau cùng |
@@ -297,7 +297,7 @@ Vì sao thứ tự này:
 
 **Tài liệu:** [thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md)
 
-### Giai đoạn 3: Một Lym, nhiều người nghe 🔄 phần 1 code xong, chờ anh thử và merge
+### Giai đoạn 3: Một Lym, nhiều người nghe 🔄 phần 1 đã merge 09/12, chờ anh thử
 
 **Xây khối:**
 - **K3 Người và quan hệ:** bảng người, khung quan hệ (người yêu, bậc trên trong nhà, em nhỏ, người lạ), đồ thị gia đình nhỏ.
