@@ -981,7 +981,9 @@ function createCharacterStore({
       if (
         entry.role === 'user' &&
         isAutoTitleCandidate(conv.title) &&
-        isRealUserMessage(entry.content)
+        isRealUserMessage(entry.content) &&
+        // A line said while a guest listened never names his conversation (2.2L).
+        isOwnerOnlyRow(entry)
       ) {
         conv.title = String(entry.content)
           .replace(/\s*\[kèm ảnh màn hình\]/i, '')

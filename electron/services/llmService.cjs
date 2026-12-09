@@ -1584,7 +1584,15 @@ async function runGuardedReply({
     note(codes);
   }
   const usedSafeLine = codes.includes('leak_suspect');
-  return { text: usedSafeLine ? String(safeReply() ?? '') : text, codes: seen, regenerated, usedSafeLine };
+  // `codes`: everything seen across tries (telemetry); `finalCodes`: what is
+  // still wrong in the text actually used ([] for the canned safe line).
+  return {
+    text: usedSafeLine ? String(safeReply() ?? '') : text,
+    codes: seen,
+    finalCodes: usedSafeLine ? [] : codes.slice(),
+    regenerated,
+    usedSafeLine
+  };
 }
 
 // Real stores and model for streamAudienceTurn; tests pass fakes instead.
@@ -1870,7 +1878,10 @@ async function streamAudienceTurn(
   }
   deps.memoryStore.appendMessages(rows, targetCharId, targetConvId);
 
-  if (!silent && mode === 'guest' && listener.id && isFirstIntro) {
+  // Introduced only when the words she said really told them she is an AI:
+  // not with the canned safe line, not when the kept reply still lacks it.
+  const introduced = !silent && !guarded.usedSafeLine && !guarded.finalCodes.includes('no_ai_intro');
+  if (introduced && mode === 'guest' && listener.id && isFirstIntro) {
     try {
       deps.peopleStore?.markIntroduced?.(listener.id, targetCharId);
     } catch {

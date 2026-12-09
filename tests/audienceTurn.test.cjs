@@ -72,7 +72,27 @@ test('runGuardedReply: câu 1 đúng → gọi generate đúng một lần', asy
     safeReply: () => 'SAFE'
   });
   assert.equal(calls, 1);
-  assert.deepEqual(out, { text: 'Dạ cháu chào bác ạ.', codes: [], regenerated: false, usedSafeLine: false });
+  assert.deepEqual(out, { text: 'Dạ cháu chào bác ạ.', codes: [], finalCodes: [], regenerated: false, usedSafeLine: false });
+});
+
+test('runGuardedReply: finalCodes chỉ là lỗi của câu được dùng, codes gom cả hai lần', async () => {
+  const texts = ['A', 'B'];
+  const out = await runGuardedReply({
+    generate: async () => texts.shift(),
+    check: (t) => (t === 'A' ? ['self_wrong', 'no_ai_intro'] : ['no_ai_intro']),
+    fixNote: () => 'NOTE',
+    safeReply: () => 'SAFE'
+  });
+  assert.deepEqual(out.codes, ['self_wrong', 'no_ai_intro']);
+  assert.deepEqual(out.finalCodes, ['no_ai_intro']);
+  const safe = await runGuardedReply({
+    generate: async () => 'lộ',
+    check: () => ['leak_suspect', 'no_ai_intro'],
+    fixNote: () => 'NOTE',
+    safeReply: () => 'SAFE'
+  });
+  assert.equal(safe.text, 'SAFE');
+  assert.deepEqual(safe.finalCodes, []);
 });
 
 // ---- tools ----
@@ -257,6 +277,27 @@ test('lượt khách: hai lần đều lộ chuyện → câu an toàn của khu
   const [rows] = deps.memoryStore.appendMessages.calls[0];
   assert.ok(!rows[1].content.includes('tín dụng'), 'câu lộ không được lưu');
   assert.ok(!telemetryText(deps).includes('tín dụng'));
+  assert.equal(deps.peopleStore.markIntroduced.calls.length, 0, 'câu an toàn không giới thiệu là AI');
+});
+
+test('lượt khách: cả hai lần đều chưa nói là AI → không đánh dấu đã giới thiệu', async () => {
+  const noIntro = '[emotion:happy] Dạ cháu chào bác ạ.';
+  const { deps, modelCalls } = makeDeps({ replies: [noIntro, noIntro] });
+  const res = await run({ deps, audience: GUEST_ME, speaker: 'p_me' });
+  assert.equal(modelCalls.length, 2);
+  assert.ok(res.audience.guardCodes.includes('no_ai_intro'));
+  assert.equal(res.audience.usedSafeLine, false);
+  assert.equal(res.reply, 'Dạ cháu chào bác ạ.');
+  assert.equal(deps.peopleStore.markIntroduced.calls.length, 0);
+});
+
+test('lượt khách: lần đầu thiếu giới thiệu, lần hai có → đánh dấu đã giới thiệu', async () => {
+  const { deps } = makeDeps({
+    replies: ['[emotion:happy] Dạ cháu chào bác ạ.', '[emotion:happy] Dạ cháu chào bác ạ, cháu là Lym, bạn gái ảo của anh Minh.']
+  });
+  const res = await run({ deps, audience: GUEST_ME, speaker: 'p_me' });
+  assert.ok(res.audience.regenerated);
+  assert.deepEqual(deps.peopleStore.markIntroduced.calls, [['p_me', CHAR]]);
 });
 
 test('lượt khách: [SILENT] thì im, không phát gì', async () => {
@@ -320,17 +361,62 @@ test('lượt shared: câu thân mật bị bắt và sinh lại', async () => {
 test('streamChatTurn: có khách thì đi nhánh streamAudienceTurn', async () => {
   const { deps, modelCalls } = makeDeps({ replies: ['[emotion:happy] Dạ cháu chào bác ạ, cháu là Lym, bạn gái ảo của anh Minh.'] });
   const deltas = [];
-  const res = await streamChatTurn({
-    turnId: 2,
-    payload: { text: 'chào cháu', inputSource: 'voice' },
-    cfg: CFG,
-    onDelta: (d) => deltas.push(d),
-    audience: GUEST_ME,
-    speaker: 'p_me',
-    audienceDeps: deps
-  });
+  // Tripwires: if the delegation ever breaks, the solo path must fail here at
+  // once instead of reading the real data/ or reaching the network.
+  const memoryStore = require('../electron/services/memoryStore.cjs');
+  const moodService = require('../electron/services/moodService.cjs');
+  const SOLO = 'solo path reached in test';
+  const trip = () => {
+    throw new Error(SOLO);
+  };
+  const saved = [
+    [memoryStore, 'loadMemory'],
+    [memoryStore, 'appendMessages'],
+    [memoryStore, 'loadSelfMemoryForPrompt'],
+    [memoryStore, 'recordContextUsage'],
+    [moodService, 'getMood'],
+    [moodService, 'updateAfterTurn'],
+    [globalThis, 'fetch']
+  ].map(([obj, key]) => [obj, key, obj[key]]);
+  let res;
+  try {
+    for (const [obj, key] of saved) obj[key] = trip;
+    res = await streamChatTurn({
+      turnId: 2,
+      payload: { text: 'chào cháu', inputSource: 'voice' },
+      cfg: CFG,
+      onDelta: (d) => deltas.push(d),
+      audience: GUEST_ME,
+      speaker: 'p_me',
+      audienceDeps: deps
+    });
+  } finally {
+    for (const [obj, key, orig] of saved) obj[key] = orig;
+  }
   assert.equal(modelCalls.length, 1);
   assert.deepEqual(modelCalls[0].tools, []);
   assert.equal(deltas.length, 1);
   assert.equal(res.audience.mode, 'guest');
+});
+
+// ---- auto-title (characterStore) ----
+
+test('tên hội thoại tự đặt: câu lúc có khách không thành tên, câu riêng của anh thì có', () => {
+  const { makeStore } = require('./helpers.cjs');
+  const { store, cfg, charId } = makeStore();
+  const convId = store.listConversations(charId, cfg).activeConversationId;
+  const titleOf = () => store.getConversation(charId, convId, cfg).title;
+  const before = titleOf();
+  store.appendConversationMessages(
+    [
+      { role: 'user', content: 'bác đau lưng lắm cháu ạ', speaker: 'p_me', present: ['owner', 'p_me'] },
+      { role: 'user', content: 'em chào mẹ anh đi', speaker: 'owner', present: ['owner', 'p_me'] }
+    ],
+    charId,
+    convId,
+    cfg
+  );
+  assert.equal(titleOf(), before, 'lời khách hay lời anh lúc có khách không đặt tên hội thoại');
+  store.appendConversationMessages([{ role: 'user', content: 'hôm nay anh mệt quá' }], charId, convId, cfg);
+  assert.equal(titleOf(), 'hôm nay anh mệt quá');
 });
