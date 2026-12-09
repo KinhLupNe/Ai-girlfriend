@@ -94,10 +94,14 @@ const NOT_PERSON = [
   'anh', 'em', 'mình', 'tôi', 'tao', 'ai', 'gì', 'cái', 'đi', 'nhé', 'nha', 'nhá', 'nhe', 'đã',
   'lại', 'xong', 'thử', 'tạm', 'nữa', 'chút', 'đây', 'này', 'thế', 'vậy', 'đó', 'ạ', 'luôn',
   'hộ', 'giùm', 'giúp', 'nghe', 'biết', 'xem', 'là', 'rằng', 'về', 'được', 'không', 'chưa',
-  'rồi', 'cả', 'hết', 'mấy', 'vài', 'một', 'câu', 'chuyện', 'với', 'cho', 'nào', 'ra', 'vào', 'lym'
+  'rồi', 'cả', 'hết', 'mấy', 'vài', 'một', 'câu', 'chuyện', 'với', 'cho', 'nào', 'ra', 'vào', 'lym',
+  // Pet names and time words the owner greets Lym with ("chào cưng", "chào buổi sáng em").
+  'cưng', 'bé', 'vợ', 'yêu', 'buổi', 'sáng', 'trưa', 'chiều', 'tối', 'ngày', 'đêm'
 ];
 // Titles that may stand before a name ("anh Hùng").
-const TITLES = ['anh', 'chị', 'em', 'cô', 'chú', 'bác', 'ông', 'bà', 'dì', 'cậu'];
+const TITLES = ['anh', 'chị', 'em', 'cô', 'chú', 'bác', 'ông', 'bà', 'dì', 'cậu', 'bé'];
+// "chào buổi sáng …": the time of day is not the person greeted.
+const DAY_TIMES = phrases(['buổi sáng', 'buổi trưa', 'buổi chiều', 'buổi tối', 'ngày mới']);
 
 // Past or plan markers (design 9.3). "đã" only counts typed with its mark: plain "da" is also "dạ".
 const MARKERS = phrases([
@@ -254,11 +258,16 @@ function commandVerbs(sent) {
     while (j >= 0 && isAny(toks[j], EM_ADVERBS) && j > 0) j--;
     const emSubject = j >= 0 && (toks[j] === 'em' || toks[j] === 'lym')
       && !isAny(toks[j + 1], EM_KIN_TAIL);
-    // A connector starts a new command: "em chào mẹ đi rồi chào bố anh nhé".
-    const afterLink = i > 0 && isAny(toks[i - 1], LINKS);
+    // A connector starts a new command only after an earlier command to Lym in the same
+    // sentence: "em chào mẹ đi rồi chào bố anh nhé" yes, "anh ăn cơm rồi nói chuyện với mẹ" no.
+    // The same rule keeps "thôi được rồi, em chào mẹ đi" one segment.
+    const firstCmd = out.length ? out[0].i : -1;
+    const afterLink = firstCmd >= 0 && i > 0 && isAny(toks[i - 1], LINKS);
     const atStart = i === start || afterLink;
     let seg = 0;
-    for (let x = i - 1; x >= 0; x--) if (isAny(toks[x], LINKS)) { seg = x + 1; break; }
+    if (firstCmd >= 0) {
+      for (let x = i - 1; x > firstCmd; x--) if (isAny(toks[x], LINKS)) { seg = x + 1; break; }
+    }
     if (emSubject || atStart) out.push({ i, verb: v.word, len: v.len, emSubject, seg });
   }
   return out;
@@ -453,6 +462,7 @@ function detectSwitch(sent, ctx) {
     } else if (is(toks[k], 'với')) {
       k++;
     }
+    if (c.verb === 'chào' && matchAt(toks, k, DAY_TIMES)) k += 2;
     let t = targetAt(sent, k, ctx.resolve, withVerb || UNKNOWN_OBJ_OK.has(c.verb));
     let weak = false;
     // "có mẹ anh ở đây, em chào đi": a greeting with no object greets the nearest person

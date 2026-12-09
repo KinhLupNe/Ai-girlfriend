@@ -421,3 +421,44 @@ test('fixC: switches found only through guest verbs are low confidence', () => {
   }
   assert.equal(detect('mẹ anh muốn nói chuyện với em nè').confidence, 'high');
 });
+
+// ---- fix round 3 ----
+
+test('fix3-1: narration with rồi/xong/và is not a command', () => {
+  const narration = [
+    'anh ăn cơm rồi nói chuyện với mẹ anh', 'anh ăn cơm xong nói chuyện với bố',
+    'anh đi làm về và nói chuyện với mẹ anh một lúc', 'anh về nhà rồi chào mẹ anh',
+    'anh tắm xong rồi chào bố anh', 'tối nay anh đi ăn với bạn rồi nói chuyện với mẹ anh',
+    'anh làm xong rồi nói với mẹ anh', 'mẹ nấu cơm xong rồi nói chuyện với bố anh',
+    'bố anh ăn xong rồi chào mẹ anh'
+  ];
+  for (const text of narration) {
+    assert.equal(detect(text).type, 'none', `${text} ${JSON.stringify(detect(text))}`);
+  }
+  assert.equal(detect('anh ăn cơm rồi nói chuyện với bố anh', [P.mom.id]).type, 'none');
+  assert.equal(detect('anh về nhà rồi chào mẹ anh', [P.mom.id]).type, 'none');
+  // A link after a real command still starts a new command.
+  for (const text of ['em chào mẹ đi rồi nói chuyện với bố anh nhé', 'thôi em chào mẹ đi rồi chào bố anh nhé']) {
+    const r = detect(text, [P.mom.id]);
+    assert.equal(r.type, 'switch', text);
+    assert.equal(r.personId, P.dad.id, text);
+  }
+});
+
+test('fix3-2: leading "thôi" survives "được rồi/xong rồi"', () => {
+  for (const text of ['thôi xong rồi, em chào mẹ đi', 'thôi được rồi em chào mẹ đi', 'thôi được rồi, em chào mẹ anh đi']) {
+    const r = detect(text, [P.mom.id]);
+    assert.equal(r.type, 'handback', text);
+    assert.equal(r.confidence, 'high', text);
+  }
+});
+
+test('fix3-3: owner greetings with time words or pet names are not a switch', () => {
+  for (const text of ['chào buổi sáng em', 'chào buổi tối em nhé', 'chào cưng', 'chào bé', 'chào vợ yêu', 'chào buổi trưa']) {
+    assert.equal(detect(text).type, 'none', `${text} ${JSON.stringify(detect(text))}`);
+    assert.equal(detect(text, [P.mom.id]).type, 'none', `${text} (mẹ present)`);
+  }
+  const r = detect('em chào buổi sáng mẹ anh đi');
+  assert.equal(r.type, 'switch');
+  assert.equal(r.personId, P.mom.id);
+});
