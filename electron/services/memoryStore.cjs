@@ -73,6 +73,14 @@ function togglePinFact(id, charId = null) {
   return characterStore.togglePinCharacterFactById(id, charId, loadConfig());
 }
 
+// He sets who may hear a fact (spec 24.3); the full view comes back, with
+// `error` when the id or the level was not accepted.
+function setFactAudience(id, audience, charId = null) {
+  const res = characterStore.setFactAudience(charId, id, audience, loadConfig());
+  const mem = loadMemory(charId);
+  return res && res.error ? { ...mem, error: res.error } : mem;
+}
+
 function deleteEpisode(episodeId, charId = null) {
   return characterStore.deleteCharacterEpisode(episodeId, charId, loadConfig());
 }
@@ -95,6 +103,7 @@ module.exports = {
   deleteFact,
   clearHistory,
   togglePinFact,
+  setFactAudience,
   deleteEpisode,
   clearEpisodes,
   applyConsolidation,

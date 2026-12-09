@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   updateMemoryFact: (payload) => ipcRenderer.invoke('memory:update-fact', payload),
   deleteMemoryFact: (id) => ipcRenderer.invoke('memory:delete-fact', id),
   togglePinMemoryFact: (id) => ipcRenderer.invoke('memory:toggle-pin-fact', id),
+  setFactAudience: (payload) => ipcRenderer.invoke('memory:set-fact-audience', payload),
   extractMemoryNow: () => ipcRenderer.invoke('memory:extract-now'),
   addSelfMemory: (payload) => ipcRenderer.invoke('memory:self-add', payload),
   updateSelfMemory: (payload) => ipcRenderer.invoke('memory:self-update', payload),
@@ -163,6 +164,19 @@ contextBridge.exposeInMainWorld('lymAPI', {
   liveSendAudio: (base64Pcm16k) => ipcRenderer.send('live:send-audio', base64Pcm16k),
   liveSendAudioStreamEnd: () => ipcRenderer.send('live:audio-stream-end'),
   onLiveEvent: (handler) => subscribe('live:event', handler),
+
+  // Who is listening and "Người thân" (2.2L)
+  audienceGet: () => ipcRenderer.invoke('audience:get'),
+  audienceSet: (payload) => ipcRenderer.invoke('audience:set', payload),
+  onAudienceChanged: (handler) => subscribe('audience:changed', handler),
+  listPeople: () => ipcRenderer.invoke('people:list'),
+  savePerson: (partial) => ipcRenderer.invoke('people:save-person', partial),
+  deletePerson: (id) => ipcRenderer.invoke('people:delete-person', id),
+  setPeopleOwner: (patch) => ipcRenderer.invoke('people:set-owner', patch),
+  addPeopleRelation: (input) => ipcRenderer.invoke('people:add-relation', input),
+  removePeopleRelation: (id) => ipcRenderer.invoke('people:remove-relation', id),
+  confirmPeopleRelation: (id) => ipcRenderer.invoke('people:confirm-relation', id),
+  onPeopleUpdated: (handler) => subscribe('people:updated', handler),
 
   // "Luồng xử lý" window (2.3c)
   getTraces: () => ipcRenderer.invoke('trace:list'),

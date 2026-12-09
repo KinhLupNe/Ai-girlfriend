@@ -49,6 +49,7 @@ body,
 }
 
 .chat-view {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -800,4 +801,85 @@ body,
   color: #bfdbfe;
   font-size: 12px;
   cursor: pointer;
+}
+
+/* Audience badge + picker (2.2L) */
+.audience-label {
+  -webkit-app-region: no-drag;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.audience-label.flash {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+  cursor: default;
+}
+
+.audience-picker {
+  position: absolute;
+  right: 12px;
+  top: 52px;
+  z-index: 30;
+  min-width: 190px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.97);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audience-picker.hidden {
+  display: none;
+}
+
+.audience-picker-title {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.audience-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.audience-picker-list button,
+.audience-solo-btn {
+  text-align: left;
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.audience-picker-list button:hover,
+.audience-solo-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.audience-solo-btn {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+  text-align: center;
 }

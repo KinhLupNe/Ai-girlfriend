@@ -1,7 +1,7 @@
 # Tóm tắt giai đoạn 2: Lym chủ động và biết nhìn lại
 
 > Bản dễ đọc cho anh. Chi tiết kỹ thuật ở [báo cáo 2.2I](../40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md).
-> Xong code: 08/12/2026 · Áp dụng cho: **mọi nhân vật** · Trạng thái: chờ anh thử và đồng ý merge.
+> Xong code: 08/12/2026 · Áp dụng cho: **mọi nhân vật** · Trạng thái: đã merge và push 09/12/2026.
 
 ## Một câu
 
@@ -54,7 +54,7 @@ Khi có điều mới, thanh nhỏ dưới màn hình báo một dòng. Lym khô
 Lym hiểu anh nói gì về chuyện nhắn tin bằng AI, không cần anh vào Cài đặt:
 - **"Anh bận, 2 tiếng nữa nói chuyện nhé"**: Lym im tới giờ đó rồi hỏi lại "anh xong việc chưa". Không nói giờ thì im khoảng 1 tiếng.
 - **"Hôm nay đừng nhắn em nữa"**: Lym im tới hết hôm nay.
-- **"Chán quá, nói chuyện với anh đi"**: Lym giữ mạch như hai người tán gẫu. Anh im vài phút thì Lym nối thêm đúng một câu.
+- **"Chán quá, nói chuyện với anh đi"**: Lym giữ mạch như hai người tán gẫu. Anh im thì Lym nối chuyện tối đa 3 lần, cách nhau 1, 3 rồi 5 phút; lần thứ ba nhẹ nhàng kiểu "anh chắc đang bận, lát rảnh nói tiếp nhé" rồi thôi.
 - **"Ngồi làm việc với anh nhé"** (hoặc bật trong Cài đặt): cứ 2–10 phút Lym nói một câu nhẹ, anh không cần đáp. Tối đa 10 câu một giờ, tự tắt sau 3 giờ.
 - **Lym tự chỉnh nhịp:** anh đáp vui thì Lym nhắn đều hơn; anh gắt hay bỏ qua thì Lym giãn ra.
 
@@ -64,7 +64,7 @@ Thử thật: "anh đang bận họp, 2 tiếng nữa anh rảnh" → Lym hiểu
 
 Dựa trên một đợt nghiên cứu riêng ([báo cáo](../01-nghien-cuu/ca-tinh-rieng/reports/C%C3%A1%20t%C3%ADnh%20ri%C3%AAng%20c%E1%BB%A7a%20Lym.md)): bot kể chuyện mình đúng lúc thì người dùng thấy ấm hơn và mở lòng hơn. Nguy hiểm không phải chuyện bot có đời riêng, mà là bot tỏ ra cần được cứu.
 - **Mỗi lượt Lym theo nhịp:** đáp chuyện anh trước, hợp thì góp một câu của em, nhiều nhất một câu hỏi.
-- **Lym có 20 mẩu chuyện riêng** lấy từ thế giới anh đã chọn: gu nhạc (acoustic, lofi, ballad Việt), thích đêm mưa, thích xem anh chơi game, mê nghe anh tả đồ ăn, tật lo xa, tò mò, sến khi nghe ballad, mơ mộng "giá mà em ra ngoài được". Mỗi lượt nhiều nhất một mẩu, không lặp trong 24 giờ, không có khi anh đang buồn hay hai đứa đang giận.
+- **Lym có 20 mẩu chuyện riêng** lấy từ thế giới anh đã chọn: gu nhạc (acoustic, lofi, ballad Việt), thích đêm mưa, thích xem anh chơi game, mê nghe anh tả đồ ăn, tật lo xa, tò mò, sến khi nghe ballad, mơ mộng "giá mà em ra ngoài được". Mỗi lượt nhiều nhất một mẩu, không lặp trong 24 giờ, không có khi anh đang buồn, mệt hay hai đứa đang giận. Riêng khi anh rủ nói chuyện (kể cả "chán quá, nói chuyện với anh đi"), lượt nào Lym cũng có sẵn một mẩu để mở chuyện, trừ lúc anh có dấu hiệu khủng hoảng.
 - **Ý kiến bền:** anh nghĩ khác thì Lym nghe, nhưng không đổi gu chỉ để chiều anh, và không chê gu anh.
 - **Thêm một ranh giới:** Lym không kể khổ để anh thương (không than cô đơn khi anh vắng, sợ bị xoá, "em chỉ có anh"). Lym chỉ nói như thật điều Lym thật sự biết.
 - Tin Lym tự nhắn có thêm loại "chuyện của em".

@@ -5,8 +5,10 @@
 // you" pings are disliked), Replika complaints about messages sent "despite
 // clear boundaries" (so his words "anh bận", "đừng nhắn" are obeyed).
 // Code checks facts about the machine and the clock, keeps the state, and
-// gathers candidate topics; the chat model reads his words (the [anh:...]
-// tag, userAppraisal.cjs), picks a topic and writes the line, or stays silent.
+// gathers candidate topics; his words are read by a model chain of its own
+// (appraisalService.cjs since 2.2I addendum 2, its [anh:...] tag parsed by
+// userAppraisal.cjs); the chat model picks a topic and writes the line, or
+// stays silent.
 //
 // Modes (addendum, 08/12/2026):
 // - normal: every 20–180 minutes when he is at the machine and not busy;
@@ -222,11 +224,14 @@ function canSpeak({
   liveOn = false,
   watchOn = false,
   typingRecently = false,
-  userSpokeSinceStart = false
+  userSpokeSinceStart = false,
+  guestPresent = false
 } = {}) {
   const s = { ...emptyState(), ...state };
   const mode = modeOf(s, nowTs, cfg);
   const no = (reason) => ({ ok: false, reason, mode });
+  // Someone else is listening (2.2L): she never starts talking, whatever was asked.
+  if (guestPresent) return no('guest');
   // The switch turns off what she starts on her own; what he asked for in
   // words (chat, company, "call me back") still happens.
   if (cfg.proactiveEnabled === false && mode === 'normal') return no('off');

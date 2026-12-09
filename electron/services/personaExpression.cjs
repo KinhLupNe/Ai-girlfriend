@@ -292,6 +292,7 @@ module.exports = {
   EXPRESSION_BY_TIER,
   VOICE_SAMPLES,
   CARD_MAX_CHARS,
+  CORE,
   normalizeSliders,
   describeExpression,
   buildExpressionBlock,

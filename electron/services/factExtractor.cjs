@@ -4,6 +4,7 @@
 // (promises, nicknames, anniversaries...). Runs after the reply, never blocks chat.
 
 const characterStore = require('./characterStore.cjs');
+const { isOwnerOnlyRow } = characterStore;
 const selfMemoryStore = require('./selfMemoryStore.cjs');
 const { callMemoryLlm, MEMORY_INPUT_TOKEN_BUDGET } = require('./memoryLlm.cjs');
 const { estimateMessagesTokens } = require('./usageTracker.cjs');
@@ -139,7 +140,8 @@ function buildExtractionMessages({
     `[KÝ ỨC CỦA ${charName.toUpperCase()}]:\n${selfLines}`,
     hints.length > 0 ? `[GỢI Ý TỪ NHÂN VẬT]:\n${hints.map((h) => `- ${h}`).join('\n')}` : '',
     contextLines.length > 0 ? `[NGỮ CẢNH NGAY TRƯỚC (đã xử lý, chỉ để hiểu)]:\n${contextLines.join('\n')}` : '',
-    `[ĐOẠN CHAT MỚI]:\n${transcript.map((m) => formatLine(m, charName)).join('\n')}`
+    // Only his own lines (2.2L): a guest's words must never become a fact about him.
+    `[ĐOẠN CHAT MỚI]:\n${transcript.filter(isOwnerOnlyRow).map((m) => formatLine(m, charName)).join('\n')}`
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -237,9 +239,19 @@ async function extractConversation({
       return { ok: true, skipped: true, reason: 'memory_off', userOpsApplied: 0, selfOpsApplied: 0 };
     }
 
+    // A batch of guests' lines only (2.2L): nothing of his to read. Mark it
+    // read without calling the model, and drop the pending hints too: hints
+    // carry no speaker and these came from the guests' turns, so they must
+    // never reach his next extraction (closed side: rarely loses one of his).
+    if (!slice.messages.some(isOwnerOnlyRow)) {
+      store.setExtractionCursor(targetCharId, targetConvId, slice.lastTs, cfg);
+      store.takeMemoryHints(targetCharId, targetConvId, slice.hints, cfg);
+      return { ok: true, skipped: true, reason: 'guests_only', userOpsApplied: 0, selfOpsApplied: 0 };
+    }
+
     const { todayStr, weekdayStr, dateLabel } = dateInfo(now());
     const queryTokens = new Set(
-      tokenizeVietnamese([...slice.messages.map((m) => m.content), ...slice.hints].join(' '))
+      tokenizeVietnamese([...slice.messages.filter(isOwnerOnlyRow).map((m) => m.content), ...slice.hints].join(' '))
     );
     const allFacts = Array.isArray(view.facts) ? view.facts : [];
     const relevantUnpinned = selectRelevantFacts({
@@ -270,7 +282,7 @@ async function extractConversation({
       todayStr,
       weekdayStr,
       rollingSummary: slice.rollingSummary,
-      contextLines: slice.contextMessages.map((m) => formatLine(m, view.characterName)),
+      contextLines: slice.contextMessages.filter(isOwnerOnlyRow).map((m) => formatLine(m, view.characterName)),
       transcript,
       factsWithShortIds,
       selfWithShortIds,
@@ -302,6 +314,14 @@ async function extractConversation({
     }
     const sentLastTs = sentCount < slice.messages.length ? Number(slice.messages[sentCount - 1].ts) || slice.lastTs : slice.lastTs;
     const allSent = sentCount === slice.messages.length;
+
+    // The budget cut kept only guests' lines (final review F2): the model would get an
+    // empty transcript. Mark that part read without a call; his lines come next run.
+    // Hints stay queued: they may belong to his lines after the cut.
+    if (!shortened.slice(0, sentCount).some(isOwnerOnlyRow)) {
+      store.setExtractionCursor(targetCharId, targetConvId, sentLastTs, cfg);
+      return { ok: true, skipped: true, reason: 'guests_only', partial: !allSent, userOpsApplied: 0, selfOpsApplied: 0 };
+    }
 
     const result = await llmCaller({ messages, cfg });
     // The character may have been deleted while the model was answering (runs can

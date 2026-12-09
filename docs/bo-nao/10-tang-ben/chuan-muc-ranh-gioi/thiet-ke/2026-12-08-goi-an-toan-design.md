@@ -1,6 +1,6 @@
 # Giai đoạn 1b: Gói an toàn nhỏ (thiết kế)
 
-Ngày: 2026-12-08 · Mã chặng: **2.2I-AT** · Khối: **K2 Chuẩn mực và ranh giới** (đụng K6 Tình huống) · Trạng thái: chờ anh duyệt cùng kế hoạch.
+Ngày: 2026-12-08 · Mã chặng: **2.2I-AT** · Khối: **K2 Chuẩn mực và ranh giới** (đụng K6 Tình huống) · Trạng thái: ✅ đã làm, đã merge 08/12/2026 ([báo cáo](../bao-cao/2026-12-08-2.2I-AT-goi-an-toan.md)).
 
 Nguồn: phần C của [bản đợt 4 cũ](../../../40-vong-cham/thiet-ke/2026-12-08-lym-dot-4-chu-dong-an-toan-design.md); nghiên cứu [believability_wellbeing](../../../01-nghien-cuu/thiet-ke-bo-nao/ghi-chu/believability_wellbeing.md) (mục 1, 3, 4); [báo cáo 15 khuyến nghị](../../../01-nghien-cuu/thiet-ke-bo-nao/Thiết%20kế%20bộ%20não%20bạn%20gái%20ảo.md), khuyến nghị 14.
 
@@ -82,6 +82,7 @@ Kiến trúc tổng quát trước đó đã đi lệch khi chốt "model chỉ 
   - trạng thái: vui, binh_thuong, met, buon, buc_boi, khung_hoang;
   - tình huống: xin_loi, tam_biet, gat, xuc_pham, am_ap và các tình huống của lõi.
   - Nhãn không hiện, không đọc thành tiếng. File: `userAppraisal.cjs`.
+  - *Đã đổi (09/12, Bổ sung 2 của 2.2I): việc chấm câu tách sang chuỗi model riêng (appraisalService), model chat không còn ghi nhãn này.*
 - **Tình huống từ chữ (K6) không còn đoán bằng từ khóa.** Prompt có khối "cách em thường phản ứng" gồm đủ luật của lõi, model tự nhận ra tình huống rồi làm theo, như Live đã làm từ giai đoạn 1. Code chỉ còn chọn những gì không đọc từ chữ: quá hẹn lời hứa, vắng lâu, giờ khuya.
 - **Sau lượt, nhãn AI quyết:** dỗi, giận thật (3 lần gắt), làm lành, tạm biệt, độ vui buồn của Lym, lượt dỗi đùa đã dùng. Trạng thái AI đọc được (buồn, khủng hoảng) mang sang lượt sau.
 - **Thẻ hỗ trợ có hai lớp:**

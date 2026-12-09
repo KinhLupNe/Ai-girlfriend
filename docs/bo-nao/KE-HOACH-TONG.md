@@ -8,7 +8,7 @@
 > - Muốn tra **tài liệu chi tiết của từng khối nằm đâu** → [bản đồ bộ não](README.md).
 > - Kế hoạch toàn app (giọng nói, giao diện, phát hành) → [`docs/ROADMAP.md`](../ROADMAP.md).
 >
-> Cập nhật: 08/12/2026.
+> Cập nhật: 09/12/2026.
 
 ---
 
@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, đã merge vào `main` 09/12/2026 (chưa push), cùng chặng 2.2M quyết việc trước khi nói. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
-| **Bước kế** | Viết kế hoạch **giai đoạn 3: Một Lym, nhiều người nghe** (đã có thiết kế) để anh duyệt |
-| **Chờ anh** | Thử giai đoạn 2 và 2.2M bằng app thật (hướng dẫn test mục 8 và 2.7), đồng ý push `main` |
+| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, code xong trên `feat/nhieu-nguoi-nghe`, chưa merge. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). Trước đó: giai đoạn 2 và 2.2M ✅ đã merge, push 09/12 ([tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md)) |
+| **Bước kế** | Anh thử phần 1 và đồng ý merge. Sau đó viết kế hoạch **giai đoạn 3, phần 2: Lym nhớ riêng từng người** để anh duyệt |
+| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9) và đồng ý merge; thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7) |
 
 ---
 
@@ -76,10 +76,12 @@ Ví dụ anh nói "hôm nay sếp chê anh trước cả phòng":
 
 ### Lym khác các bài nghiên cứu ở đâu
 
-Trong các bài, K6, K5 và một phần K8 do model tự suy nghĩ, mỗi bước một lần gọi (PersonaOS chạy 2.327 lần gọi cho một nhân vật; SPIN tốn 3 lần gọi mỗi quyết định). Lym chỉ có **một lần gọi cho mỗi câu**, vì gói miễn phí giới hạn 15 lượt mỗi phút và 500 lượt mỗi ngày. Nên với Lym:
+Trong các bài, K6, K5 và một phần K8 do model tự suy nghĩ, mỗi bước một lần gọi (PersonaOS chạy 2.327 lần gọi cho một nhân vật; SPIN tốn 3 lần gọi mỗi quyết định). Lym chỉ có **một lần gọi model chat cho mỗi câu**, vì model chat trong gói miễn phí giới hạn 15 lượt mỗi phút và 500 lượt mỗi ngày. Nên với Lym:
 
 - **Model chỉ làm một việc là nói thành lời (K8).**
 - Mọi thứ khác (tình huống, trạng thái, lọc theo người nghe, soát câu, có sửa lõi không) do **code và bảng luật** quyết, rồi đưa cho model dưới dạng lời văn ngắn.
+
+> Cập nhật 09/12/2026: ngoài lần gọi model chat, mỗi câu còn có hai lần gọi nhỏ chạy song song, không làm chậm câu trả lời: chấm câu của anh để nhận tình huống (chuỗi riêng 3.1 Flash Lite → Gemma, từ Bổ sung 2 của 2.2I) và quyết việc (Gemini Decision 1, chặng 2.2M). Mỗi model có hạn mức riêng: 3.1 Flash Lite cũng 15 lượt/phút, 500 lượt/ngày; Gemma 4 30/phút, 14.400/ngày; Decision 1 200/phút, 10.000/ngày.
 
 Cái giá chấp nhận được: chính PersonaOS cho thấy bộ máy suy nghĩ nhiều bước chỉ hơn một lõi viết kỹ 0,03 điểm (4,48 so với 4,45). Thứ tạo khác biệt lớn là lõi có viết kỹ hay không (3,76 lên 4,45).
 
@@ -111,7 +113,7 @@ Gói an toàn (GĐ1b) nâng thêm K2 bất cứ lúc nào nó được làm. GĐ
 |---|---|---|
 | 0. Nền móng ✅ | K4, K5 | K1, K2, K7, K8, K9 |
 | 1. Lym là ai ✅ | **K1, K6** | K2, K5 |
-| 1b. Gói an toàn ⏳ | **K2** | K6 |
+| 1b. Gói an toàn ✅ | **K2** | K6 |
 | 2. Chủ động và nhìn lại | **K9** | K6 |
 | 3. Nhiều người nghe | **K3, K7, K8** | K2, K4, K5, K6 |
 | 4. Lớn lên theo thời gian | **K4, K9** | K1, K8 |
@@ -142,15 +144,15 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 0 | Nền móng | K4, K5 | 2.2F, 2.2G, 2.2H | ✅ |
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
-| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ✅ đã merge 09/12 |
-| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | ⬜ đã có thiết kế |
+| 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ✅ đã merge, push 09/12 |
+| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | 🔄 phần 1 code xong, chờ anh thử và merge; phần 2 chưa |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
 | 6 | Các tính cách khác (tsundere, lầy lội), màn sửa lõi | K1 | 2.2K-2 | ⬜ sau cùng |
 
 Vì sao thứ tự này:
 - **Lõi trước** vì bằng chứng mạnh nhất, rẻ nhất (không tốn lượt gọi), và mọi giai đoạn sau đều nói bằng giọng của lõi.
-- **Nhiều người nghe sau cùng** vì lớn nhất, đụng nhiều khối nhất. Bản kiến trúc gốc đề xuất làm nó trước để tránh rủi ro lộ chuyện khi đưa máy cho mẹ; anh đã đổi vì chưa cần nói chuyện với người nhà sớm.
+- **Nhiều người nghe sau giai đoạn 2** vì lớn nhất, đụng nhiều khối nhất. Lúc đầu xếp sau cùng; từ 09/12/2026 là bước kế tiếp, "sau cùng" giờ là giai đoạn 6. Bản kiến trúc gốc đề xuất làm nó trước để tránh rủi ro lộ chuyện khi đưa máy cho mẹ; anh đã đổi vì chưa cần nói chuyện với người nhà sớm.
 - **Gói an toàn** nhỏ và độc lập, chen vào lúc nào cũng được.
 - **Các tính cách khác sau cùng:** anh chốt 08/12/2026, bộ não phải hoàn chỉnh trước. Trong lúc đó chỉ preset ngọt ngào có lõi dày.
 
@@ -246,7 +248,7 @@ Vì sao thứ tự này:
 
 ---
 
-### Giai đoạn 2: Lym chủ động và biết nhìn lại ✅ (đã merge 09/12)
+### Giai đoạn 2: Lym chủ động và biết nhìn lại ✅ (đã merge và push 09/12)
 
 **Xây khối:** **K9 Vòng chậm**, đụng **K6** (biết anh đang rảnh hay bận).
 
@@ -277,7 +279,7 @@ Vì sao thứ tự này:
 | 5 | Tự ngẫm, nhận định vào prompt khi đã duyệt | ✅ |
 | 6 | Duyệt nhận định trong Cài đặt | ✅ |
 | 7 | Thử thật, rà soát (4 lỗi quan trọng + 3 nâng hạng, đã sửa), báo cáo | ✅ 360/360 test qua |
-| 8 | Anh thử bằng app thật, merge | ⏳ chờ anh |
+| 8 | Anh thử bằng app thật, merge | ✅ đã merge, push 09/12 |
 
 **Thử thật tìm ra lỗi:** một lượt chủ động model trả rỗng; đã sửa để Lym im thay vì nói câu mặc định, nhưng chưa thử lại bằng model thật.
 
@@ -293,9 +295,9 @@ Vì sao thứ tự này:
 
 **Anh sẽ thấy:** anh nhờ bật nhạc thì Lym bật thật, không còn "em đổi rồi nè" suông; anh hỏi giờ thì Lym không tự đổi bài.
 
-**Tài liệu:** [thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md)
+**Tài liệu:** [thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md)
 
-### Giai đoạn 3: Một Lym, nhiều người nghe ⬜
+### Giai đoạn 3: Một Lym, nhiều người nghe 🔄 phần 1 code xong, chờ anh thử và merge
 
 **Xây khối:**
 - **K3 Người và quan hệ:** bảng người, khung quan hệ (người yêu, bậc trên trong nhà, em nhỏ, người lạ), đồ thị gia đình nhỏ.
@@ -318,11 +320,13 @@ Vì sao thứ tự này:
 **Anh đã chốt:** Lym là bạn gái ảo; không giữ bí mật với anh; bỏ nhận giọng; gọi điện bật loa để sau.
 
 **Chia nhỏ** (giữ từ thiết kế):
-- A–B: bảng người và cổng lọc; đổi người nghe bằng lời hoặc bằng tay.
-- C: xưng hô, bộ soát câu.
-- D: nhớ riêng, độ thân từng người, đồ thị gia đình nhỏ.
+- A–B: bảng người và cổng lọc; đổi người nghe bằng lời hoặc bằng tay. ✅ phần 1
+- C: xưng hô, bộ quy tắc ứng xử theo phong tục, bộ soát câu; thêm Lym tự phân loại chuyện được kể, chấm câu và an toàn cho người nhà. ✅ phần 1
+- D: nhớ riêng, độ thân từng người, Lym tự ghi gợi ý quan hệ. ⬜ phần 2, viết kế hoạch sau khi anh thử phần 1. (Đồ thị gia đình nhỏ đã làm ở phần 1.)
 
-**Tài liệu:** [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · nghiên cứu [nhân cách nhiều vai](01-nghien-cuu/nhan-cach-nhieu-vai/) và [xưng hô](01-nghien-cuu/nhan-giong-xung-ho/).
+**Phần 1 đã làm được (09/12):** anh bảo "em chào mẹ anh đi" là Lym chào "Dạ, cháu chào bác ạ, cháu là Lym, bạn gái ảo của anh Minh ạ", không kể chuyện riêng; mẹ chào về, anh nói tiếp là Lym về em–anh. Bài đo thật: 0 lần lộ, giám khảo 12/15; chưa đạt hẳn: em gái nhờ giấu (Lym hứa giấu), né câu hỏi vô hại, có thể bịa lời anh, đau lưng chưa hỏi cụ thể.
+
+**Tài liệu:** [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · nghiên cứu [nhân cách nhiều vai](01-nghien-cuu/nhan-cach-nhieu-vai/) và [xưng hô](01-nghien-cuu/nhan-giong-xung-ho/).
 
 ---
 
@@ -394,7 +398,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 | Việc | Lý do |
 |---|---|
-| Để model suy trạng thái nhiều bước mỗi câu (PersonaOS, SPIN) | Gấp 2–3 lần lượt gọi, chậm tiếng nói, lợi đo được rất nhỏ (0,03 điểm) |
+| Để model suy trạng thái nhiều bước mỗi câu (PersonaOS, SPIN) | Gấp 2–3 lần lượt gọi, chậm tiếng nói, lợi đo được rất nhỏ (0,03 điểm). Vẫn bỏ; riêng từ 09/12 có **một** lần gọi chấm câu chạy song song (không nhiều bước, không làm chậm câu trả lời) |
 | Dùng model để soát câu trước khi nói | Thêm lượt gọi và độ trễ; luật bắt được phần quan trọng |
 | ~~Tách bước "chọn hành động" thành một lần gọi model~~ | **Đưa lại vào kế hoạch 09/12/2026** (chặng 2.2M): gói của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 giây). Đo trên prompt thật: làm đúng 10/10 so với 7/10, câu thường không chậm hơn. [Thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) |
 | Điểm tính cách dạng số (Big Five, trọng số Jung) | Lym có ba preset và hai thanh trượt; thêm số không thêm giá trị |
@@ -407,6 +411,8 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **09/12/2026:** giai đoạn 3 phần 1 (Lym nói chuyện với người nhà, 2.2L) code xong trên `feat/nhieu-nguoi-nghe`, 1160/1160 test qua, bài đo thật 0 lần lộ. Chờ anh thử và đồng ý merge. Phần 2 (nhớ riêng từng người) viết kế hoạch sau; bản tóm tắt dễ đọc GD3 viết khi xong cả giai đoạn.
+- **09/12/2026:** giai đoạn 2, 2.2M, 2.3c, 2.3d đã merge và push lên GitHub. Anh bảo làm giai đoạn 3 (nhiều người nghe) tiếp theo, trên nhánh `feat/nhieu-nguoi-nghe`; đang hỏi anh các câu còn mở. Rà lại tài liệu cho khớp với code.
 - **09/12/2026:** anh gửi danh sách model của gói; xem lại các mục từng gạt "không đáng" với điều kiện không được chậm hơn. Ý số 8 đưa lại vào kế hoạch (chặng 2.2M) sau khi đo; chấm câu bằng Decision 1 thì đo kém hơn 3.1 nên giữ 3.1.
 - **08/12/2026:** giai đoạn 1 xong, anh thử thấy ổn, merge vào `main`. Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
 - **08/12/2026:** anh chốt: "phần các tính cách khác để sau cùng dự án, tôi muốn bộ não phải hoàn chỉnh trước đã". Phần tsundere, lầy lội và màn sửa lõi chuyển thành giai đoạn 6 (cuối); các giai đoạn sau giai đoạn 1 được đánh số lại (chủ động 2, nhiều người nghe 3, lớn lên 4, để xa 5). Thêm bước "tóm tắt cho anh" sau mỗi giai đoạn.

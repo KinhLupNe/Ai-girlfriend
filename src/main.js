@@ -538,13 +538,19 @@ api.onLiveEvent?.((evt = {}) => {
   }
 });
 
-api.onChatExternalSend((payload = {}) => {
+api.onChatExternalSend(async (payload = {}) => {
+  // 2.2L: Live saw him hand Lym to someone; main ended Live and sends the line back here.
+  if (payload.fromLive && (isLiveModeActive || isLiveConnecting)) {
+    await exitLiveMode('');
+  }
   if (isLiveModeActive) {
     sendToLiveSession(payload.text || '', Boolean(payload.attachScreen));
     return;
   }
+  // The chat window is a keyboard; only main's Live hand-over is a spoken line.
   turnManager.sendText(payload.text || '', {
-    attachScreen: Boolean(payload.attachScreen)
+    attachScreen: Boolean(payload.attachScreen),
+    inputSource: payload.inputSource === 'voice' ? 'voice' : 'typed'
   });
 });
 
@@ -739,7 +745,8 @@ async function sendUserMessage() {
     return;
   }
   await turnManager.sendText(text || 'Nhìn màn hình giúp anh xem sao.', {
-    attachScreen: shouldAttach
+    attachScreen: shouldAttach,
+    inputSource: 'typed'
   });
 }
 
@@ -819,7 +826,7 @@ if (SpeechRecognition) {
   webRecognition.onresult = (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript?.trim();
     if (transcript) {
-      turnManager.sendText(transcript);
+      turnManager.sendText(transcript, { inputSource: 'voice' });
     }
   };
   webRecognition.onend = () => {
@@ -1230,7 +1237,11 @@ async function init() {
     stage.setMoodBaseline(initialMood);
   }
   await applyRuntimeConfig(initialCfg, true);
-  await turnManager.sendText('', { isGreeting: true });
+  // 2.2L: no greeting of her own while someone else listens (main also keeps her silent).
+  const audience = await api.audienceGet?.().catch(() => null);
+  if (!audience || audience.mode === 'solo') {
+    await turnManager.sendText('', { isGreeting: true });
+  }
   // Lym may start a conversation on her own later (stage 2.2I); main decides.
   const idleLoop = new IdleLoop({
     api,

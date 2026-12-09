@@ -2,6 +2,7 @@ import './chat.css';
 import { TinRevealer, splitTins } from './tinPacing.js';
 import { isHiddenHistoryRow } from './historyFilter.js';
 import { toolNoteText } from './toolNotes.js';
+import { audienceLabelText } from './audienceLabel.js';
 
 const api = window.lymAPI;
 
@@ -803,6 +804,117 @@ function appendSupportCard(card = {}) {
   scrollToBottom();
 }
 
+// ---- Audience badge (2.2L): who Lym is talking to ----
+const audienceLabelEl = document.getElementById('chat-audience-label');
+const audiencePickerBtn = document.getElementById('btn-audience-picker');
+const audiencePickerEl = document.getElementById('audience-picker');
+const audiencePickerList = document.getElementById('audience-picker-list');
+const audienceSoloBtn = document.getElementById('btn-audience-solo');
+let audienceState = { mode: 'solo', personId: null, present: ['owner'] };
+let peopleDoc = { people: [] };
+let audienceFlashTimer = null;
+
+function renderAudience() {
+  const text = audienceLabelText(audienceState, peopleDoc);
+  const solo = text === null;
+  audiencePickerBtn.classList.toggle('hidden', !solo);
+  if (!solo) {
+    clearTimeout(audienceFlashTimer);
+    audienceLabelEl.textContent = text;
+    audienceLabelEl.classList.remove('hidden', 'flash');
+  } else if (!audienceLabelEl.classList.contains('flash')) {
+    audienceLabelEl.classList.add('hidden');
+  }
+}
+
+function flashBackToSolo() {
+  clearTimeout(audienceFlashTimer);
+  audienceLabelEl.textContent = 'đã về chế độ riêng';
+  audienceLabelEl.classList.remove('hidden');
+  audienceLabelEl.classList.add('flash');
+  audienceFlashTimer = setTimeout(() => {
+    audienceLabelEl.classList.remove('flash');
+    renderAudience();
+  }, 3000);
+}
+
+function applyAudience(next) {
+  if (!next || typeof next !== 'object') return;
+  const wasRestricted = audienceState.mode !== 'solo';
+  audienceState = next;
+  closeAudiencePicker();
+  renderAudience();
+  if (wasRestricted && next.mode === 'solo') flashBackToSolo();
+}
+
+function closeAudiencePicker() {
+  audiencePickerEl.classList.add('hidden');
+}
+
+async function openAudiencePicker() {
+  if (!audiencePickerEl.classList.contains('hidden')) return closeAudiencePicker();
+  try {
+    peopleDoc = (await api.listPeople?.()) || peopleDoc;
+  } catch {
+    // keep the last known list
+  }
+  audiencePickerList.textContent = '';
+  const people = Array.isArray(peopleDoc.people) ? peopleDoc.people : [];
+  if (!people.length) {
+    const empty = document.createElement('div');
+    empty.className = 'audience-picker-title';
+    empty.textContent = 'Chưa có người thân nào trong danh sách.';
+    audiencePickerList.appendChild(empty);
+  }
+  for (const p of people) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.displayName || 'Người thân';
+    b.addEventListener('click', async () => {
+      try {
+        applyAudience(await api.audienceSet({ personId: p.id }));
+      } catch {
+        closeAudiencePicker();
+      }
+    });
+    audiencePickerList.appendChild(b);
+  }
+  audienceSoloBtn.classList.toggle('hidden', audienceState.mode === 'solo');
+  audiencePickerEl.classList.remove('hidden');
+}
+
+audienceLabelEl.addEventListener('click', openAudiencePicker);
+audiencePickerBtn.addEventListener('click', openAudiencePicker);
+audienceSoloBtn.addEventListener('click', async () => {
+  try {
+    applyAudience(await api.audienceSet({ solo: true }));
+  } catch {
+    closeAudiencePicker();
+  }
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#audience-picker, #chat-audience-label, #btn-audience-picker')) return;
+  closeAudiencePicker();
+});
+api.onAudienceChanged?.((next) => applyAudience(next));
+api.onPeopleUpdated?.(async () => {
+  try {
+    peopleDoc = (await api.listPeople()) || peopleDoc;
+    renderAudience();
+  } catch {
+    // ignore
+  }
+});
+async function initAudience() {
+  try {
+    peopleDoc = (await api.listPeople?.()) || peopleDoc;
+    audienceState = (await api.audienceGet?.()) || audienceState;
+  } catch {
+    // stay in solo look
+  }
+  renderAudience();
+}
+
 async function init() {
   const [cfg, chars, convs, mem, mood] = await Promise.all([
     api.getConfig(),
@@ -819,6 +931,7 @@ async function init() {
   updateContextGauge(memoryView);
   renderHistory(memoryView.recentMessages || []);
   chatInput.focus();
+  initAudience();
 }
 
 init();

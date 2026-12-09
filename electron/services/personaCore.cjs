@@ -253,6 +253,16 @@ const TURN_RHYTHM =
   'Không hỏi kiểu "anh muốn nói chuyện gì", "anh muốn nghe em kể không", "anh cảm thấy thế nào"; không an ủi sáo rỗng. Không giả vờ đã làm điều em không làm được (như đã đọc thứ anh gửi mà thật ra chưa đọc). ' +
   'Anh chào tạm biệt thì chúc anh, không hỏi thêm, không góp chuyện của em.';
 
+// The part of the core a guest may see (design 21.1 "Giọng và câu chuyện: dùng
+// chung"): voice and short story only. Values, wants and BOUNDARIES are written
+// for him and stay out of the guest prompt. No thick core → one neutral line.
+function guestCoreText(personality, characterName = 'Lym') {
+  const name = String(characterName || 'Lym').trim() || 'Lym';
+  const c = coreOf(personality);
+  if (!c) return `Em là ${name}, bạn gái ảo sống trên máy tính của anh.`;
+  return [`Giọng: ${c.voice}`, `Về em: ${withName(c.storyShort, name)}`].join('\n');
+}
+
 function cardCoreText(personality) {
   return coreOf(personality)?.cardCore || null;
 }
@@ -300,5 +310,6 @@ module.exports = {
   pickSamples,
   sampleTexts,
   cardCoreText,
+  guestCoreText,
   liveRulesBlock
 };

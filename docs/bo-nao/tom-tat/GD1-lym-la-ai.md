@@ -66,9 +66,9 @@ Thử 17 câu tình huống, có giám khảo chấm 0–2 điểm xem Lym phả
 
 - **Mới áp cho preset ngọt ngào.** Tsundere và lầy lội vẫn như cũ (chỉ thêm ranh giới); để sau cùng dự án, khi bộ não đã hoàn chỉnh (anh chốt).
 - **Lym không có tiểu sử người thật** (tuổi, quê, gia đình), vì anh chọn "cô bạn gái AI ở góc màn hình". Hỏi mấy chuyện đó thì Lym trả lời theo kiểu một AI.
-- **Gõ không dấu thì Lym ít nhận ra tình huống.** Cố ý: thà bỏ sót còn hơn hiểu nhầm.
-- **"Thức khuya nhiều đêm liền thì Lym lo thật"** chưa có; để sang gói an toàn.
-- **Gu cụ thể** (bài nào, món nào) Lym tự hình thành khi chat rồi ghi vào trí nhớ. Phần trí nhớ đang có lỗi khi model dự phòng phải làm thay, nên có lúc không ghi kịp.
+- **Gõ không dấu thì Lym ít nhận ra tình huống.** Cố ý: thà bỏ sót còn hơn hiểu nhầm. *(Đã làm 09/12: giờ tình huống do AI chấm câu nhận ra, hiểu cả câu gõ không dấu tốt hơn; tốn thêm một lượt gọi nhỏ chạy song song.)*
+- **"Thức khuya nhiều đêm liền thì Lym lo thật"** chưa có; để sang gói an toàn. *(Đã làm ở gói an toàn 1b.)*
+- **Gu cụ thể** (bài nào, món nào) Lym tự hình thành khi chat rồi ghi vào trí nhớ. Phần trí nhớ đang có lỗi khi model dự phòng phải làm thay, nên có lúc không ghi kịp. *(Đã sửa ở 2.2I.)*
 
 ## Anh thử thế nào
 

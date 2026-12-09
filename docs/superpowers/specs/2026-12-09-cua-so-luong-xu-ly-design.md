@@ -1,6 +1,6 @@
 # Cửa sổ luồng xử lý (2.3c): thiết kế
 
-> Chờ anh duyệt. Việc anh giao từ phiên phụ ngày 09/12/2026, sau Bổ sung 3 của 2.2I.
+> ✅ Đã làm, đã merge và push 09/12/2026 ([báo cáo](../../bao-cao/2026-12-09-2.3c-cua-so-luong-xu-ly.md)). Việc anh giao từ phiên phụ ngày 09/12/2026, sau Bổ sung 3 của 2.2I.
 
 ## Vì sao
 
@@ -37,7 +37,7 @@ Mỗi lần Lym trả lời lạ, im, hay báo lỗi, anh phải nhờ Claude đ
 
 - Không gọi thêm model nào. Cửa sổ chỉ ghi lại những gì đang chạy sẵn.
 - Không thêm thư viện. Dùng HTML, CSS, JS thuần như các cửa sổ khác.
-- Lần này chưa làm Live. Live chạy liên tục theo luồng âm thanh, khác hẳn một lượt chat; để làm sau nếu anh cần.
+- Lần này chưa làm Live *(Live đã thêm 09/12, xem báo cáo)*. Live chạy liên tục theo luồng âm thanh, khác hẳn một lượt chat; để làm sau nếu anh cần.
 - Không sửa hay xoá `app.log`. Cửa sổ chỉ là một cách nhìn khác.
 - Không gửi gì ra ngoài máy.
 

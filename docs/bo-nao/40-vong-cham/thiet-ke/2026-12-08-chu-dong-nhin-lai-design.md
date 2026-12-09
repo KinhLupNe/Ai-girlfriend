@@ -1,6 +1,6 @@
 # Giai đoạn 2 bộ não: Lym chủ động và biết nhìn lại (thiết kế)
 
-Ngày: 2026-12-08 · Mã chặng: **2.2I** · Khối: **K9 Vòng chậm**, đụng **K6** (anh đang rảnh hay bận) · Trạng thái: **chờ anh duyệt**, chưa có code.
+Ngày: 2026-12-08 · Mã chặng: **2.2I** · Khối: **K9 Vòng chậm**, đụng **K6** (anh đang rảnh hay bận) · Trạng thái: ✅ đã làm, đã merge và push 09/12/2026 ([báo cáo](../bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md)).
 
 Dựa trên:
 - [Kế hoạch tổng](../../KE-HOACH-TONG.md), mục giai đoạn 2.
@@ -136,6 +136,8 @@ Dựa trên:
 - Chưa có nghiên cứu nào trong dự án về hẹn lại bằng lời hay tự chỉnh nhịp; phần đó là suy luận.
 
 **1. AI đọc ý anh**, thêm vào nhãn `[anh:...]` đang có, không tốn thêm lượt gọi:
+> Đã đổi (09/12, Bổ sung 2 của 2.2I): việc chấm câu tách sang chuỗi model riêng (appraisalService), model chat không còn ghi nhãn này.
+
 - `hen_sau` (kèm số phút hoặc giờ HH:MM nếu anh nói rõ): anh bận, hẹn lúc khác.
 - `dung_nhan`: anh bảo đừng nhắn nữa hôm nay.
 - `ru_noi_chuyen`: anh rủ nói chuyện.

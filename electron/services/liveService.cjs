@@ -10,6 +10,7 @@ const safety = require('./safety.cjs');
 const wellbeingStore = require('./wellbeingStore.cjs');
 const appraisalService = require('./appraisalService.cjs');
 const { shortModel } = require('./turnTrace.cjs');
+const { detectAddresseeIntent } = require('./addresseeIntent.cjs');
 
 // His finished Live line: a self-harm signal shows the fixed support card
 // (2.2I-AT). Returns whether it did.
@@ -155,6 +156,22 @@ function buildLiveToolsHint(enabledTools = [], cfg = {}) {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+// The last 8 rows Live is given on connect. Rows starting with "[" (tags) are skipped
+// as before (checked on the stored text); guests' rows are labelled (final review I1).
+function liveContextTurns(recentMessages, speakerName = null) {
+  const rows = Array.isArray(recentMessages) ? recentMessages : [];
+  // Labelled over the whole list first: an answer at the start of the window keeps its guest.
+  const labelled = contextAssembler.labelGuestRows(rows, speakerName);
+  return rows
+    .map((m, i) => ({ m, out: labelled[i] }))
+    .slice(-8)
+    .filter(({ m }) => m && m.content && !String(m.content).startsWith('['))
+    .map(({ out }) => ({
+      role: out.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: String(out.content) }]
+    }));
 }
 
 function buildLiveSystemInstruction({
@@ -417,7 +434,9 @@ class LiveSessionManager {
       onScreenCapture: null,
       onConsolidate: () => {},
       // Live turns for the "luồng xử lý" window (2.3c).
-      onTrace: () => {}
+      onTrace: () => {},
+      // 2.2L: { resolveAlias, presentIds } for spotting a switch in his line.
+      addresseeContext: null
     };
   }
 
@@ -552,14 +571,14 @@ class LiveSessionManager {
 
       // Inject recent conversation context cleanly on initial connect
       if (!this.resumeHandle && Array.isArray(memory.recentMessages) && memory.recentMessages.length > 0) {
-        const recent = memory.recentMessages
-          .slice(-8)
-          .filter((m) => m && m.content && !String(m.content).startsWith('['));
-        if (recent.length > 0) {
-          const turns = recent.map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: String(m.content) }]
-          }));
+        let nameOf = null;
+        try {
+          nameOf = this.callbacks.speakerName?.() || null;
+        } catch {
+          nameOf = null;
+        }
+        const turns = liveContextTurns(memory.recentMessages, nameOf);
+        if (turns.length > 0) {
           try {
             session.sendClientContent({ turns, turnComplete: false });
           } catch {
@@ -682,12 +701,36 @@ class LiveSessionManager {
     return this.liveTrace;
   }
 
+  // 2.2L (design 14, first stage): Live does not talk to guests. A switch in his
+  // spoken line ("em chào mẹ anh đi") is handed to main, which ends Live and
+  // resends the line through the guarded chat path. Returns the intent or null.
+  // A typed line (sendText) is checked whatever the voice toggle says (F4).
+  _audienceSwitchIn(text, { typed = false } = {}) {
+    if (!typed && this.activeCfg?.audienceVoiceSwitch === false) return null;
+    try {
+      const ctx = this.callbacks.addresseeContext?.() || {};
+      const intent = detectAddresseeIntent(text, ctx);
+      return intent && intent.type === 'switch' ? intent : null;
+    } catch {
+      return null;
+    }
+  }
+
   _persistTurnTranscripts({ interrupted = false, interactionStatus = '' } = {}) {
     const traceKey = this._liveTracer().currentKey();
     const userText = this.currentInputTranscript.trim();
     const assistantText = this.currentOutputTranscript.trim();
     this.currentInputTranscript = '';
     this.currentOutputTranscript = '';
+
+    const switchIntent = userText ? this._audienceSwitchIn(userText) : null;
+    if (switchIntent) {
+      // Not saved here: the chat path saves the line again with its speaker,
+      // and Live's own answer was given with his private memory.
+      this._liveTracer().onTurnEnd({ interrupted, hasUserText: true });
+      this._emit({ type: 'audience_switch', personId: switchIntent.personId || null, text: userText });
+      return;
+    }
 
     if (userText || assistantText) {
       const now = formatNow();
@@ -877,6 +920,13 @@ class LiveSessionManager {
     if (!this.session || this.status !== 'connected') {
       return { ok: false, error: 'Live Mode chưa kết nối.' };
     }
+    // A typed switch never reaches Live (it would answer with his private memory):
+    // main ends Live and resends the line through the guarded chat path.
+    const switchIntent = this._audienceSwitchIn(clean, { typed: true });
+    if (switchIntent) {
+      this._emit({ type: 'audience_switch', personId: switchIntent.personId || null, text: clean, typed: true });
+      return { ok: true, switched: true };
+    }
     try {
       this.currentInputTranscript = clean;
       this._liveTracer().onInput(clean.length);
@@ -1005,6 +1055,7 @@ const liveSession = new LiveSessionManager();
 
 module.exports = {
   LiveSessionManager,
+  liveContextTurns,
   liveSession,
   resolveLiveApiKey,
   convertSchemaToGeminiType,

@@ -1,6 +1,6 @@
 # Quyết việc trước khi nói (2.2M): kế hoạch
 
-> Chờ anh duyệt. Duyệt xong mới tạo nhánh và viết code.
+> ✅ Đã làm, đã merge và push 09/12/2026 ([báo cáo](../bao-cao/2026-12-09-2.2M-quyet-viec.md)).
 
 **Mục tiêu:** Lym làm đúng việc anh nhờ và không tự làm việc anh không nhờ. Câu thường không chậm hơn.
 

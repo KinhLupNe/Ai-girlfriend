@@ -1429,3 +1429,174 @@ button.status-card:hover {
 .secret-text.revealed {
   -webkit-text-security: none;
 }
+
+/* ---- Who may hear a fact (2.2L, spec 24.3) ---- */
+.aud-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.aud-badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+
+.aud-badge.aud-owner {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.aud-badge.aud-family {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.aud-badge.aud-anyone {
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.aud-by {
+  font-size: 9.5px;
+  opacity: 0.75;
+}
+
+/* Inline in place of the badge, not a floating popup: the list scrolls and would clip it. */
+.aud-menu {
+  display: none;
+  gap: 3px;
+}
+
+.aud-wrap.open .aud-menu {
+  display: inline-flex;
+}
+
+.aud-wrap.open .aud-badge {
+  display: none;
+}
+
+.aud-option {
+  border: none;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.aud-option.active {
+  background: var(--accent);
+}
+
+/* ---- 👪 Người thân (2.2L) ---- */
+.people-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.people-empty {
+  color: var(--muted);
+}
+
+.person-card {
+  background: #121520;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.person-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.person-name {
+  font-size: 14px;
+}
+
+.person-rel {
+  flex: 1;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.person-section {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.person-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.person-edge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.person-rel-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.person-rel-add select {
+  width: auto;
+  min-width: 90px;
+}
+
+.person-rel-add select[hidden] {
+  display: none;
+}
+
+.person-note,
+.person-derived {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.person-note:empty {
+  display: none;
+}
+
+.person-sublabel {
+  color: #cbd5e1;
+}
+
+.person-preview {
+  font-size: 12.5px;
+  font-style: italic;
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.08);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.people-suggest-text {
+  flex: 1;
+  font-size: 12.5px;
+}

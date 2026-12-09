@@ -4,7 +4,7 @@
 
 const path = require('path');
 const { DATA_DIR } = require('./configStore.cjs');
-const { readJsonSafe, writeJsonAtomic } = require('./characterStore.cjs');
+const { readJsonSafe, writeJsonAtomic, personIdOr } = require('./characterStore.cjs');
 const { normalizeVi, keywordOverlapScore } = require('./contextAssembler.cjs');
 const { estimateTokens } = require('./usageTracker.cjs');
 
@@ -84,6 +84,8 @@ function normalizeItem(raw) {
     status: raw?.status === 'done' ? 'done' : 'active',
     pinned: Boolean(raw?.pinned),
     source: raw?.source === 'user' ? 'user' : 'auto',
+    // Whom the memory is with (2.2L); old items are the owner's.
+    person: personIdOr(raw?.person),
     createdAt: Number(raw?.createdAt) || now,
     updatedAt: Number(raw?.updatedAt) || Number(raw?.createdAt) || now
   };
@@ -138,8 +140,8 @@ function createSelfMemoryStore({ dataDir = DATA_DIR } = {}) {
     return readRaw(charId);
   }
 
-  function addItem(charId, { kind, text, date = '', source = 'auto', status = 'active', pinned = false } = {}) {
-    const item = normalizeItem({ kind, text, date, source, status, pinned });
+  function addItem(charId, { kind, text, date = '', source = 'auto', status = 'active', pinned = false, person = 'owner' } = {}) {
+    const item = normalizeItem({ kind, text, date, source, status, pinned, person });
     if (!item) return null;
     const data = readRaw(charId);
     if (data.items.some((i) => sameText(i.text, item.text))) return null;

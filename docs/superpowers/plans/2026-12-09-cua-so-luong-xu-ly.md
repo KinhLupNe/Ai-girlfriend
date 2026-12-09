@@ -1,6 +1,6 @@
 # Cửa sổ luồng xử lý (2.3c): kế hoạch
 
-> Chờ anh duyệt. Duyệt xong mới tạo nhánh và viết code.
+> ✅ Đã làm, đã merge và push 09/12/2026 ([báo cáo](../../bao-cao/2026-12-09-2.3c-cua-so-luong-xu-ly.md)).
 
 **Mục tiêu:** một cửa sổ kiểu terminal cho anh tự thấy mỗi lượt chạy qua bước nào, model nào trả lời, bước nào lỗi và vì sao.
 

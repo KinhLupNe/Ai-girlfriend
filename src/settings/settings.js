@@ -1,4 +1,19 @@
 import './settings.css';
+import {
+  AUDIENCE_OPTIONS,
+  FRAME_LABELS,
+  RELATION_CHOICES,
+  audienceBadge,
+  choiceGender,
+  derivedLines,
+  edgeText,
+  needsOpenConfirm,
+  nameOf,
+  needsSide,
+  previewLine,
+  relationEdgeFor,
+  relationNote
+} from './peopleView.js';
 
 const api = window.lymAPI;
 
@@ -290,6 +305,7 @@ function switchTab(requested) {
   if (tab === 'vision') refreshScreenSources();
   if (tab === 'character') refreshCharacters();
   if (tab === 'memory') refreshMoodPanel();
+  if (tab === 'people') refreshPeople();
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -566,6 +582,8 @@ function populateForm(cfg) {
   $('cfg-look-cursor').checked = config.lookAtCursor !== false;
   $('cfg-proactive-enabled').checked = config.proactiveEnabled !== false;
   $('cfg-proactive-adaptive').checked = config.proactiveAdaptive !== false;
+  $('cfg-audience-idle').value = config.audienceIdleMinutes ?? 10;
+  $('cfg-audience-voice-switch').checked = config.audienceVoiceSwitch !== false;
   $('cfg-proactive-buddy').checked = config.proactiveBuddy === true;
   $('cfg-proactive-frequency').value = config.proactiveFrequency || 'nhieu';
   $('cfg-proactive-quiet-start').value = config.proactiveQuietStart || '';
@@ -987,6 +1005,8 @@ function gatherForm() {
     lookAtCursor: $('cfg-look-cursor').checked,
     proactiveEnabled: $('cfg-proactive-enabled').checked,
     proactiveAdaptive: $('cfg-proactive-adaptive').checked,
+    audienceIdleMinutes: Math.max(1, Math.min(120, Math.round(Number($('cfg-audience-idle').value) || 10))),
+    audienceVoiceSwitch: $('cfg-audience-voice-switch').checked,
     proactiveBuddy: $('cfg-proactive-buddy').checked,
     proactiveFrequency: $('cfg-proactive-frequency').value,
     proactiveQuietStart: $('cfg-proactive-quiet-start').value,
@@ -1064,7 +1084,11 @@ const NOT_A_SETTING = new Set([
   'self-new-text',
   'self-new-date',
   'current-self-text',
-  'mem-only-used'
+  'mem-only-used',
+  'people-owner-name',
+  'people-owner-family',
+  'people-owner-anyone',
+  'people-new-name'
 ]);
 document.querySelectorAll('input, select, textarea').forEach((el) => {
   if (NOT_A_SETTING.has(el.id)) return;
@@ -2271,6 +2295,8 @@ function renderMemory(mem) {
 
       row.appendChild(catSpan);
       row.appendChild(srcSpan);
+      // Facts about him carry who may hear them (spec 24.3).
+      if ((f.about || 'owner') === 'owner') row.appendChild(createAudienceBadge(f));
       if (usedFactIds.has(f.id)) {
         const usedTag = document.createElement('span');
         usedTag.className = 'used-badge';
@@ -2345,6 +2371,72 @@ function renderMemory(mem) {
       epList.appendChild(card);
     });
   }
+}
+
+// ---- Who may hear a fact about him (spec 24.3) ----
+// One fact at a time: a small menu per badge, no bulk action. Opening a fact
+// only he knows asks first. The fact text is never repeated in the prompt.
+const OPEN_CONFIRM_TEXT = {
+  family: 'Mẩu này đang chỉ anh biết. Mở cho người nhà nghe?',
+  anyone: 'Mẩu này đang chỉ anh biết. Mở cho cả bạn bè và người lạ nghe?'
+};
+
+// An open badge shows the three choices in its place (the list scrolls, so
+// no floating popup).
+function closeAudienceMenus(except = null) {
+  document.querySelectorAll('.aud-wrap.open').forEach((w) => {
+    if (w !== except) w.classList.remove('open');
+  });
+}
+document.addEventListener('click', () => closeAudienceMenus());
+
+async function changeFactAudience(fact, next) {
+  const current = AUDIENCE_OPTIONS.some((o) => o.value === fact.audience) ? fact.audience : 'owner';
+  if (next === current && fact.audienceBy === 'owner') return;
+  if (needsOpenConfirm(fact, next) && !window.confirm(OPEN_CONFIRM_TEXT[next])) return;
+  if (!api.setFactAudience) return;
+  const updated = await api.setFactAudience({ id: fact.id, audience: next });
+  renderMemory(updated);
+  if (updated?.error) alert('Chưa đổi được nhãn của mẩu này, anh thử lại nhé.');
+}
+
+function createAudienceBadge(fact) {
+  const wrap = document.createElement('span');
+  wrap.className = 'aud-wrap';
+  const badge = audienceBadge(fact);
+  const current = AUDIENCE_OPTIONS.find((o) => o.text === badge.text)?.value || 'owner';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `aud-badge aud-${current}`;
+  btn.title = 'Ai được nghe Lym kể mẩu này. Bấm để đổi.';
+  btn.textContent = badge.text;
+  if (badge.byLym) {
+    const by = document.createElement('small');
+    by.className = 'aud-by';
+    by.textContent = ' (Lym chọn)';
+    btn.appendChild(by);
+  }
+  const menu = document.createElement('div');
+  menu.className = 'aud-menu';
+  for (const opt of AUDIENCE_OPTIONS) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'aud-option' + (opt.value === current ? ' active' : '');
+    item.textContent = opt.text;
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      wrap.classList.remove('open');
+      changeFactAudience(fact, opt.value);
+    });
+    menu.appendChild(item);
+  }
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeAudienceMenus(wrap);
+    wrap.classList.add('open');
+  });
+  wrap.append(btn, menu);
+  return wrap;
 }
 
 function renderMemoryPanelExtras(mem) {
@@ -2721,6 +2813,379 @@ api.onOperaBridgeStatus?.((st) => {
 
 window.addEventListener('beforeunload', () => stopMicTest());
 
+// ---- 👪 Người thân (stage 2.2L, design 13, 19.6, 20) ----
+// Cards are rebuilt from `people:list` after every change. A card being typed
+// in is not redrawn under the cursor: the update waits until focus leaves.
+let peopleDoc = { owner: {}, people: [], relations: [] };
+let pendingPeopleDoc = null;
+let lastOwnerLoaded = {}; // owner-card values as last loaded, to tell his unsaved edits apart
+const peopleNotes = new Map(); // personId -> hint under the "Là … của …" row
+
+const RELATION_ERRORS = {
+  ancestor_cycle: 'Quan hệ này vòng lại: một người thành tổ tiên của chính mình.',
+  third_bio_parent: 'Người này đã có đủ bố và mẹ ruột trong danh sách.',
+  self_loop: 'Không nối một người với chính họ được.',
+  unknown_node: 'Không tìm thấy người này nữa, anh mở lại mục này nhé.',
+  bad_type: 'Quan hệ này chưa hỗ trợ.'
+};
+
+const SOURCE_LABELS = { owner_said: 'anh kể', guest_said: 'khách kể', owner_set: 'anh đặt' };
+
+function lymDisplayName() {
+  return lastRenderedMemory?.characterName || config.characterName || 'Lym';
+}
+
+function isEditingPeople() {
+  const el = document.activeElement;
+  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.('#people-list'));
+}
+
+async function refreshPeople() {
+  if (!api.listPeople) return;
+  try {
+    const doc = await api.listPeople();
+    if (isEditingPeople()) pendingPeopleDoc = doc;
+    else renderPeople(doc);
+  } catch {
+    // keep what is on screen
+  }
+}
+
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!pendingPeopleDoc || isEditingPeople()) return;
+    renderPeople(pendingPeopleDoc);
+  }, 0);
+});
+
+function makeEl(tag, className = '', text = '') {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function makeField(label, control) {
+  const wrap = makeEl('label', 'field');
+  wrap.append(makeEl('span', '', label), control);
+  return wrap;
+}
+
+function makeCheck(label, checked) {
+  const wrap = makeEl('label', 'checkbox-field');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = Boolean(checked);
+  wrap.append(box, makeEl('span', '', label));
+  return { wrap, box };
+}
+
+function makeInput(value, { type = 'text', placeholder = '', maxLength = 60 } = {}) {
+  const input = document.createElement('input');
+  input.type = type;
+  input.value = value ?? '';
+  if (placeholder) input.placeholder = placeholder;
+  if (type === 'text') input.maxLength = maxLength;
+  return input;
+}
+
+function makeSelect(options, value) {
+  const sel = document.createElement('select');
+  for (const [v, text] of options) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = text;
+    sel.appendChild(opt);
+  }
+  sel.value = value;
+  return sel;
+}
+
+function renderPeople(doc) {
+  pendingPeopleDoc = null;
+  peopleDoc = doc && typeof doc === 'object' ? doc : { owner: {}, people: [], relations: [] };
+  const owner = peopleDoc.owner || {};
+  const people = Array.isArray(peopleDoc.people) ? peopleDoc.people : [];
+
+  // Refill only fields he has not touched since the last load (unsaved text stays).
+  const ownerValues = {
+    'people-owner-name': owner.name || '',
+    'people-owner-family': owner.publicNotes?.family || '',
+    'people-owner-anyone': owner.publicNotes?.anyone || ''
+  };
+  for (const [id, value] of Object.entries(ownerValues)) {
+    const el = $(id);
+    if (el.value === (lastOwnerLoaded[id] ?? '')) el.value = value;
+  }
+  lastOwnerLoaded = ownerValues;
+
+  $('people-count').textContent = String(people.length);
+  const list = $('people-list');
+  list.innerHTML = '';
+  if (people.length === 0) {
+    list.appendChild(makeEl('div', 'log-item people-empty', 'Chưa có ai. Thêm người đầu tiên ở ô bên trên, Lym sẽ tự xếp chuyện nào được kể với người nhà.'));
+  }
+  for (const p of people) list.appendChild(buildPersonCard(p));
+  renderPeopleSuggestions();
+}
+
+function renderPeopleSuggestions() {
+  const box = $('people-suggestions');
+  const pending = (peopleDoc.relations || []).filter((e) => e.confidence === 'tentative');
+  $('people-suggest-count').textContent = String(pending.length);
+  box.innerHTML = '';
+  if (pending.length === 0) {
+    box.appendChild(makeEl('div', 'log-item people-empty', 'Chưa có gợi ý nào.'));
+    return;
+  }
+  for (const e of pending) {
+    const row = makeEl('div', 'memory-row');
+    row.appendChild(makeEl('span', 'src-badge', SOURCE_LABELS[e.source] || 'gợi ý'));
+    const who = nameOf(peopleDoc, e.from);
+    const line = edgeText(e, e.from, peopleDoc);
+    row.appendChild(makeEl('span', 'people-suggest-text', `${who.charAt(0).toUpperCase()}${who.slice(1)}: ${line.charAt(0).toLowerCase()}${line.slice(1)}`));
+    const yes = makeEl('button', 'memory-btn', 'Đúng');
+    yes.type = 'button';
+    yes.addEventListener('click', async () => {
+      const res = await api.confirmPeopleRelation(e.id);
+      if (!res?.ok) alert(RELATION_ERRORS[res?.reason] || 'Chưa xác nhận được gợi ý này.');
+      refreshPeople();
+    });
+    const no = makeEl('button', 'memory-btn del', 'Sai');
+    no.type = 'button';
+    no.addEventListener('click', async () => {
+      await api.removePeopleRelation(e.id);
+      refreshPeople();
+    });
+    row.append(yes, no);
+    box.appendChild(row);
+  }
+}
+
+function buildPersonCard(p) {
+  const card = makeEl('div', 'person-card');
+  const name = nameOf(peopleDoc, p.id);
+
+  // Head: name, what they are to him, delete.
+  const head = makeEl('div', 'person-head');
+  head.appendChild(makeEl('strong', 'person-name', name));
+  const labelled = (peopleDoc.relations || []).find((e) => e.confidence === 'confirmed' && e.type === 'other' && e.from === p.id && e.to === 'owner');
+  let rel = 'Chưa nối với anh';
+  if (p.relationToOwner && p.relationToOwner.key !== 'acquaintance') rel = `Là ${p.relationToOwner.vi} của anh`;
+  else if (labelled) rel = `Là ${labelled.label || 'người quen'} của anh`;
+  head.appendChild(makeEl('span', 'person-rel', rel));
+  const delBtn = makeEl('button', 'btn-link-danger', 'Xoá');
+  delBtn.type = 'button';
+  delBtn.addEventListener('click', async () => {
+    const ok = window.confirm(`Xoá "${name}" khỏi Người thân? Các quan hệ nối với người này cũng bị xoá, không hoàn tác được.`);
+    if (!ok) return;
+    await api.deletePerson(p.id);
+    peopleNotes.delete(p.id);
+    refreshPeople();
+  });
+  head.appendChild(delBtn);
+  card.appendChild(head);
+
+  // Names.
+  const nameInput = makeInput(p.displayName, { placeholder: 'VD: mẹ anh' });
+  const realInput = makeInput(p.realName, { placeholder: 'VD: Hoa' });
+  const aliasInput = makeInput((p.aliases || []).join(', '), { placeholder: 'VD: mẹ, má, mẹ anh', maxLength: 200 });
+  const names = makeEl('div', 'grid-3');
+  names.append(
+    makeField('Tên gọi', nameInput),
+    makeField('Tên thật (tuỳ chọn)', realInput),
+    makeField('Các cách anh hay gọi (cách nhau bằng dấu phẩy)', aliasInput)
+  );
+  card.appendChild(names);
+
+  const genderSel = makeSelect([['', 'Chưa rõ'], ['f', 'Nữ'], ['m', 'Nam']], p.gender || '');
+  const yearInput = makeInput(Number.isFinite(p.birthYear) ? String(p.birthYear) : '', { type: 'number', placeholder: 'VD: 1968' });
+  yearInput.min = '1900';
+  yearInput.max = '2100';
+  const deceased = makeCheck('Đã mất', p.deceased);
+  const facts = makeEl('div', 'grid-3');
+  facts.append(makeField('Giới tính', genderSel), makeField('Năm sinh (để biết ai lớn hơn)', yearInput), deceased.wrap);
+  card.appendChild(facts);
+
+  // Relations: stored base edges, the "Là … của …" row, derived lines.
+  const relBox = makeEl('div', 'person-section');
+  relBox.appendChild(makeEl('div', 'person-label', 'Quan hệ'));
+  const edges = (peopleDoc.relations || []).filter((e) => e.confidence === 'confirmed' && (e.from === p.id || e.to === p.id));
+  for (const e of edges) {
+    const row = makeEl('div', 'person-edge');
+    row.appendChild(makeEl('span', '', edgeText(e, p.id, peopleDoc)));
+    const rm = makeEl('button', 'memory-btn del', '×');
+    rm.type = 'button';
+    rm.title = 'Bỏ quan hệ này';
+    rm.addEventListener('click', async () => {
+      await api.removePeopleRelation(e.id);
+      refreshPeople();
+    });
+    row.appendChild(rm);
+    relBox.appendChild(row);
+  }
+  const addRow = makeEl('div', 'person-rel-add');
+  const choiceSel = makeSelect(RELATION_CHOICES.map((c) => [c, c]), 'mẹ');
+  const targets = [
+    ['owner', 'anh'],
+    ...(peopleDoc.people || []).filter((x) => x.id !== p.id).map((x) => [x.id, nameOf(peopleDoc, x.id)])
+  ];
+  const targetSel = makeSelect(targets, 'owner');
+  // "bác" with both parents listed: which side (nội = bố, ngoại = mẹ).
+  const sideSel = makeSelect([['', 'bên nào?'], ['nội', 'bên nội (họ bố)'], ['ngoại', 'bên ngoại (họ mẹ)']], '');
+  const syncSide = () => {
+    sideSel.hidden = !needsSide(peopleDoc, p.id, choiceSel.value, targetSel.value);
+    if (sideSel.hidden) sideSel.value = '';
+  };
+  choiceSel.addEventListener('change', syncSide);
+  targetSel.addEventListener('change', syncSide);
+  syncSide();
+  const addBtn = makeEl('button', 'btn-secondary', 'Nối');
+  addBtn.type = 'button';
+  const note = makeEl('div', 'person-note', peopleNotes.get(p.id) || '');
+  addRow.append(makeEl('span', '', 'Là'), choiceSel, makeEl('span', '', 'của'), targetSel, sideSel, addBtn);
+  addBtn.addEventListener('click', async () => {
+    if (addBtn.disabled) return;
+    const choice = choiceSel.value;
+    const target = targetSel.value;
+    const side = sideSel.hidden ? '' : sideSel.value;
+    const edge = relationEdgeFor(peopleDoc, p.id, choice, target, side);
+    const hint = relationNote(peopleDoc, p.id, choice, target, side);
+    peopleNotes.set(p.id, hint);
+    note.textContent = hint;
+    if (!edge) return;
+    addBtn.disabled = true; // one request at a time (a double click must not add twice)
+    try {
+      const g = choiceGender(choice);
+      if (g && !p.gender) await api.savePerson({ id: p.id, gender: g });
+      // An 'other' edge to him gets its address from the label in main (auto, 20.2).
+      const res = await api.addPeopleRelation(edge);
+      if (!res?.ok) {
+        const msg = RELATION_ERRORS[res?.reason] || 'Chưa nối được quan hệ này.';
+        peopleNotes.set(p.id, msg);
+        note.textContent = msg;
+      }
+    } finally {
+      addBtn.disabled = false;
+      refreshPeople();
+    }
+  });
+  relBox.append(addRow, note);
+  const derived = derivedLines(p, peopleDoc);
+  const derivedBox = makeEl('div', 'person-derived');
+  derivedBox.appendChild(makeEl('span', 'person-sublabel', 'Lym hiểu là: '));
+  derivedBox.appendChild(makeEl('span', '', derived.length ? derived.join(' · ') : 'chưa suy ra được gì.'));
+  relBox.appendChild(derivedBox);
+  card.appendChild(relBox);
+
+  // Address: group and pair, prefilled from the relations, editable.
+  const addr = p.address || {};
+  const addrBox = makeEl('div', 'person-section');
+  addrBox.appendChild(makeEl('div', 'person-label', `Xưng hô (${p.addressSetBy === 'owner' ? 'anh đặt' : 'tự điền theo quan hệ'})`));
+  const frameSel = makeSelect(Object.entries(FRAME_LABELS), p.frame || 'stranger');
+  const selfInput = makeInput(addr.self, { placeholder: 'cháu', maxLength: 20 });
+  const otherInput = makeInput(addr.other, { placeholder: 'bác', maxLength: 20 });
+  const addrGrid = makeEl('div', 'grid-3');
+  addrGrid.append(makeField('Nhóm', frameSel), makeField('Lym xưng', selfInput), makeField('Lym gọi người này', otherInput));
+  addrBox.appendChild(addrGrid);
+  if (p.suggested) {
+    const s = p.suggested;
+    addrBox.appendChild(makeEl('div', 'person-note', `Gợi ý theo quan hệ: Lym xưng "${s.self}", gọi "${s.other}" (${FRAME_LABELS[s.frame] || s.frame}).`));
+  }
+  const upgrade = makeCheck('Cho đổi sang con–mẹ khi được mời', addr.allowUpgradeOnInvite);
+  const upSelf = makeInput(addr.upgrade?.self || '', { placeholder: 'con', maxLength: 20 });
+  const upOther = makeInput(addr.upgrade?.other || '', { placeholder: 'mẹ', maxLength: 20 });
+  const upGrid = makeEl('div', 'grid-3');
+  upGrid.append(upgrade.wrap, makeField('Khi được mời, Lym xưng', upSelf), makeField('và gọi', upOther));
+  addrBox.appendChild(upGrid);
+  const remember = makeCheck('Lym được nhớ chuyện của người này', p.consent?.rememberFacts !== false);
+  addrBox.appendChild(remember.wrap);
+  card.appendChild(addrBox);
+
+  // Live preview from the current form values.
+  const preview = makeEl('div', 'person-preview');
+  const drawPreview = () => {
+    const draft = {
+      ...p,
+      frame: frameSel.value,
+      address: { ...addr, self: selfInput.value.trim(), other: otherInput.value.trim() }
+    };
+    const activeCharId = config.activeCharacterId || charactersState.activeCharacterId || '';
+    preview.textContent = `Xem trước: “${previewLine(draft, peopleDoc.owner?.name || '', lymDisplayName(), activeCharId)}”`;
+  };
+  [frameSel, selfInput, otherInput].forEach((el) => el.addEventListener('input', drawPreview));
+  drawPreview();
+  card.appendChild(preview);
+
+  const actions = makeEl('div', 'action-row');
+  const saveBtn = makeEl('button', 'btn-secondary', 'Lưu');
+  saveBtn.type = 'button';
+  const status = makeEl('span', 'status-text');
+  actions.append(saveBtn, status);
+  card.appendChild(actions);
+
+  saveBtn.addEventListener('click', async () => {
+    const year = Number.parseInt(yearInput.value, 10);
+    const upPair = upSelf.value.trim() && upOther.value.trim()
+      ? { self: upSelf.value.trim(), other: upOther.value.trim() }
+      : null;
+    const patch = {
+      id: p.id,
+      displayName: nameInput.value.trim() || p.displayName,
+      realName: realInput.value.trim(),
+      aliases: aliasInput.value.split(/[,\n]/).map((a) => a.trim()).filter(Boolean),
+      gender: genderSel.value,
+      birthYear: Number.isFinite(year) && year >= 1900 && year <= 2100 ? year : null,
+      deceased: deceased.box.checked,
+      consent: { rememberFacts: remember.box.checked },
+      address: { allowUpgradeOnInvite: upgrade.box.checked, upgrade: upPair }
+    };
+    // Touching the group or the pair sets it by hand (addressSetBy 'owner').
+    const self = selfInput.value.trim();
+    const other = otherInput.value.trim();
+    if (frameSel.value !== p.frame || (self && self !== addr.self) || (other && other !== addr.other)) {
+      patch.frame = frameSel.value;
+      patch.address.self = self || addr.self;
+      patch.address.other = other || addr.other;
+    }
+    const res = await api.savePerson(patch);
+    setStatus(status, Boolean(res?.ok), res?.ok ? 'Đã lưu' : 'Chưa lưu được');
+    refreshPeople();
+  });
+
+  return card;
+}
+
+$('btn-people-owner-save')?.addEventListener('click', async () => {
+  const res = await api.setPeopleOwner({
+    name: $('people-owner-name').value.trim(),
+    publicNotes: { family: $('people-owner-family').value.trim(), anyone: $('people-owner-anyone').value.trim() }
+  });
+  setStatus($('people-owner-status'), Boolean(res?.ok), res?.ok ? 'Đã lưu' : 'Chưa lưu được');
+  refreshPeople();
+});
+
+async function addPersonFromInput() {
+  const nameVal = $('people-new-name').value.trim();
+  if (!nameVal) {
+    setStatus($('people-add-status'), false, 'Anh nhập tên gọi trước nhé.');
+    return;
+  }
+  const res = await api.savePerson({ displayName: nameVal });
+  if (res?.ok) {
+    $('people-new-name').value = '';
+    setStatus($('people-add-status'), true, `Đã thêm "${nameVal}". Chọn "Là … của …" trong thẻ để Lym biết cách xưng hô.`);
+  } else {
+    setStatus($('people-add-status'), false, 'Chưa thêm được.');
+  }
+  refreshPeople();
+}
+$('btn-people-add')?.addEventListener('click', addPersonFromInput);
+$('people-new-name')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') addPersonFromInput();
+});
+api.onPeopleUpdated?.(() => refreshPeople());
+
 // Boot
 async function init() {
   await refreshMicrophones();
@@ -2736,6 +3201,7 @@ async function init() {
   renderCharacterCards();
   renderMemory(mem);
   if (mood) renderMoodPanel(mood);
+  refreshPeople();
   refreshTelemetry();
   refreshModelStatus();
   refreshUsageSummary();
