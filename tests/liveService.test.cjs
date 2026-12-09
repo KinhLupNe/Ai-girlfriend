@@ -106,3 +106,29 @@ test('2.2L: Live tắt bắt lời chuyển bằng giọng (audienceVoiceSwitch 
   assert.equal(mgr._audienceSwitchIn('hôm qua anh nói chuyện với mẹ anh'), null);
   assert.equal(mgr._audienceSwitchIn('em chào mẹ anh đi').type, 'switch');
 });
+
+test('F4: câu gõ trong Live có lời chuyển thì chuyển dù tắt bắt lời chuyển bằng giọng, không gửi cho Live', () => {
+  const live = require('../electron/services/liveService.cjs');
+  const mgr = new live.LiveSessionManager();
+  const events = [];
+  const sent = [];
+  mgr.configureCallbacks({
+    onEvent: (e) => events.push(e),
+    addresseeContext: () => ({ resolveAlias: (t) => (/^mẹ( anh)?$/i.test(String(t).trim()) ? 'p_me' : null), presentIds: [] })
+  });
+  mgr.activeCfg = { audienceVoiceSwitch: false };
+  mgr.session = { sendRealtimeInput: (x) => sent.push(x) };
+  mgr.status = 'connected';
+  const r = mgr.sendText('em chào mẹ anh đi');
+  assert.equal(r.ok, true);
+  const sw = events.find((e) => e.type === 'audience_switch');
+  assert.ok(sw, JSON.stringify(events.map((e) => e.type)));
+  assert.equal(sw.personId, 'p_me');
+  assert.equal(sw.typed, true);
+  assert.deepEqual(sent, [], 'Live không được trả lời câu này bằng trí nhớ riêng');
+  // A normal typed line still goes to Live.
+  assert.equal(mgr.sendText('hôm nay em thế nào').ok, true);
+  assert.equal(sent.length, 1);
+  // Voice lines still follow the toggle.
+  assert.equal(mgr._audienceSwitchIn('em chào mẹ anh đi'), null);
+});

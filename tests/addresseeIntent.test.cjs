@@ -462,3 +462,40 @@ test('fix3-3: owner greetings with time words or pet names are not a switch', ()
   assert.equal(r.type, 'switch');
   assert.equal(r.personId, P.mom.id);
 });
+
+// ---- final review fix wave ----
+
+test('F3: lời trả khi không ai có mặt không nuốt lời chuyển trong cùng câu', () => {
+  const r = detect('mẹ anh về rồi nói chuyện với bố anh');
+  assert.equal(r.type, 'switch', JSON.stringify(r));
+  assert.equal(r.personId, P.dad.id);
+  // Mom is on the line: a switch to dad still wins (fix2).
+  const r2 = detect('mẹ anh về rồi nói chuyện với bố anh', [P.mom.id]);
+  assert.equal(r2.type, 'switch', JSON.stringify(r2));
+  assert.equal(r2.personId, P.dad.id);
+  // Nobody present: "mẹ anh về rồi, em chào mẹ đi" means she just came home.
+  const r3 = detect('mẹ anh về rồi, em chào mẹ đi');
+  assert.equal(r3.type, 'switch', JSON.stringify(r3));
+  assert.equal(r3.personId, P.mom.id);
+  // She is on the line and leaving: still a goodbye.
+  assert.equal(detect('xong rồi em. thôi em chào mẹ đi', [P.mom.id]).type, 'handback');
+  assert.equal(detect('mẹ anh về rồi', [P.mom.id]).type, 'handback');
+});
+
+test('F5: "<việc> cho <người> nghe" và "có khách, em chào đi" là lời chuyển (low)', () => {
+  for (const [text, kin] of [['em hát cho mẹ anh nghe đi', 'mẹ'], ['hát cho mẹ nghe đi em', 'mẹ'], ['em đọc thơ cho bố anh nghe nhé', 'bố']]) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.kinWord, kin, text);
+  }
+  for (const text of ['có khách tới nhà, em chào đi', 'có khách, em chào đi', 'nhà có khách em chào đi']) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.personId, null, text);
+    assert.equal(r.confidence, 'low', text);
+  }
+  // Narration and the owner's own singing are not a switch.
+  for (const text of ['hôm qua anh hát cho mẹ nghe', 'anh hay hát cho mẹ nghe lắm', 'em hát anh nghe đi']) {
+    assert.equal(detect(text).type, 'none', `${text} ${JSON.stringify(detect(text))}`);
+  }
+});

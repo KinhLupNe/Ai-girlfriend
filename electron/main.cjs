@@ -592,7 +592,9 @@ function audienceForTurn(payload = {}, cfg = {}) {
     return { state: res.turnState || state, speaker: res.speaker, doc };
   } catch {
     telemetry.recordEvent('audience', 'lỗi xác định người nghe', 'warn');
-    return { state, speaker: state.mode === 'solo' ? 'owner' : 'guest', doc: null };
+    // Voice: this turn only goes to an unknown guest (not saved); typed: unchanged.
+    const fallback = audienceState.turnAudienceOnError(state, { inputSource: payload.inputSource, now: Date.now() });
+    return { state: fallback.state, speaker: fallback.speaker, doc: null };
   }
 }
 
@@ -655,7 +657,7 @@ async function handleLiveAudienceSwitch(evt = {}) {
     if (!text) return;
     pendingLiveSwitch = { text, at: Date.now() };
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('chat:external-send', { text, inputSource: 'voice', fromLive: true });
+      mainWindow.webContents.send('chat:external-send', { text, inputSource: evt.typed ? 'typed' : 'voice', fromLive: true });
     }
   } catch {
     // the state is already restricted or Live is gone; nothing else to do

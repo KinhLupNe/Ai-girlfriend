@@ -343,6 +343,33 @@ function resolveTurnAudience({ text = '', inputSource, state, doc, cfg, now } = 
   };
 }
 
+/**
+ * The audience for one turn when reading the line failed (final review I4). A spoken
+ * line may have been a switch nobody could read: this turn goes to an unknown guest
+ * with no history (closed side). Not saved: the stored state is untouched. A typed line
+ * is his: the current state stays.
+ * @returns {{ state: object, speaker: string }}
+ */
+function turnAudienceOnError(state, { inputSource, now } = {}) {
+  const at = fin(now) ? now : Date.now();
+  const cur = sanitize(state, at);
+  if (inputSource === 'typed') return { state: cur, speaker: OWNER };
+  const others = cur.present.filter((id) => id !== OWNER);
+  if (!others.includes(STRANGER)) others.push(STRANGER);
+  return {
+    state: {
+      mode: 'guest',
+      personId: null,
+      present: [OWNER, ...others],
+      since: at,
+      lastTurnAt: cur.lastTurnAt,
+      segmentStartTs: Math.max(at, cur.lastTurnAt + 1),
+      expectNext: null
+    },
+    speaker: 'guest'
+  };
+}
+
 // HUD line when a guest asks to be called mẹ/bố but he has not allowed it yet (9.5).
 function inviteNotice(displayName, word) {
   const who = String(displayName || '').trim() || 'Người đó';
@@ -380,6 +407,7 @@ module.exports = {
   nextAudience,
   createAudienceStore,
   resolveTurnAudience,
+  turnAudienceOnError,
   inviteNotice,
   liveConnectBlock,
   audienceTransition,

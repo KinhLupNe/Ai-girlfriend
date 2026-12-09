@@ -688,8 +688,9 @@ class LiveSessionManager {
   // 2.2L (design 14, first stage): Live does not talk to guests. A switch in his
   // spoken line ("em chào mẹ anh đi") is handed to main, which ends Live and
   // resends the line through the guarded chat path. Returns the intent or null.
-  _audienceSwitchIn(text) {
-    if (this.activeCfg?.audienceVoiceSwitch === false) return null;
+  // A typed line (sendText) is checked whatever the voice toggle says (F4).
+  _audienceSwitchIn(text, { typed = false } = {}) {
+    if (!typed && this.activeCfg?.audienceVoiceSwitch === false) return null;
     try {
       const ctx = this.callbacks.addresseeContext?.() || {};
       const intent = detectAddresseeIntent(text, ctx);
@@ -902,6 +903,13 @@ class LiveSessionManager {
     if (!clean) return { ok: false, error: 'Nội dung tin nhắn trống.' };
     if (!this.session || this.status !== 'connected') {
       return { ok: false, error: 'Live Mode chưa kết nối.' };
+    }
+    // A typed switch never reaches Live (it would answer with his private memory):
+    // main ends Live and resends the line through the guarded chat path.
+    const switchIntent = this._audienceSwitchIn(clean, { typed: true });
+    if (switchIntent) {
+      this._emit({ type: 'audience_switch', personId: switchIntent.personId || null, text: clean, typed: true });
+      return { ok: true, switched: true };
     }
     try {
       this.currentInputTranscript = clean;

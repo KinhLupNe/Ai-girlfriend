@@ -148,3 +148,30 @@ test('U1: sự kiện gõ của anh không mở khoá khi chưa có lời chào 
   const t2 = nextAudience(sh, { type: 'speaker', who: 'owner', typed: true, at: T0 + 2000 }, { ownerLikePresent: false, now: T0 + 2000 });
   assert.equal(t2.mode, 'shared');
 });
+
+// ---- I4: an error while reading the line ----
+
+test('I4: lỗi khi xác định người nghe — câu nói: lượt này là khách lạ (không lưu); câu gõ: giữ trạng thái', () => {
+  const { turnAudienceOnError } = require('../electron/services/audienceState.cjs');
+  const at = T0 + 5 * MIN;
+  const v = turnAudienceOnError(SOLO, { inputSource: 'voice', now: at });
+  assert.equal(v.state.mode, 'guest');
+  assert.equal(v.state.personId, null);
+  assert.ok(v.state.present.includes('stranger'));
+  assert.ok(v.state.segmentStartTs >= at, 'no earlier history in this turn');
+  assert.equal(v.speaker, 'guest');
+  // Missing source is the closed side, like a voice line.
+  assert.equal(turnAudienceOnError(SOLO, { now: at }).state.mode, 'guest');
+  // A restricted state keeps everyone present and stays closed.
+  const g = guestMom();
+  const vg = turnAudienceOnError(g, { inputSource: 'voice', now: at });
+  assert.equal(vg.state.mode, 'guest');
+  assert.ok(vg.state.present.includes('p_me') && vg.state.present.includes('stranger'));
+  // Typed: keep the current state, the line is his.
+  const t = turnAudienceOnError(SOLO, { inputSource: 'typed', now: at });
+  assert.deepEqual(t.state, SOLO);
+  assert.equal(t.speaker, 'owner');
+  assert.equal(turnAudienceOnError(g, { inputSource: 'typed', now: at }).state.mode, 'guest');
+  // Junk never throws and stays closed.
+  assert.equal(turnAudienceOnError(null, { inputSource: 'voice', now: NaN }).state.mode, 'guest');
+});

@@ -64,7 +64,7 @@ const KIN = phrases([
   'bác trai', 'bác gái', 'ông nội', 'ông ngoại', 'bà nội', 'bà ngoại',
   'đồng nghiệp', 'hàng xóm', 'mọi người', 'cả nhà',
   'mẹ', 'má', 'mạ', 'bố', 'ba', 'cha', 'tía', 'ông', 'bà', 'bác', 'chú', 'cô', 'dì',
-  'cậu', 'mợ', 'thím', 'dượng', 'chị', 'bạn', 'sếp', 'cháu'
+  'cậu', 'mợ', 'thím', 'dượng', 'chị', 'bạn', 'sếp', 'cháu', 'khách'
 ]);
 
 // Verbs that need "với/cho" before their target ("nói chuyện với mẹ").
@@ -359,6 +359,28 @@ function detectPhone(sent, ctx) {
   return null;
 }
 
+// "mẹ cúp máy rồi", "mẹ anh về rồi": { i, end, kinWord } with `end` the index after the
+// clause (what follows may hold a command of its own), or null.
+function leftClause(sent) {
+  const { toks } = sent;
+  for (let i = 0; i < toks.length; i++) {
+    const kin = kinAt(toks, i);
+    if (!kin) continue;
+    let k = i + kin.len;
+    const poss = is(toks[k], 'anh');
+    if (poss) k++;
+    const hung = matchAt(toks, k, phrases(['cúp máy', 'tắt máy', 'dập máy']));
+    if (hung) {
+      let end = k + hung.len;
+      if (is(toks[end], 'rồi')) end++;
+      return { i, end, kinWord: kin.word };
+    }
+    const go = poss && matchAt(toks, k, phrases(['ra ngoài', 'đi ra', 'đi', 'về']));
+    if (go && is(toks[k + go.len], 'rồi')) return { i, end: k + go.len + 1, kinWord: kin.word };
+  }
+  return null;
+}
+
 function detectHandback(sent, ctx) {
   const { toks } = sent;
   const n = toks.length;
@@ -397,19 +419,8 @@ function detectHandback(sent, ctx) {
     }
   }
   // "mẹ cúp máy rồi", "mẹ anh về rồi"
-  for (let i = 0; i < n; i++) {
-    const kin = kinAt(toks, i);
-    if (!kin) continue;
-    let k = i + kin.len;
-    const poss = is(toks[k], 'anh');
-    if (poss) k++;
-    const hung = matchAt(toks, k, phrases(['cúp máy', 'tắt máy', 'dập máy']));
-    const left = poss && matchAt(toks, k, phrases(['ra ngoài', 'đi ra', 'đi', 'về']))
-      && is(toks[k + (matchAt(toks, k, phrases(['ra ngoài', 'đi ra'])) ? 2 : 1)], 'rồi');
-    if (hung || left) {
-      return result('handback', aliasAt(sent, i, ctx.resolve) || guest, kin.word);
-    }
-  }
+  const left = leftClause(sent);
+  if (left) return result('handback', aliasAt(sent, left.i, ctx.resolve) || guest, left.kinWord);
   // "em chào tạm biệt bác đi", "tạm biệt mẹ đi em"
   const tb = findPhrase(toks, phrases(['tạm biệt']));
   if (tb) {
@@ -484,6 +495,23 @@ function detectSwitch(sent, ctx) {
     out.push(result('switch', t.personId, t.kinWord, t.personId && !weak ? 'high' : 'low'));
   }
   if (out.length) return out;
+
+  // "em hát cho mẹ anh nghe đi", "đọc thơ cho bố nghe nhé em": Lym performs for someone (F5).
+  // Lym must be named ("em"/"Lym") and the owner must not be the subject ("anh hát cho mẹ nghe").
+  const s0 = skipFillers(toks);
+  const lymNamed = toks.some((w, j) => (w === 'em' || w === 'lym') && !isAny(toks[j + 1], EM_KIN_TAIL));
+  if (lymNamed && toks[s0] !== 'anh') {
+    for (let i = 1; i < toks.length; i++) {
+      if (!is(toks[i], 'cho')) continue;
+      const t = targetAt(sent, i + 1, ctx.resolve, false);
+      if (!t) continue;
+      const span = aliasSpan(sent, i + 1, ctx.resolve);
+      const kin = kinAt(toks, i + 1);
+      let k = i + 1 + Math.max(span ? span.len : 1, kin ? kin.len : 1);
+      if (is(toks[k], 'anh')) k++;
+      if (is(toks[k], 'nghe')) return [result('switch', t.personId, t.kinWord, 'low')];
+    }
+  }
 
   // D: introduction anywhere: "đây là mẹ anh", "giới thiệu với em, đây là bạn anh"
   const intro = findPhrase(toks, phrases(['đây là', 'này là', 'giới thiệu với em', 'giới thiệu em với']));
@@ -561,11 +589,19 @@ function detectAddresseeIntent(text, opts = {}) {
     const hb = fw ? null : detectHandback(sent, ctx);
     if (hb) found.push(hb);
     found.push(...detectSwitch(sent, ctx));
+    // "mẹ anh về rồi nói chuyện với bố anh": the words after the leaving clause
+    // are a command of their own.
+    const left = leftClause(sent);
+    if (left && left.end < sent.toks.length) {
+      found.push(...detectSwitch({ orig: sent.orig.slice(left.end), toks: sent.toks.slice(left.end) }, ctx));
+    }
   }
   if (!found.length) return NONE();
   // A switch to someone other than the one leaving wins ("mẹ cúp máy rồi, em chào bố anh đi"):
   // missing it would leave Lym talking to a new guest as if nobody new were there.
-  const leaving = found.filter((r) => r.type === 'handback' || r.type === 'farewell');
+  // Nobody on the line cannot leave: "mẹ anh về rồi" then means she just came home (F3).
+  const onLine = (r) => ctx.presentIds.length > 0 && (!r.personId || ctx.presentIds.includes(r.personId));
+  const leaving = found.filter((r) => (r.type === 'handback' || r.type === 'farewell') && onLine(r));
   const isLeaving = (r) => leaving.some((l) => (r.personId && l.personId === r.personId)
     || (!r.personId && r.kinWord && l.kinWord === r.kinWord));
   const switches = found.filter((r) => r.type === 'switch' && !isLeaving(r));
