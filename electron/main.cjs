@@ -519,6 +519,8 @@ function getAudienceStore(cfg = loadEffectiveConfig()) {
 function noteAudience(prev, next) {
   const t = audienceState.audienceTransition(prev, next);
   if (t.changed) {
+    // The HUD window hosts the always-on label; make sure it exists while restricted.
+    if (next.mode !== 'solo' && (!hudWindow || hudWindow.isDestroyed())) createHudWindow();
     broadcastToWindows('audience:changed', next);
     telemetry.recordEvent('audience', `người nghe: ${prev?.mode || '?'} → ${next.mode}`, 'info');
     if (next.mode !== 'solo' && liveService.getStatus().status !== 'disconnected') {

@@ -871,7 +871,11 @@ async function openAudiencePicker() {
     b.type = 'button';
     b.textContent = p.displayName || 'Người thân';
     b.addEventListener('click', async () => {
-      applyAudience(await api.audienceSet({ personId: p.id }));
+      try {
+        applyAudience(await api.audienceSet({ personId: p.id }));
+      } catch {
+        closeAudiencePicker();
+      }
     });
     audiencePickerList.appendChild(b);
   }
@@ -882,7 +886,11 @@ async function openAudiencePicker() {
 audienceLabelEl.addEventListener('click', openAudiencePicker);
 audiencePickerBtn.addEventListener('click', openAudiencePicker);
 audienceSoloBtn.addEventListener('click', async () => {
-  applyAudience(await api.audienceSet({ solo: true }));
+  try {
+    applyAudience(await api.audienceSet({ solo: true }));
+  } catch {
+    closeAudiencePicker();
+  }
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('#audience-picker, #chat-audience-label, #btn-audience-picker')) return;
