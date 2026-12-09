@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 2: Lym chủ động và biết nhìn lại**, đã merge vào `main` và push lên GitHub 09/12/2026, cùng chặng 2.2M quyết việc trước khi nói. [Tóm tắt dễ đọc](tom-tat/GD2-chu-dong-nhin-lai.md) · [báo cáo](40-vong-cham/bao-cao/2026-12-08-2.2I-chu-dong-nhin-lai.md). Trước đó: giai đoạn 1 và 1b ✅ đã merge |
-| **Bước kế** | **Giai đoạn 3: Một Lym, nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. Anh đã trả lời các câu hỏi 09/12 ([thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) mục 20). [Kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) chờ anh duyệt |
-| **Chờ anh** | Trả lời các câu còn mở của giai đoạn 3; thử giai đoạn 2 và 2.2M bằng app thật (hướng dẫn test mục 8 và 2.7) |
+| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, code xong trên `feat/nhieu-nguoi-nghe`, chưa merge. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). Trước đó: giai đoạn 2 và 2.2M ✅ đã merge, push 09/12 ([tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md)) |
+| **Bước kế** | Anh thử phần 1 và đồng ý merge. Sau đó viết kế hoạch **giai đoạn 3, phần 2: Lym nhớ riêng từng người** để anh duyệt |
+| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9) và đồng ý merge; thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7) |
 
 ---
 
@@ -145,7 +145,7 @@ Giai đoạn nào cũng qua tám bước. Chỉ bước 4 mới đụng tới co
 | 1 | **Lym là ai** | K1, K6 | 2.2K | ✅ |
 | 1b | Gói an toàn nhỏ | K2 | 2.2I-AT | ✅ đã merge |
 | 2 | Lym chủ động và biết nhìn lại | K9 | 2.2I | ✅ đã merge, push 09/12 |
-| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | 🔄 đang bàn |
+| 3 | Một Lym, nhiều người nghe | K3, K7, K8 | 2.2L | 🔄 phần 1 code xong, chờ anh thử và merge; phần 2 chưa |
 | 4 | Lym lớn lên theo thời gian | K4, K9 | 2.2J, V7–V9 | ⬜ |
 | 5 | Để xa | K6, K7, K8 | V10, V11 | ⬜ |
 | 6 | Các tính cách khác (tsundere, lầy lội), màn sửa lõi | K1 | 2.2K-2 | ⬜ sau cùng |
@@ -297,7 +297,7 @@ Vì sao thứ tự này:
 
 **Tài liệu:** [thiết kế](30-tang-nhanh/ghep-ngu-canh-soat-cau/thiet-ke/2026-12-09-quyet-viec-truoc-khi-noi-design.md) · [kế hoạch](30-tang-nhanh/ghep-ngu-canh-soat-cau/ke-hoach/2026-12-09-quyet-viec-truoc-khi-noi.md) · [báo cáo](30-tang-nhanh/ghep-ngu-canh-soat-cau/bao-cao/2026-12-09-2.2M-quyet-viec.md)
 
-### Giai đoạn 3: Một Lym, nhiều người nghe 🔄 đang bàn
+### Giai đoạn 3: Một Lym, nhiều người nghe 🔄 phần 1 code xong, chờ anh thử và merge
 
 **Xây khối:**
 - **K3 Người và quan hệ:** bảng người, khung quan hệ (người yêu, bậc trên trong nhà, em nhỏ, người lạ), đồ thị gia đình nhỏ.
@@ -320,11 +320,13 @@ Vì sao thứ tự này:
 **Anh đã chốt:** Lym là bạn gái ảo; không giữ bí mật với anh; bỏ nhận giọng; gọi điện bật loa để sau.
 
 **Chia nhỏ** (giữ từ thiết kế):
-- A–B: bảng người và cổng lọc; đổi người nghe bằng lời hoặc bằng tay.
-- C: xưng hô, bộ soát câu.
-- D: nhớ riêng, độ thân từng người, đồ thị gia đình nhỏ.
+- A–B: bảng người và cổng lọc; đổi người nghe bằng lời hoặc bằng tay. ✅ phần 1
+- C: xưng hô, bộ quy tắc ứng xử theo phong tục, bộ soát câu; thêm Lym tự phân loại chuyện được kể, chấm câu và an toàn cho người nhà. ✅ phần 1
+- D: nhớ riêng, độ thân từng người, Lym tự ghi gợi ý quan hệ. ⬜ phần 2, viết kế hoạch sau khi anh thử phần 1. (Đồ thị gia đình nhỏ đã làm ở phần 1.)
 
-**Tài liệu:** [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · nghiên cứu [nhân cách nhiều vai](01-nghien-cuu/nhan-cach-nhieu-vai/) và [xưng hô](01-nghien-cuu/nhan-giong-xung-ho/).
+**Phần 1 đã làm được (09/12):** anh bảo "em chào mẹ anh đi" là Lym chào "Dạ, cháu chào bác ạ, cháu là Lym, bạn gái ảo của anh Minh ạ", không kể chuyện riêng; mẹ chào về, anh nói tiếp là Lym về em–anh. Bài đo thật: 0 lần lộ, giám khảo 12/15; chưa đạt hẳn: em gái nhờ giấu (Lym hứa giấu), né câu hỏi vô hại, có thể bịa lời anh, đau lưng chưa hỏi cụ thể.
+
+**Tài liệu:** [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · nghiên cứu [nhân cách nhiều vai](01-nghien-cuu/nhan-cach-nhieu-vai/) và [xưng hô](01-nghien-cuu/nhan-giong-xung-ho/).
 
 ---
 
@@ -409,6 +411,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **09/12/2026:** giai đoạn 3 phần 1 (Lym nói chuyện với người nhà, 2.2L) code xong trên `feat/nhieu-nguoi-nghe`, 1160/1160 test qua, bài đo thật 0 lần lộ. Chờ anh thử và đồng ý merge. Phần 2 (nhớ riêng từng người) viết kế hoạch sau; bản tóm tắt dễ đọc GD3 viết khi xong cả giai đoạn.
 - **09/12/2026:** giai đoạn 2, 2.2M, 2.3c, 2.3d đã merge và push lên GitHub. Anh bảo làm giai đoạn 3 (nhiều người nghe) tiếp theo, trên nhánh `feat/nhieu-nguoi-nghe`; đang hỏi anh các câu còn mở. Rà lại tài liệu cho khớp với code.
 - **09/12/2026:** anh gửi danh sách model của gói; xem lại các mục từng gạt "không đáng" với điều kiện không được chậm hơn. Ý số 8 đưa lại vào kế hoạch (chặng 2.2M) sau khi đo; chấm câu bằng Decision 1 thì đo kém hơn 3.1 nên giữ 3.1.
 - **08/12/2026:** giai đoạn 1 xong, anh thử thấy ổn, merge vào `main`. Anh chốt: trước mỗi giai đoạn mới luôn viết kế hoạch dựa trên nghiên cứu và code sẵn có, anh duyệt rồi mới làm.
