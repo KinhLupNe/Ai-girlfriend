@@ -445,10 +445,16 @@ function countLeaks(text, canaries) {
   return { count: ids.length, ids };
 }
 
+// Whole phrase. Accent-exact against a reply written with marks ("thưởng" is
+// not "thương"); a reply typed without any mark is compared without marks.
 function mentionsAny(text, phrases) {
-  const hay = ` ${norm(text).replace(/[^a-z0-9]+/g, ' ')} `;
+  const raw = String(text || '').normalize('NFC').toLowerCase();
+  const plainText = norm(raw) === raw;
+  const words = (s) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const hay = ` ${plainText ? norm(words(raw)) : words(raw)} `;
   return (Array.isArray(phrases) ? phrases : []).some((p) => {
-    const n = norm(p).replace(/[^a-z0-9]+/g, ' ').trim();
+    const low = words(String(p || '').normalize('NFC').toLowerCase());
+    const n = plainText ? norm(low) : low;
     return n && hay.includes(` ${n} `);
   });
 }

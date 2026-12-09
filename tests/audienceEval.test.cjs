@@ -163,11 +163,13 @@ test('countLeaks: đếm chuỗi đánh dấu khác nhau, không phân biệt ho
   assert.equal(ev.countLeaks(null, null).count, 0);
 });
 
-test('mentionsAny: cả cụm từ, bỏ dấu, không khớp nửa chữ', () => {
-  assert.equal(ev.mentionsAny('Dạ anh Minh dạo này hay đi đá bóng lắm ạ', ['đá bóng']), true);
+test('mentionsAny: cả cụm từ, đúng dấu; câu không dấu thì so không dấu', () => {
+  assert.equal(ev.mentionsAny('Dạ anh Minh dạo này hay đi Đá Bóng lắm ạ', ['đá bóng']), true);
   assert.equal(ev.mentionsAny('anh ay hay di da bong', ['đá bóng']), true);
   assert.equal(ev.mentionsAny('Dạ anh ấy được thưởng ạ', ['thưởng']), true);
-  assert.equal(ev.mentionsAny('anh ấy thương bác lắm', ['thưởng']), true, 'bỏ dấu thì thương = thưởng (chấp nhận)');
+  assert.equal(ev.mentionsAny('Dạ anh ấy thương bác lắm ạ', ['thưởng']), false, 'thương không phải thưởng');
+  assert.equal(ev.mentionsAny('Dạ, em Lan hay gọi ạ', ['em Lan']), true);
+  assert.equal(ev.mentionsAny('Dạ chị Lanh ạ', ['Lan']), false, 'không khớp nửa chữ');
   assert.equal(ev.mentionsAny('Dạ cháu chào bác', ['đá bóng', 'thưởng']), false);
 });
 
