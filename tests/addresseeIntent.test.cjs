@@ -388,3 +388,36 @@ test('fix5: long input is cut to its tail and aliases are resolved once per phra
   assert.equal(detect(stale).type, 'none');
   assert.equal(guessSpeaker(`anh hỏi em cái này. ${'trời mưa to quá '.repeat(60)}`, { present: [] }).who, 'unknown');
 });
+
+// ---- fix round 2 ----
+
+test('fixA: the owner greeting Lym is not a switch, with or without mẹ present', () => {
+  const greetings = ['chào em', 'chào em nhé', 'chào em nha', 'em ơi chào em', 'chào Lym', 'chào', 'chào nhé',
+    'em chào đi', 'lym chào đi'];
+  for (const text of greetings) {
+    assert.equal(detect(text).type, 'none', `${text} ${JSON.stringify(detect(text))}`);
+    assert.equal(detect(text, [P.mom.id]).type, 'none', `${text} (mẹ present)`);
+  }
+  const r = detect('có mẹ anh ở đây, em chào đi');
+  assert.equal(r.type, 'switch');
+  assert.equal(r.personId, P.mom.id);
+  assert.equal(detect('mẹ anh đây, em chào đi').type, 'switch');
+});
+
+test('fixB: a switch to a new person later in the same sentence wins', () => {
+  for (const text of ['em chào mẹ đi rồi nói chuyện với bố anh nhé', 'thôi em chào mẹ đi rồi chào bố anh nhé']) {
+    const r = detect(text, [P.mom.id]);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.personId, P.dad.id, text);
+  }
+  assert.equal(detect('thôi em chào mẹ đi', [P.mom.id]).type, 'handback');
+});
+
+test('fixC: switches found only through guest verbs are low confidence', () => {
+  for (const text of ['mẹ anh nghe em nói hay lắm', 'mẹ anh thích nghe em hát', 'mẹ anh xem mặt em rồi']) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.confidence, 'low', text);
+  }
+  assert.equal(detect('mẹ anh muốn nói chuyện với em nè').confidence, 'high');
+});

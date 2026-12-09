@@ -94,7 +94,7 @@ const NOT_PERSON = [
   'anh', 'em', 'mình', 'tôi', 'tao', 'ai', 'gì', 'cái', 'đi', 'nhé', 'nha', 'nhá', 'nhe', 'đã',
   'lại', 'xong', 'thử', 'tạm', 'nữa', 'chút', 'đây', 'này', 'thế', 'vậy', 'đó', 'ạ', 'luôn',
   'hộ', 'giùm', 'giúp', 'nghe', 'biết', 'xem', 'là', 'rằng', 'về', 'được', 'không', 'chưa',
-  'rồi', 'cả', 'hết', 'mấy', 'vài', 'một', 'câu', 'chuyện', 'với', 'cho', 'nào', 'ra', 'vào'
+  'rồi', 'cả', 'hết', 'mấy', 'vài', 'một', 'câu', 'chuyện', 'với', 'cho', 'nào', 'ra', 'vào', 'lym'
 ];
 // Titles that may stand before a name ("anh Hùng").
 const TITLES = ['anh', 'chị', 'em', 'cô', 'chú', 'bác', 'ông', 'bà', 'dì', 'cậu'];
@@ -238,7 +238,11 @@ function hasMarker(toks) {
   return !!findPhrase(toks, MARKERS);
 }
 
+// Words that join two commands in one sentence.
+const LINKS = ['rồi', 'xong', 'và', 'sau'];
+
 // Verb occurrences with "em"/"Lym" as their subject, or a bare imperative at clause start.
+// `seg` is where the verb's own sub-clause starts (after the last connector).
 function commandVerbs(sent) {
   const { toks } = sent;
   const start = skipFillers(toks);
@@ -250,8 +254,12 @@ function commandVerbs(sent) {
     while (j >= 0 && isAny(toks[j], EM_ADVERBS) && j > 0) j--;
     const emSubject = j >= 0 && (toks[j] === 'em' || toks[j] === 'lym')
       && !isAny(toks[j + 1], EM_KIN_TAIL);
-    const atStart = i === start;
-    if (emSubject || atStart) out.push({ i, verb: v.word, len: v.len, emSubject });
+    // A connector starts a new command: "em chào mẹ đi rồi chào bố anh nhé".
+    const afterLink = i > 0 && isAny(toks[i - 1], LINKS);
+    const atStart = i === start || afterLink;
+    let seg = 0;
+    for (let x = i - 1; x >= 0; x--) if (isAny(toks[x], LINKS)) { seg = x + 1; break; }
+    if (emSubject || atStart) out.push({ i, verb: v.word, len: v.len, emSubject, seg });
   }
   return out;
 }
@@ -313,6 +321,8 @@ function detectFarewell(sent) {
 
 // "đưa/trả (lại) máy|điện thoại (lại) (cho X)": back to the owner is a handback,
 // to anyone else (kin word, alias, capitalized name) is a switch.
+// What may follow an object-less "chào" (never em/lym: "chào em" is the owner greeting Lym).
+const GREET_TAIL = ['đi', 'nhé', 'nha', 'nhá', 'nhe', 'đã', 'luôn', 'nào', 'thôi', 'rồi', 'lại', 'ạ', 'một', 'câu', 'cái'];
 const PHONE_PARTICLES = ['đi', 'nhé', 'nha', 'nhá', 'nhe', 'đây', 'đã', 'luôn', 'nào', 'thôi', 'em', 'lym', 'rồi', 'lại'];
 function detectPhone(sent, ctx) {
   const { toks } = sent;
@@ -417,15 +427,17 @@ function nearestPerson(sent, ctx, i) {
   return best ? { personId: best.personId, kinWord: best.kinWord } : null;
 }
 
+// Every switch (or goodbye-handback) the sentence holds, in order: the caller picks.
 function detectSwitch(sent, ctx) {
   const { toks } = sent;
   const cmds = commandVerbs(sent);
+  const out = [];
   // Narration without "em" as the subject is never a switch (design 9.3).
-  if (hasMarker(toks) && !cmds.some((c) => c.emSubject)) return null;
+  if (hasMarker(toks) && !cmds.some((c) => c.emSubject)) return out;
 
   // "đưa máy cho mẹ nói chuyện với em nhé"
   const phone = detectPhone(sent, ctx);
-  if (phone && phone.type === 'switch') return phone;
+  if (phone && phone.type === 'switch') out.push(phone);
 
   // A/B: "em chào mẹ anh đi", "nói với bố vài câu đi em"
   for (const c of cmds) {
@@ -443,22 +455,25 @@ function detectSwitch(sent, ctx) {
     }
     let t = targetAt(sent, k, ctx.resolve, withVerb || UNKNOWN_OBJ_OK.has(c.verb));
     let weak = false;
-    // "có mẹ anh ở đây, em chào đi": a greeting with no object greets the nearest person named.
+    // "có mẹ anh ở đây, em chào đi": a greeting with no object greets the nearest person
+    // named in the sentence. "chào em", "chào Lym", "em chào đi" alone name nobody: no switch.
     if (!t && (c.verb === 'chào' || c.verb === 'chào hỏi')
-      && toks.slice(k).every((w) => isAny(w, PHONE_PARTICLES.concat(['ạ', 'một', 'câu', 'cái'])))) {
-      t = nearestPerson(sent, ctx, c.i) || { personId: null, kinWord: null };
+      && toks.slice(k).every((w) => isAny(w, GREET_TAIL))) {
+      t = nearestPerson(sent, ctx, c.i);
       weak = true;
     }
     if (!t) continue;
-    const isGoodbye = (c.verb === 'chào' || c.verb === 'chào hỏi')
-      && (toks.slice(0, c.i).some((w) => is(w, 'thôi'))
-        || (t.personId && Array.isArray(ctx.presentIds) && ctx.presentIds.includes(t.personId)));
+    const isChao = c.verb === 'chào' || c.verb === 'chào hỏi';
+    const sure = toks.slice(c.seg, c.i).some((w) => is(w, 'thôi'));
+    const isGoodbye = isChao
+      && (sure || (t.personId && Array.isArray(ctx.presentIds) && ctx.presentIds.includes(t.personId)));
     if (isGoodbye) {
-      const sure = toks.slice(0, c.i).some((w) => is(w, 'thôi'));
-      return result('handback', t.personId || soleGuest(ctx.presentIds), t.kinWord, sure ? 'high' : 'low');
+      out.push(result('handback', t.personId || soleGuest(ctx.presentIds), t.kinWord, sure ? 'high' : 'low'));
+      continue;
     }
-    return result('switch', t.personId, t.kinWord, t.personId && !weak ? 'high' : 'low');
+    out.push(result('switch', t.personId, t.kinWord, t.personId && !weak ? 'high' : 'low'));
   }
+  if (out.length) return out;
 
   // D: introduction anywhere: "đây là mẹ anh", "giới thiệu với em, đây là bạn anh"
   const intro = findPhrase(toks, phrases(['đây là', 'này là', 'giới thiệu với em', 'giới thiệu em với']));
@@ -466,7 +481,7 @@ function detectSwitch(sent, ctx) {
     let k = intro.i + intro.len;
     if (matchAt(toks, k, phrases(['đây là']))) k += 2;
     const t = targetAt(sent, k, ctx.resolve, false);
-    if (t) return result('switch', t.personId, t.kinWord, t.personId ? 'high' : 'low');
+    if (t) return [result('switch', t.personId, t.kinWord, t.personId ? 'high' : 'low')];
   }
 
   // C: the guest wants Lym: "mẹ anh muốn nói chuyện với em", "Ngân hỏi em"
@@ -488,9 +503,10 @@ function detectSwitch(sent, ctx) {
     // Presence: "mẹ anh đây", "mẹ anh này em", "mẹ anh đang ở đây", "bố anh đến rồi", "mẹ anh đang nghe đấy"
     const presence = (rest.length >= 1 && isAny(rest[0], ['đây', 'này', 'nè']) && onlyTail(1))
       || !!matchAt(rest, ing, phrases(['ở đây', 'ngồi đây', 'ngồi cạnh', 'ngồi bên', 'đứng đây', 'đứng cạnh']))
-      || (isAny(rest[0], ['đến', 'tới', 'sang']) && isAny(rest[1], ['rồi', 'chơi', 'nè', 'này']))
-      || (is(rest[ing], 'nghe') && onlyTail(ing + 1));
-    if (presence) return result('switch', subj.personId, subj.kinWord, subj.personId ? 'high' : 'low');
+      || (isAny(rest[0], ['đến', 'tới', 'sang']) && isAny(rest[1], ['rồi', 'chơi', 'nè', 'này']));
+    if (presence) return [result('switch', subj.personId, subj.kinWord, subj.personId ? 'high' : 'low')];
+    // "mẹ anh đang nghe đấy": she may be listening, but that is weaker than being here.
+    if (is(rest[ing], 'nghe') && onlyTail(ing + 1)) return [result('switch', subj.personId, subj.kinWord, 'low')];
     for (let g = 0; g <= 3 && k + g < toks.length; g++) {
       const at = k + g;
       const v = matchAt(toks, at, [...VERBS, ...GUEST_VERBS]);
@@ -502,12 +518,14 @@ function detectSwitch(sent, ctx) {
       if (is(toks[e], 'chuyện')) e++;
       if (is(toks[e], 'với')) e++;
       if ((toks[e] === 'em' || toks[e] === 'lym') && !isAny(toks[e + 1], EM_KIN_TAIL)) {
-        return result('switch', subj.personId, subj.kinWord, subj.personId ? 'high' : 'low');
+        // Verbs only a guest path knows ("nghe em", "xem mặt em") are weaker evidence.
+        const guestOnly = !matchAt(toks, at, VERBS);
+        return [result('switch', subj.personId, subj.kinWord, subj.personId && !guestOnly ? 'high' : 'low')];
       }
       break;
     }
   }
-  return null;
+  return out;
 }
 
 const PRIORITY = ['invite', 'farewell', 'handback', 'switch'];
@@ -532,8 +550,7 @@ function detectAddresseeIntent(text, opts = {}) {
     if (fw) found.push(result('farewell', soleGuest(ctx.presentIds), fw.kinWord));
     const hb = fw ? null : detectHandback(sent, ctx);
     if (hb) found.push(hb);
-    const sw = detectSwitch(sent, ctx);
-    if (sw) found.push(sw);
+    found.push(...detectSwitch(sent, ctx));
   }
   if (!found.length) return NONE();
   // A switch to someone other than the one leaving wins ("mẹ cúp máy rồi, em chào bố anh đi"):
