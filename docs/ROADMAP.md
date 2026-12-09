@@ -14,13 +14,13 @@
 
 | | |
 |---|---|
-| **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` và push lên GitHub 09/12**: 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). 514/514 test qua, build qua trên `main`. |
+| **Bối cảnh (cập nhật 09/12/2026)** | **Đã merge vào `main` và push lên GitHub 09/12**: 2.2I giai đoạn 2 (`feat/chu-dong-nhin-lai`), 2.3c cửa sổ luồng và các sửa 09/12 (`feat/cua-so-luong`), 2.2M quyết việc trước khi nói và 2.3d đổi key tự động (`feat/quyet-viec`). Sau đó merge thêm vào `main` (chưa push): giai đoạn 3 phần 1 (`feat/nhieu-nguoi-nghe`) và 2.1c giọng VieNeu Trúc Ly thay Edge (`feat/vieneu-tts`, [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md)). |
 | **Đang làm** | **Giai đoạn 3 (2.2L), một Lym nhiều người nghe**, nhánh `feat/nhieu-nguoi-nghe`. **Phần 1 (Lym nói chuyện với người nhà) code xong**, đã merge vào `main` 09/12 (chưa push), chờ anh thử: [báo cáo](bo-nao/20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](bo-nao/20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). 1160/1160 test qua; bài đo thật: 0 lần lộ chuyện riêng, giám khảo 12/15. Phần 2 (nhớ riêng từng người) viết kế hoạch sau. |
-| **Chờ anh thử** | **2.2L phần 1 (`HUONG_DAN_TEST.md` mục 9)**, 2.2M (mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
+| **Chờ anh thử** | **2.2L phần 1 (`HUONG_DAN_TEST.md` mục 9)**, 2.1c giọng VieNeu (mục 2.9), 2.2M (mục 2.7), 2.3d đổi key (mục 2.8), giai đoạn 2 (mục 8), cửa sổ luồng (mục 2.5–2.6). |
 | **Đã đo 09/12** | Gói Gemini miễn phí của anh có Gemini Decision 1 (10.000 lượt/ngày, ~0,5 s), Embedding 1/2 (1.000/ngày), Gemma 4 (14.400/ngày). Decision 1 làm đúng việc 10/10 so với 7/10; chấm câu bằng Decision kém 3.1 (17/22 so với 21/22) nên giữ 3.1. Bỏ công cụ cử chỉ khỏi chat: trung bình 2,2 s so với 3,1 s. Chậm phần lớn do Google quá tải (log 0 lần 429, 13 lần 503). |
-| **Tiếp theo** | Anh thử 2.2L phần 1, đồng ý thì merge `feat/nhieu-nguoi-nghe`. Sau đó viết kế hoạch phần 2 (nhớ riêng từng người) để anh duyệt |
+| **Tiếp theo** | Anh thử 2.2L phần 1 và giọng VieNeu (cả hai đã merge, chưa push). Sau đó viết kế hoạch phần 2 (nhớ riêng từng người) để anh duyệt |
 | **Kế hoạch tổng bộ não** | [KE-HOACH-TONG.md](bo-nao/KE-HOACH-TONG.md): trọng tâm dự án, các giai đoạn và bước kế |
-| **Nhánh** | `main` có đủ 2.2I, 2.3c, 2.2M, 2.3d, đã push 09/12. Giai đoạn 3 phần 1 đã merge vào `main` 09/12, chưa push. Giọng VieNeu ở nhánh `feat/vieneu-tts`, chưa merge |
+| **Nhánh** | `main` có đủ 2.2I, 2.3c, 2.2M, 2.3d, đã push 09/12. Giai đoạn 3 phần 1 và 2.1c giọng VieNeu đã merge vào `main` 09/12, chưa push |
 
 **Thứ tự bộ não đã chốt** (anh chốt qua phiên side quest; cập nhật 08/12/2026):
 1. Tài liệu ✅
@@ -46,7 +46,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 1.1 — Tinh chỉnh | v1.1.0 | ✅ Đã push, có tag `v1.1.0` | |
 | 2.1 — Vận hành & độ bền | v1.2.0 | ✅ Đã push (chưa có tag) | |
 | 2.1b — Ổn định model & fallback | | ✅ Đã push | [báo cáo](bao-cao/2026-12-08-2.1b-model-on-dinh.md) |
-| 2.1c — Giảm độ trễ giọng nói | | ⬜ Chưa làm | |
+| 2.1c — Giảm độ trễ giọng nói: giọng VieNeu Trúc Ly thay Edge | | ✅ Đã merge vào `main` 09/12 (chưa push), chờ anh thử | [thiết kế](superpowers/specs/2026-12-09-giong-vieneu-design.md) · [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
 | 2.2F — Bộ não đợt 1 (5 bước + định tuyến model) | v1.5.0 | ✅ Đã push | [thiết kế](bo-nao/20-tang-trung/tri-nho/thiet-ke/2026-12-08-lym-bo-nao-design.md) · [kế hoạch](bo-nao/20-tang-trung/tri-nho/ke-hoach/2026-12-08-lym-bo-nao.md) · [báo cáo](bo-nao/20-tang-trung/tri-nho/bao-cao/2026-12-08-2.2F-bo-nao-dot-1.md) |
@@ -114,7 +114,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Mic + nhận diện giọng nói, lọc tiếng ồn, mặc định tắt mic khi mở app
 - [x] Chuyển giọng nói thành chữ (nhiều nhà cung cấp), lọc lỗi "nghe nhầm" khi im lặng
 - [x] AI trả lời dạng stream, ngắt câu mượt, tách cảm xúc / ghi nhớ ra khỏi lời thoại
-- [x] Đọc thành tiếng (MiniMax, tự chuyển sang Edge TTS khi lỗi) + nhép miệng theo giọng
+- [x] Đọc thành tiếng (VieNeu Trúc Ly trên máy hoặc MiniMax, tự dự phòng lẫn nhau; Edge đã bỏ ở 2.1c) + nhép miệng theo giọng
 
 **Nhìn màn hình**
 - [x] Chọn màn hình / cửa sổ, có ảnh xem trước
@@ -182,9 +182,9 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Lọc lệnh công cụ bị model viết nhầm thành chữ (`[vrm_action …]`)
 - [x] Test không ghi vào log thật
 
-### Chặng 2.1c — Giảm độ trễ giọng nói ⬜
+### Chặng 2.1c — Giảm độ trễ giọng nói ✅ (đã merge 09/12)
 - [ ] Rút ngắn thời gian mỗi lượt (hiện 17–26 giây, chữ đầu 4–9 giây)
-- [ ] Giải quyết TTS: MiniMax hết credit, Edge mất khoảng 5 giây mới ra tiếng
+- [x] Giải quyết TTS: MiniMax hết credit, Edge mất khoảng 5 giây mới ra tiếng → VieNeu Trúc Ly trên máy, 0,3–0,8 giây mỗi câu ngắn (09/12, nhánh `feat/vieneu-tts`, [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md))
 - [ ] Bước đầu: đo trong 4–9 giây chờ tiếng đầu, phần nào do model, phần nào do giọng đọc
 
 ### Chặng 2.2 — Bộ não (v1.3.0)

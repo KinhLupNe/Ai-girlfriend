@@ -1,20 +1,14 @@
-const { MsEdgeTTS, OUTPUT_FORMAT, ProsodyOptions } = require('msedge-tts');
 const { normalizeForTts } = require('./ttsNormalizer.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
+const vieneuService = require('./vieneuService.cjs');
 
 // MiniMax báo hết tiền/quota thì lần nào gọi cũng hỏng: tạm bỏ qua một lúc để
-// mỗi câu không phải chờ thêm một request thất bại trước khi sang Edge TTS.
+// mỗi câu không phải chờ thêm một request thất bại trước khi sang VieNeu.
 const MINIMAX_BILLING_PAUSE_MS = 10 * 60 * 1000;
 const MINIMAX_BILLING_ERROR_RE = /insufficient|credit|balance|quota|top-?up|余额|欠费/i;
 let minimaxPausedUntil = 0;
 let minimaxPausedKey = '';
-
-// Endpoint Edge miễn phí hay đóng stream (hoặc trả rất chậm) khi SSML có chỉnh
-// pitch/rate, còn giọng gốc thì ổn định ~1s. Hỏng một lần là tạm dùng giọng gốc.
-const EDGE_PROSODY_PAUSE_MS = 30 * 60 * 1000;
-const EDGE_PROSODY_SLOW_MS = 3500;
-let edgeProsodyPausedUntil = 0;
 
 function isMinimaxPaused(apiKey) {
   return Date.now() < minimaxPausedUntil && minimaxPausedKey === apiKey;
@@ -26,27 +20,10 @@ function pauseMinimaxIfBilling(err, apiKey) {
   minimaxPausedKey = apiKey;
   telemetry.recordEvent(
     'tts',
-    'MiniMax hết credit/quota: tạm bỏ qua MiniMax 10 phút, đọc thẳng bằng Edge TTS',
+    'MiniMax hết credit/quota: tạm bỏ qua MiniMax 10 phút, đọc thẳng bằng VieNeu',
     'warn'
   );
   return true;
-}
-
-function pauseEdgeProsody(reason) {
-  const alreadyPaused = Date.now() < edgeProsodyPausedUntil;
-  edgeProsodyPausedUntil = Date.now() + EDGE_PROSODY_PAUSE_MS;
-  if (!alreadyPaused) {
-    telemetry.recordEvent(
-      'tts',
-      `Edge TTS không ổn định khi chỉnh cao độ/tốc độ giọng (${reason}): tạm dùng giọng gốc 30 phút`,
-      'warn'
-    );
-  }
-}
-
-function isNeutralProsodyValue(value) {
-  const v = String(value || '').trim();
-  return !v || /^[+-]?0+(\.0+)?(hz|%|st)?$/i.test(v) || /^1(\.0+)?$/.test(v);
 }
 
 function linkAbortSignal(controller, externalSignal) {
@@ -130,136 +107,30 @@ async function synthesizeMiniMax(text, cfg, externalSignal) {
   }
 }
 
-function escapeXmlForSsml(text = '') {
-  return String(text || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+const PROVIDER_NAMES = { vieneu: 'VieNeu', minimax: 'MiniMax' };
+
+function normalizeTtsProvider(provider) {
+  return provider === 'minimax' ? 'minimax' : 'vieneu';
 }
 
-async function synthesizeEdgeOnce(text, voice, prosody, externalSignal) {
-  if (externalSignal?.aborted) {
-    throw new DOMException('Aborted', 'AbortError');
+// Thứ tự nguồn giọng thử lần lượt. VieNeu chạy trên máy nên luôn dùng được làm
+// dự phòng; MiniMax chỉ khi có key và chưa bị tạm bỏ vì hết tiền.
+function planTtsChain(provider, cfg = {}, { minimaxPaused = false } = {}) {
+  const main = normalizeTtsProvider(provider);
+  const minimaxUsable = Boolean(String(cfg.minimaxApiKey || '').trim()) && !minimaxPaused;
+  const fallback = Boolean(cfg.ttsAutoFallback);
+  if (main === 'minimax') {
+    if (minimaxUsable) return fallback ? ['minimax', 'vieneu'] : ['minimax'];
+    if (!String(cfg.minimaxApiKey || '').trim()) return ['vieneu']; // chưa nhập key: dùng VieNeu
+    return fallback ? ['vieneu'] : [];
   }
-
-  const tts = new MsEdgeTTS({ connectionTimeoutMs: 10000, synthesisTimeoutMs: 15000 });
-  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-
-  const safeText = escapeXmlForSsml(text);
-  const { audioStream } = prosody ? tts.toStream(safeText, prosody) : tts.toStream(safeText);
-
-  const buffer = await new Promise((resolve, reject) => {
-    const chunks = [];
-    const timeout = setTimeout(() => {
-      reject(new Error('Edge TTS timeout'));
-    }, 12000);
-
-    const onAbort = () => {
-      clearTimeout(timeout);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-
-    if (externalSignal) {
-      externalSignal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    audioStream.on('data', (chunk) => chunks.push(chunk));
-    audioStream.on('end', () => {
-      clearTimeout(timeout);
-      if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
-      const out = Buffer.concat(chunks);
-      if (out.length === 0) {
-        reject(new Error('Edge TTS returned empty audio'));
-        return;
-      }
-      resolve(out);
-    });
-    audioStream.on('error', (err) => {
-      clearTimeout(timeout);
-      if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
-      reject(err);
-    });
-  }).finally(() => {
-    try {
-      tts.close();
-    } catch {
-      // ignore close errors
-    }
-  });
-
-  return buffer;
+  return fallback && minimaxUsable ? ['vieneu', 'minimax'] : ['vieneu'];
 }
 
-async function synthesizeEdgeTts(text, cfg, externalSignal) {
-  const voice = (cfg.edgeVoice || 'vi-VN-HoaiMyNeural').trim();
-  const pitch = String(cfg.edgePitch ?? '+8Hz').trim();
-  const rate = String(cfg.edgeRate ?? '+5%').trim();
-  let prosody;
-  if (!isNeutralProsodyValue(pitch) || !isNeutralProsodyValue(rate)) {
-    prosody = new ProsodyOptions();
-    if (pitch) prosody.pitch = pitch;
-    if (rate) prosody.rate = rate;
-  }
-
-  // Lượt thử: chỉnh giọng (nếu có và chưa bị tạm tắt) -> giọng gốc -> giọng gốc.
-  const attempts = [];
-  if (prosody && Date.now() >= edgeProsodyPausedUntil) attempts.push(prosody);
-  while (attempts.length < 3) attempts.push(undefined);
-
-  let lastErr = null;
-
-  for (let i = 0; i < attempts.length; i += 1) {
-    if (externalSignal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const useProsody = attempts[i];
-    const startedAt = Date.now();
-    try {
-      const buffer = await synthesizeEdgeOnce(text, voice, useProsody, externalSignal);
-      if (useProsody && Date.now() - startedAt > EDGE_PROSODY_SLOW_MS) {
-        pauseEdgeProsody(`chậm ${Date.now() - startedAt}ms`);
-      }
-      return {
-        ok: true,
-        mime: 'audio/mpeg',
-        base64: buffer.toString('base64'),
-        provider: 'edge'
-      };
-    } catch (err) {
-      if (externalSignal?.aborted || err?.name === 'AbortError') {
-        throw err;
-      }
-      lastErr = err;
-      if (useProsody) {
-        // Lỗi do chỉnh giọng: chuyển ngay sang giọng gốc, không chờ.
-        pauseEdgeProsody(err?.message || String(err));
-        continue;
-      }
-      if (i < attempts.length - 1) {
-        telemetry.recordEvent(
-          'tts',
-          `Edge TTS thử lại lần ${i + 1}/${attempts.length}: ${err?.message || err}`,
-          'warn'
-        );
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 300);
-          if (externalSignal) {
-            externalSignal.addEventListener(
-              'abort',
-              () => {
-                clearTimeout(timer);
-                resolve();
-              },
-              { once: true }
-            );
-          }
-        });
-      }
-    }
-  }
-
-  throw lastErr || new Error('Edge TTS failed');
-}
+const SYNTHESIZERS = {
+  vieneu: (text, cfg, signal) => vieneuService.synthesize(text, cfg, signal),
+  minimax: (text, cfg, signal) => synthesizeMiniMax(text, cfg, signal)
+};
 
 async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
   const rawText = String(text || '').trim();
@@ -272,69 +143,59 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
     return { ok: false, aborted: true, error: 'Aborted' };
   }
 
-  const effectiveProvider = options.providerOverride || cfg.ttsProvider || 'minimax';
-
+  const provider = normalizeTtsProvider(options.providerOverride || cfg.ttsProvider);
   const minimaxKey = (cfg.minimaxApiKey || '').trim();
-  if (effectiveProvider === 'minimax' && minimaxKey) {
-    let err = null;
-    if (isMinimaxPaused(minimaxKey)) {
-      err = new Error('MiniMax đang tạm bỏ qua vì hết credit/quota');
-    } else {
-      try {
-        const mmRes = await synthesizeMiniMax(cleanText, cfg, externalSignal);
-        if (mmRes?.ok) {
-          usageTracker.recordTtsUsage({ provider: 'minimax', chars: cleanText.length });
-        }
-        return mmRes;
-      } catch (mmErr) {
-        if (externalSignal?.aborted || mmErr.name === 'AbortError') {
-          return { ok: false, aborted: true, error: 'Aborted' };
-        }
-        err = mmErr;
-        if (!pauseMinimaxIfBilling(mmErr, minimaxKey) && cfg.ttsAutoFallback) {
-          telemetry.recordEvent(
-            'tts',
-            `MiniMax lỗi (${mmErr.message}), tự chuyển dự phòng sang Edge TTS`,
-            'warn'
-          );
-        }
-      }
-    }
-    if (!cfg.ttsAutoFallback) {
-      return { ok: false, error: err.message };
-    }
-    usageTracker.recordFallback();
+  const chain = planTtsChain(provider, cfg, {
+    minimaxPaused: Boolean(minimaxKey) && isMinimaxPaused(minimaxKey)
+  });
+  if (!chain.length) {
+    return { ok: false, error: 'MiniMax đang tạm bỏ qua vì hết credit/quota' };
+  }
+
+  // Test truyền nguồn giả để không gọi mạng, không ghi vào data/.
+  const synthesizers = options.deps?.synthesizers || SYNTHESIZERS;
+  const usage = options.deps?.usage || usageTracker;
+  const log = options.deps?.log || ((msg) => telemetry.recordEvent('tts', msg, 'warn'));
+
+  const errors = [];
+  for (let i = 0; i < chain.length; i += 1) {
+    const name = chain[i];
     try {
-      const edgeFallback = await synthesizeEdgeTts(cleanText, cfg, externalSignal);
-      if (edgeFallback?.ok) {
-        usageTracker.recordTtsUsage({ provider: 'edge', chars: cleanText.length });
+      const res = await synthesizers[name](cleanText, cfg, externalSignal);
+      if (res?.ok) {
+        usage.recordTtsUsage({ provider: name, chars: cleanText.length });
       }
+      // Chỉ là dự phòng khi nguồn đứng trước vừa lỗi thật. Nguồn chính bị bỏ qua
+      // từ đầu (chưa có key, đang tạm bỏ vì hết tiền) thì không báo mỗi câu.
+      if (i === 0) return res;
+      usage.recordFallback();
       return {
-        ...edgeFallback,
+        ...res,
         usedFallback: true,
-        fallbackFrom: 'MiniMax',
-        fallbackTo: 'Edge TTS'
+        fallbackFrom: PROVIDER_NAMES[chain[i - 1]],
+        fallbackTo: PROVIDER_NAMES[name]
       };
-    } catch (fbErr) {
-      if (externalSignal?.aborted || fbErr.name === 'AbortError') {
+    } catch (err) {
+      // Chỉ dừng hẳn khi lượt bị huỷ từ ngoài (anh nói chen). MiniMax tự hết hạn
+      // 20 giây cũng ném AbortError, lúc đó vẫn phải thử nguồn sau.
+      if (externalSignal?.aborted) {
         return { ok: false, aborted: true, error: 'Aborted' };
       }
-      return { ok: false, error: `${err.message} | Edge TTS fallback lỗi: ${fbErr.message}` };
+      if (name === 'minimax') pauseMinimaxIfBilling(err, minimaxKey);
+      const message = err?.name === 'AbortError' ? 'quá thời gian chờ' : err?.message || String(err);
+      errors.push(`${PROVIDER_NAMES[name]}: ${message}`);
+      const next = chain[i + 1];
+      if (next) {
+        log(`${PROVIDER_NAMES[name]} lỗi (${message}), tự chuyển dự phòng sang ${PROVIDER_NAMES[next]}`);
+      }
     }
   }
+  return { ok: false, error: errors.join(' | ') };
+}
 
-  try {
-    const edgeRes = await synthesizeEdgeTts(cleanText, cfg, externalSignal);
-    if (edgeRes?.ok) {
-      usageTracker.recordTtsUsage({ provider: 'edge', chars: cleanText.length });
-    }
-    return edgeRes;
-  } catch (err) {
-    if (externalSignal?.aborted || err.name === 'AbortError') {
-      return { ok: false, aborted: true, error: 'Aborted' };
-    }
-    return { ok: false, error: err.message };
-  }
+async function testVoice(text, cfg) {
+  const provider = normalizeTtsProvider(cfg.ttsProvider);
+  return SYNTHESIZERS[provider](text, cfg);
 }
 
 async function fetchMinimaxVoices(payload = {}, aliases = {}) {
@@ -436,7 +297,9 @@ async function fetchMinimaxVoices(payload = {}, aliases = {}) {
 
 module.exports = {
   synthesizeMiniMax,
-  synthesizeEdgeTts,
   synthesizeSpeech,
+  planTtsChain,
+  normalizeTtsProvider,
+  testVoice,
   fetchMinimaxVoices
 };

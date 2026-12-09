@@ -41,6 +41,7 @@ const personaExpression = require('./services/personaExpression.cjs');
 const telemetry = require('./services/telemetry.cjs');
 const usageTracker = require('./services/usageTracker.cjs');
 const ttsService = require('./services/ttsService.cjs');
+const vieneuService = require('./services/vieneuService.cjs');
 const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
@@ -372,7 +373,7 @@ function loadRuntimeTtsConfig() {
     minimaxVoiceId: activeChar.minimaxVoiceId || cfg.minimaxVoiceId,
     minimaxVoiceName: activeChar.minimaxVoiceName || cfg.minimaxVoiceName,
     minimaxSpeed: activeChar.minimaxSpeed ?? cfg.minimaxSpeed,
-    edgeVoice: activeChar.edgeVoice || cfg.edgeVoice
+    vieneuVoice: activeChar.vieneuVoice || cfg.vieneuVoice
   };
 }
 
@@ -2209,12 +2210,15 @@ function registerIpcHandlers() {
       turnTraces.stage(voiceTrace, 'voice', { state: 'error', error: 'đã ngắt' });
     }
     if (voiceTrace && !res.aborted) {
-      const name = { edge: 'Edge', minimax: 'MiniMax' }[res.provider] || res.provider || '';
+      const name = { vieneu: 'VieNeu', minimax: 'MiniMax' }[res.provider] || res.provider || '';
       turnTraces.stage(
         voiceTrace,
         'voice',
         res.ok
-          ? { model: res.provider || '', summary: res.usedFallback ? `${name} (MiniMax lỗi nên dùng dự phòng)` : name }
+          ? {
+              model: res.provider || '',
+              summary: res.usedFallback ? `${name} (${res.fallbackFrom || 'nguồn chính'} lỗi nên dùng dự phòng)` : name
+            }
           : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
       );
     }
@@ -2229,10 +2233,7 @@ function registerIpcHandlers() {
     const cfg = { ...loadEffectiveConfig(), ...cfgOverride };
     const sampleText = 'Hừ, nghe rõ giọng của em chưa đấy đồ ngốc?';
     try {
-      if (cfg.ttsProvider === 'minimax') {
-        return await ttsService.synthesizeMiniMax(sampleText, cfg);
-      }
-      return await ttsService.synthesizeEdgeTts(sampleText, cfg);
+      return await ttsService.testVoice(sampleText, cfg);
     } catch (err) {
       telemetry.recordError({ module: 'tts', message: err.message });
       return { ok: false, error: err.message };
@@ -2451,7 +2452,7 @@ function registerIpcHandlers() {
       ttsAutoFallback: cfg.ttsAutoFallback,
       ttsNormalizeEnabled: cfg.ttsNormalizeEnabled,
       minimaxModel: cfg.minimaxModel,
-      edgeVoice: cfg.edgeVoice,
+      vieneuVoice: cfg.vieneuVoice,
       visionMode: cfg.visionMode,
       visionIntervalSec: cfg.visionIntervalSec,
       visionDiffThreshold: cfg.visionDiffThreshold,
@@ -2833,6 +2834,10 @@ if (!gotLock) {
     registerIpcHandlers();
     createWindow();
     startAudienceIdleTimer();
+    // 2.1c: nạp sẵn giọng VieNeu (khoảng 20 giây) để câu đầu của Lym không phải chờ.
+    if (bootCfg.ttsEnabled !== false && (bootCfg.ttsProvider === 'vieneu' || bootCfg.ttsAutoFallback)) {
+      vieneuService.warmUp(bootCfg);
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -2845,6 +2850,7 @@ if (!gotLock) {
 app.on('before-quit', () => {
   liveService.disconnect({ silent: true }).catch(() => {});
   operaBridgeService.stopBridge();
+  vieneuService.stop();
   // Keep today's request counts and cooldowns for the next launch.
   require('./services/modelRouter.cjs').defaultRouter.flush();
 });

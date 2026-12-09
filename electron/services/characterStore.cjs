@@ -219,14 +219,14 @@ function createCharacterStore({
           : globalCfg.systemPrompt || PERSONALITY_PROMPTS[personality] || PERSONALITY_PROMPTS.tsundere,
       vrmPath: typeof raw.vrmPath === 'string' ? raw.vrmPath : globalCfg.defaultVrmPath || '',
       voiceOverride: Boolean(raw.voiceOverride),
-      ttsProvider: ['minimax', 'edge'].includes(raw.ttsProvider)
+      ttsProvider: ['vieneu', 'minimax'].includes(raw.ttsProvider)
         ? raw.ttsProvider
-        : globalCfg.ttsProvider || 'minimax',
+        : globalCfg.ttsProvider || 'vieneu',
       minimaxVoiceId:
         String(raw.minimaxVoiceId || globalCfg.minimaxVoiceId || 'Vietnamese_kindhearted_girl').trim(),
       minimaxVoiceName: String(raw.minimaxVoiceName || globalCfg.minimaxVoiceName || '').trim(),
       minimaxSpeed: Number(raw.minimaxSpeed) || Number(globalCfg.minimaxSpeed) || 1.0,
-      edgeVoice: String(raw.edgeVoice || globalCfg.edgeVoice || 'vi-VN-HoaiMyNeural').trim(),
+      vieneuVoice: String(raw.vieneuVoice || globalCfg.vieneuVoice || 'Trúc Ly').trim(),
       activeConversationId: sanitizeId(raw.activeConversationId) || '',
       createdAt: Number(raw.createdAt) || Date.now(),
       expressionOpenness: sliders.openness,
@@ -509,7 +509,7 @@ function createCharacterStore({
         minimaxVoiceId: globalCfg.minimaxVoiceId,
         minimaxVoiceName: globalCfg.minimaxVoiceName,
         minimaxSpeed: globalCfg.minimaxSpeed,
-        edgeVoice: globalCfg.edgeVoice,
+        vieneuVoice: globalCfg.vieneuVoice,
         activeConversationId: convId,
         createdAt: now
       },
@@ -609,7 +609,7 @@ function createCharacterStore({
       'minimaxVoiceId',
       'minimaxVoiceName',
       'minimaxSpeed',
-      'edgeVoice',
+      'vieneuVoice',
       'expressionOpenness',
       'expressionTeasing'
     ];
@@ -667,7 +667,7 @@ function createCharacterStore({
           minimaxVoiceId: src.minimaxVoiceId,
           minimaxVoiceName: src.minimaxVoiceName,
           minimaxSpeed: src.minimaxSpeed,
-          edgeVoice: src.edgeVoice,
+          vieneuVoice: src.vieneuVoice,
           expressionOpenness: src.expressionOpenness,
           expressionTeasing: src.expressionTeasing,
           setActive: false

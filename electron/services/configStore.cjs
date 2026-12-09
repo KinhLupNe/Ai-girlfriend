@@ -80,8 +80,12 @@ const DEFAULT_CONFIG = {
   bargeInHoldMs: 160,
 
   // TTS Provider
-  ttsProvider: 'minimax',
+  // 2.1c: VieNeu-TTS chạy trên máy (giọng Trúc Ly) là nguồn chính; Edge đã bỏ.
+  ttsProvider: 'vieneu',
   ttsAutoFallback: true,
+  vieneuDir: '',
+  vieneuVoice: 'Trúc Ly',
+  vieneuPort: 8765,
   ttsNormalizeEnabled: true,
   ttsPronunciationDict: {},
   minimaxBaseUrl: 'https://api.minimax.io/v1/t2a_v2',
@@ -93,9 +97,6 @@ const DEFAULT_CONFIG = {
   minimaxVoiceAliases: {},
   minimaxSpeed: 1.0,
   minimaxPitch: 0,
-  edgeVoice: 'vi-VN-HoaiMyNeural',
-  edgePitch: '+8Hz',
-  edgeRate: '+5%',
 
   // Smart Screen Watch / Vision
   visionMode: 'smart',
@@ -385,9 +386,21 @@ function normalizeConfig(raw = {}) {
   delete merged.operaCdpUrl;
   delete merged.operaExePath;
 
-  if (!['minimax', 'edge'].includes(merged.ttsProvider)) {
-    merged.ttsProvider = 'minimax';
+  // 2.1c: cấu hình cũ (MiniMax hay Edge) chuyển sang VieNeu đúng một lần; sau đó
+  // anh chọn lại MiniMax thì giữ. Edge đã bỏ nên luôn về VieNeu.
+  if (!raw.ttsVieneuMigrated) merged.ttsProvider = 'vieneu';
+  merged.ttsVieneuMigrated = true;
+  if (!['vieneu', 'minimax'].includes(merged.ttsProvider)) {
+    merged.ttsProvider = 'vieneu';
   }
+  merged.vieneuDir = String(merged.vieneuDir || '').trim();
+  merged.vieneuVoice = String(merged.vieneuVoice || '').trim() || 'Trúc Ly';
+  const vieneuPort = Number(merged.vieneuPort);
+  merged.vieneuPort =
+    Number.isInteger(vieneuPort) && vieneuPort >= 1024 && vieneuPort <= 65535 ? vieneuPort : 8765;
+  delete merged.edgeVoice;
+  delete merged.edgePitch;
+  delete merged.edgeRate;
   delete merged.geminiTtsModel;
   delete merged.geminiTtsVoiceId;
   delete merged.geminiTtsVoiceName;

@@ -652,15 +652,23 @@
                 <label class="field">
                   <span>Nguồn giọng</span>
                   <select id="cfg-tts-provider">
-                    <option value="minimax">MiniMax Speech (giọng clone)</option>
-                    <option value="edge">Edge TTS tiếng Việt (miễn phí)</option>
+                    <option value="vieneu">VieNeu-TTS trên máy (nhanh, miễn phí)</option>
+                    <option value="minimax">MiniMax Speech (giọng clone, tốn credit)</option>
                   </select>
                 </label>
                 <label class="field">
-                  <span>Giọng Edge TTS (chính / dự phòng)</span>
-                  <select id="cfg-edge-voice">
-                    <option value="vi-VN-HoaiMyNeural">Hoài My (nữ trẻ, dễ thương)</option>
-                    <option value="vi-VN-NamMinhNeural">Nam Minh (nam)</option>
+                  <span>Giọng VieNeu (chính / dự phòng)</span>
+                  <select id="cfg-vieneu-voice">
+                    <option value="Trúc Ly">Trúc Ly (nữ Bắc, tự nhiên)</option>
+                    <option value="Đoan Trang">Đoan Trang (nữ Bắc, tự nhiên)</option>
+                    <option value="Ngọc Huyền">Ngọc Huyền (nữ Bắc, tự nhiên)</option>
+                    <option value="Quỳnh Anh">Quỳnh Anh (nữ Bắc, đọc truyện)</option>
+                    <option value="Mai Anh">Mai Anh (nữ Bắc, tin tức)</option>
+                    <option value="Ngọc Linh">Ngọc Linh (nữ Bắc, kể chuyện)</option>
+                    <option value="Mỹ Duyên">Mỹ Duyên (nữ Nam, đọc truyện)</option>
+                    <option value="Thục Đoan">Thục Đoan (nữ Nam, kể chuyện)</option>
+                    <option value="Kim Thanh">Kim Thanh (nữ Nam, đọc truyện)</option>
+                    <option value="Thùy Dung">Thùy Dung (nữ Nam, tin tức)</option>
                   </select>
                 </label>
               </div>
@@ -706,7 +714,7 @@
 
               <label class="checkbox-field">
                 <input id="cfg-tts-fallback" type="checkbox" />
-                <span>Tự đọc bằng Edge TTS khi MiniMax lỗi hoặc hết credit</span>
+                <span>Tự chuyển nguồn dự phòng khi nguồn chính lỗi (MiniMax hết credit thì đọc bằng VieNeu)</span>
               </label>
               <div class="action-row">
                 <button type="button" id="btn-test-tts" class="btn-secondary">🔊 Nghe thử giọng hiện tại</button>
@@ -800,7 +808,7 @@
                 <span>Giọng phát ra khi bật Live Mode</span>
                 <select id="cfg-live-output-voice-mode">
                   <option value="native">Giọng mặc định Gemini Live (siêu nhanh)</option>
-                  <option value="minimax">Giọng clone MiniMax (tự dùng Edge TTS khi lỗi)</option>
+                  <option value="minimax">Giọng clone MiniMax (tự dùng VieNeu khi lỗi)</option>
                 </select>
               </label>
               <div class="action-row">
@@ -930,8 +938,8 @@
                   <label class="field">
                     <span>Nguồn giọng riêng</span>
                     <select id="cfg-char-tts-provider">
+                      <option value="vieneu">VieNeu-TTS trên máy</option>
                       <option value="minimax">MiniMax Speech</option>
-                      <option value="edge">Edge TTS tiếng Việt</option>
                     </select>
                   </label>
                   <label class="field">
@@ -943,10 +951,18 @@
                     <input id="cfg-char-mm-voice" type="text" placeholder="VD: Vietnamese_kindhearted_girl" />
                   </label>
                   <label class="field">
-                    <span>Giọng Edge TTS riêng</span>
-                    <select id="cfg-char-edge-voice">
-                      <option value="vi-VN-HoaiMyNeural">Hoài My (nữ trẻ, dễ thương)</option>
-                      <option value="vi-VN-NamMinhNeural">Nam Minh (nam)</option>
+                    <span>Giọng VieNeu riêng</span>
+                    <select id="cfg-char-vieneu-voice">
+                      <option value="Trúc Ly">Trúc Ly (nữ Bắc, tự nhiên)</option>
+                      <option value="Đoan Trang">Đoan Trang (nữ Bắc, tự nhiên)</option>
+                      <option value="Ngọc Huyền">Ngọc Huyền (nữ Bắc, tự nhiên)</option>
+                      <option value="Quỳnh Anh">Quỳnh Anh (nữ Bắc, đọc truyện)</option>
+                      <option value="Mai Anh">Mai Anh (nữ Bắc, tin tức)</option>
+                      <option value="Ngọc Linh">Ngọc Linh (nữ Bắc, kể chuyện)</option>
+                      <option value="Mỹ Duyên">Mỹ Duyên (nữ Nam, đọc truyện)</option>
+                      <option value="Thục Đoan">Thục Đoan (nữ Nam, kể chuyện)</option>
+                      <option value="Kim Thanh">Kim Thanh (nữ Nam, đọc truyện)</option>
+                      <option value="Thùy Dung">Thùy Dung (nữ Nam, tin tức)</option>
                     </select>
                   </label>
                 </div>

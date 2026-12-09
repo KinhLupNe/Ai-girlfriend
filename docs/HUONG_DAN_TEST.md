@@ -206,6 +206,24 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** Lym báo "Khoá API có vấn đề rồi…" mà không đổi key; app quay lại dùng key giả ở câu sau; key hiện đủ cả chuỗi ở bất kỳ đâu.
 - **Lưu ý:** chỉ có ích khi các key thuộc dự án Google khác nhau. Hạn mức miễn phí tính theo dự án, nên hai key cùng dự án hết lượt cùng lúc.
 
+### 2.9 Giọng VieNeu Trúc Ly thay Edge (2.1c)
+
+- **Để làm gì:** Lym đọc bằng giọng Trúc Ly chạy ngay trên máy, ra tiếng nhanh (dưới 1 giây mỗi câu ngắn), không còn chờ Edge khoảng 5 giây.
+- **Làm:**
+  1. Mở app (khi chưa merge: bấm đúp `start.bat` trong `D:\My gf\lym-vieneu`). Chờ khoảng 30 giây cho máy nạp giọng.
+  2. Gõ với Lym: "em ơi, hôm nay em làm gì đó?". Rồi gõ thêm "kể anh nghe một chuyện vui đi".
+  3. Mở Cài đặt → 🔊 Giọng đọc: xem ô "Nguồn giọng" và "Giọng VieNeu". Bấm "🔊 Nghe thử giọng hiện tại".
+  4. Thử ngắt: lúc Lym đang đọc câu dài, nói chen vào mic.
+- **Đúng khi:**
+  - Lym đọc bằng giọng nữ miền Bắc, trong và cao (Trúc Ly), không phải giọng Hoài My của Edge.
+  - Câu ngắn ra tiếng gần như ngay khi chữ hiện ra; tin nhiều câu đọc liền mạch, miệng nhép theo tiếng.
+  - Cài đặt ghi "VieNeu-TTS trên máy (nhanh, miễn phí)" và "Trúc Ly"; thẻ Giọng đọc ở Tổng quan ghi "VieNeu trên máy".
+  - Cửa sổ luồng (nút ⧉), bước giọng đọc ghi "VieNeu".
+  - `data/logs/app.log` có dòng "Server VieNeu sẵn sàng".
+  - Nói chen thì Lym im ngay, câu sau đọc bình thường.
+- **Sai khi:** không có tiếng; vẫn nghe giọng Hoài My; câu ngắn chờ trên 2 giây mới có tiếng (sau khi đã nạp xong); log có "VieNeu chưa sẵn sàng" hay "VieNeu không kết nối được"; tắt app rồi mà Task Manager vẫn còn `python.exe` của VieNeu.
+- **Lưu ý:** câu đầu tiên ngay khi vừa mở app có thể chờ tới khoảng 30 giây vì máy đang nạp giọng. Muốn về MiniMax thì chọn lại ở "Nguồn giọng"; khi đó MiniMax hết credit sẽ tự đọc bằng Trúc Ly.
+
 ---
 
 ## Cài đặt mới
