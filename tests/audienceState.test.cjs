@@ -191,16 +191,18 @@ test('speaker(person not yet present) in a restricted mode adds them to present'
   assert.deepEqual(s.present, ['owner', 'p_me', 'p_bo']);
 });
 
-test('after guest_farewell the next unknown speaker counts as owner only if nobody is owner-like', () => {
+test('after guest_farewell an unknown speaker never unlocks (final review C2); a sure owner line does', () => {
   const f = step(guestMe(), { type: 'guest_farewell' });
   const a = step(f, { type: 'speaker', who: 'unknown' }, { ownerLikePresent: false });
-  assert.equal(a.mode, 'solo');
+  assert.equal(a.mode, 'shared');
+  assert.equal(a.expectNext, null);
   const b = step(f, { type: 'speaker', who: 'unknown' }, { ownerLikePresent: true });
   assert.equal(b.mode, 'shared');
   assert.equal(b.expectNext, null);
   // The turn hint is used once: a later unknown speaker does not unlock.
   const c = step(b, { type: 'speaker', who: 'unknown' }, { ownerLikePresent: false });
   assert.equal(c.mode, 'shared');
+  assert.equal(step(f, { type: 'speaker', who: 'owner' }, { ownerLikePresent: false }).mode, 'solo');
 });
 
 test('expectNext owner is consumed by a guest speaking', () => {

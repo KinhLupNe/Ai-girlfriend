@@ -594,6 +594,38 @@ const ANH_SELF_PRED = ['đây', 'về', 'đi', 'đói', 'mệt', 'buồn', 'vui'
   'muốn', 'cần', 'đang', 'vừa', 'mới', 'sẽ', 'đã', 'ăn', 'ngủ', 'làm', 'thấy', 'biết', 'nghĩ',
   'kể', 'nói', 'bảo', 'quay', 'xong', 'ổn', 'thích', 'chán', 'buồn', 'lại', 'cũng', 'còn', 'phải'];
 
+// An elder word at clause start is the speaker's own word only when a talk-to-you verb
+// follows ("bác hỏi cái này nhé", "bác nhờ cháu…"). Anything else may be the owner telling
+// about someone ("bố đi làm rồi", "bác sĩ bảo anh…", "cô đơn quá"): not sure enough
+// to lock a solo chat (final review C1).
+const ELDER_SPEECH_PRED = ['hỏi', 'nhờ', 'xin', 'chào', 'cảm', 'cám', 'mời', 'chúc', 'đây'];
+const ELDER_WANT_PRED = ['hỏi', 'nhờ', 'nói', 'gặp', 'nghe', 'xem', 'chào'];
+const ELDER_SOFT = ['cũng', 'có', 'phải', 'đang', 'lại'];
+
+function elderSpeaksHere(toks, k) {
+  let j = k;
+  while (isAny(toks[j], ELDER_SOFT) && j < k + 2) j++;
+  if (is(toks[j], 'muốn')) return isAny(toks[j + 1], ELDER_WANT_PRED);
+  return isAny(toks[j], ELDER_SPEECH_PRED);
+}
+
+// Third-person mentions of the owner ("thằng Minh nó…", "anh ấy", "nó"): whoever says
+// them is not the owner (final review C2).
+const NAME_TITLES = ['thằng', 'anh', 'cậu', 'chú', 'bác', 'cu', 'con', 'cái', 'em', 'ông'];
+function mentionsOwnerThirdPerson(sent, ownerWord) {
+  const { toks, orig } = sent;
+  for (let i = 0; i < toks.length; i++) {
+    const tok = toks[i];
+    if (ownerWord && is(tok, ownerWord)
+      && (isCapitalized(orig[i]) || (i > 0 && isAny(toks[i - 1], NAME_TITLES)))) return true;
+    if (is(tok, 'thằng') && toks[i + 1] !== undefined && !isAny(toks[i + 1], NOT_PERSON)) return true;
+    if (tok === 'anh' && is(toks[i + 1], 'ấy')) return true;
+    // "anh nó", "mẹ nó" is someone's relative, not the owner.
+    if (is(tok, 'nó') && !(i > 0 && (kinAt(toks, i - 1) || isAny(toks[i - 1], TITLES.concat(['con']))))) return true;
+  }
+  return false;
+}
+
 function lymCalledChau(toks, i) {
   return is(toks[i], 'cháu') && !isAny(toks[i + 1], MENTION_NEXT);
 }
@@ -636,14 +668,22 @@ function pickBy(people, pred) {
 
 /**
  * Guess the speaker from how they address themselves and Lym.
- * @returns {{who:'owner'|string|'guest'|'unknown', by:'pronoun'|'turn'|'none'}}
+ * @param {object} opts { present: Person[], ownerName?: string }
+ * @returns {{who:'owner'|string|'guest'|'unknown', by:'pronoun'|'turn'|'none', confidence:'high'|'low'}}
  * 'turn' is never produced here: turn-based defaults belong to the caller.
+ * confidence 'high' for a guest means Lym is called cháu/con/chị, or an elder speaks of
+ * themself to the listener with no owner signal; a solo chat locks only on 'high' (C1).
  */
 function guessSpeaker(text, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const people = (Array.isArray(o.present) ? o.present : []).filter((p) => p && typeof p === 'object' && p.id);
+  const ownerWords = String(o.ownerName || '').normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const ownerWord = ownerWords.length ? ownerWords[ownerWords.length - 1] : '';
   let elderRef = false;
   let elderSelf = null;
+  let elderSelfSure = false;
+  let anyAnh = false;
+  let thirdOwner = false;
   let youngerRef = false;
   let emSelfStart = false;
   let chiMention = false;
@@ -668,6 +708,7 @@ function guessSpeaker(text, opts = {}) {
         chiMention = true;
       }
       if (tok === 'anh') {
+        anyAnh = true;
         // Someone calls the owner "anh": "anh ơi", "anh hai ơi", "em chào anh ạ", "… với anh".
         if (isAny(toks[i + 1], ANH_VOCATIVE_NEXT)) anhAddressed = true;
         // "mẹ anh", "cháu anh": the speaker names his own family, so he is "anh".
@@ -677,8 +718,9 @@ function guessSpeaker(text, opts = {}) {
           anhSubject = true;
           if (isAny(toks[i + 1], ANH_SELF_PRED)) anhStrong = true;
         } else if (i > 0 && !isCapitalized(orig[i + 1]) && !isAny(toks[i + 1], ANH_MENTION_NEXT)
-          && toks.slice(0, i).some((w) => w === 'em')) {
-          // "em hỏi anh cái này": "anh" after the speaker's own "em" is the person spoken to.
+          && toks.slice(0, i).some((w, j) => w === 'em' && !is(toks[j + 1], 'ơi'))) {
+          // "em hỏi anh cái này": "anh" after the speaker's own "em" is the person spoken to
+          // ("em ơi, nãy anh kể…" calls Lym: that "em" is not the speaker).
           anhObject = true;
         }
       }
@@ -695,7 +737,11 @@ function guessSpeaker(text, opts = {}) {
       // "co", "di", "ba"... typed without marks need Lym called cháu/con to count.
       if (!(AMBIGUOUS_PLAIN.has(tok) && !hasMarks(tok))) elderSelf = elderSelf || tok;
       else elderSelf = elderSelf || `?${tok}`;
+      // A parent word alone is how the owner tells about his parents ("mẹ hỏi bao giờ
+      // cưới"): a parent talking to Lym calls her "con", which elderRef catches.
+      if (!matchAt(toks, start, PARENT) && elderSpeaksHere(toks, start + self.len)) elderSelfSure = true;
     }
+    if (mentionsOwnerThirdPerson(sent, ownerWord)) thirdOwner = true;
     if (toks[start] === 'em' && !isAny(toks[start + 1], EM_KIN_TAIL)) emSelfStart = true;
     if (is(toks[start], 'chị') && toks[start + 1] !== undefined && !is(toks[start + 1], 'lym')
       && !is(toks[start + 1], 'ơi') && !isCapitalized(orig[start + 1])
@@ -706,18 +752,22 @@ function guessSpeaker(text, opts = {}) {
 
   if (elderSelf && elderSelf.startsWith('?') && !elderRef) elderSelf = null;
   if (elderSelf && elderSelf.startsWith('?')) elderSelf = elderSelf.slice(1);
+  const out = (who, by, confidence) => ({ who, by, confidence });
   if (elderRef || elderSelf) {
     const elders = people.filter(isElderPerson);
     let who;
     if (elderSelf) who = pickBy(elders, (p) => answersTo(p, elderSelf));
     else who = elders.length === 1 ? elders[0].id : 'guest';
-    return { who, by: 'pronoun' };
+    // Without Lym called cháu/con, an elder word is sure only when the elder talks
+    // to the listener and nothing in the line sounds like the owner (anh / em).
+    const sure = elderRef || (elderSelfSure && !anyAnh && !emRef);
+    return out(who, 'pronoun', sure ? 'high' : 'low');
   }
   if (youngerRef || (emSelfStart && chiMention)) {
-    return { who: pickBy(people, (p) => p.address && p.address.other === 'em'), by: 'pronoun' };
+    return out(pickBy(people, (p) => p.address && p.address.other === 'em'), 'pronoun', youngerRef ? 'high' : 'low');
   }
   if (chiSelf && emRef) {
-    return { who: pickBy(people, (p) => p.address && p.address.other === 'chị'), by: 'pronoun' };
+    return out(pickBy(people, (p) => p.address && p.address.other === 'chị'), 'pronoun', 'low');
   }
   // The owner is "anh" only when the speaker clearly says it of himself (design 20.1);
   // a sentence that calls someone "anh" comes from someone else (opening private
@@ -725,10 +775,12 @@ function guessSpeaker(text, opts = {}) {
   const someoneCallsAnh = anhAddressed || anhObject || (politeOrRequest && (anhSubject || anhPossessive));
   if (someoneCallsAnh) {
     const young = people.filter((p) => p.address && p.address.other === 'em');
-    return young.length === 1 ? { who: young[0].id, by: 'pronoun' } : { who: 'unknown', by: 'none' };
+    return young.length === 1 ? out(young[0].id, 'pronoun', 'low') : out('unknown', 'none', 'low');
   }
-  if (((anhPossessive || anhSubject) && emRef) || anhStrong || emVocative) return { who: 'owner', by: 'pronoun' };
-  return { who: 'unknown', by: 'none' };
+  // Talking about the owner in the third person: someone else is speaking.
+  if (thirdOwner) return out('guest', 'pronoun', 'low');
+  if (((anhPossessive || anhSubject) && emRef) || anhStrong || emVocative) return out('owner', 'pronoun', 'high');
+  return out('unknown', 'none', 'low');
 }
 
 /** Someone present whom Lym also calls "anh" (they could pass for the owner, design 20.1). */

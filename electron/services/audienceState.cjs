@@ -136,10 +136,17 @@ function nextAudience(state, event, opts) {
       break;
     case 'speaker': {
       const who = idOf(ev.who);
-      if (who === OWNER) {
+      const afterFarewell = s.mode === 'shared' && s.expectNext === 'owner';
+      if (who === OWNER && ev.typed === true) {
+        // A typed line counts as his only right after the guest's goodbye (user decision
+        // 09/12 "gõ cũng như nói"); while a guest is still on, typing never unlocks.
+        if (afterFarewell) s = ownerSpoke(s, at, ownerLike);
+      } else if (who === OWNER) {
         s = ownerSpoke(s, at, ownerLike);
-      } else if (who === 'unknown' && s.mode === 'shared' && s.expectNext === 'owner') {
-        s = ownerSpoke(s, at, ownerLike);
+      } else if (who === 'unknown' && afterFarewell) {
+        // Lym answers him (shared already speaks em–anh), but an unsure voice never
+        // reopens private memory: the hint is used up (final review C2).
+        s = { ...s, expectNext: null };
       } else if (s.mode === 'solo') {
         // Someone else is talking while the owner never switched (design 15): closed side.
         if (who === 'guest' || who === STRANGER) s = toGuest(s, null, at, true);
@@ -241,7 +248,8 @@ const NO_INTENT = { type: 'none', personId: null, kinWord: null };
 
 /**
  * Who said this line and which listener events it causes (design 9.2-9.5, 20.1). Pure.
- * Typed lines are his and never guess a speaker; voice lines (or a missing source,
+ * Typed lines are his and never guess a speaker (right after a guest's goodbye a typed
+ * line is a speaker(owner, typed) event); voice lines (or a missing source,
  * the closed side) go through guessSpeaker. A switch or handback is a command: no
  * speaker event, so "em nói chuyện với anh đi" stays restricted (shared).
  * cfg.audienceVoiceSwitch === false drops switches heard by voice (typed ones stay).
@@ -277,10 +285,13 @@ function resolveTurnAudience({ text = '', inputSource, state, doc, cfg, now } = 
   if (intent.type === 'switch' && !typed && c.audienceVoiceSwitch === false) intent = NO_INTENT;
 
   let who = 'owner';
+  let sure = false;
   if (!typed) {
     try {
       // Alone: anyone in the list may have walked in; with guests: those present.
-      who = guessSpeaker(line, { present: restricted ? presentPeople : people }).who || 'unknown';
+      const g = guessSpeaker(line, { present: restricted ? presentPeople : people, ownerName: doc?.owner?.name });
+      who = g.who || 'unknown';
+      sure = g.confidence === 'high';
     } catch {
       who = 'unknown';
     }
@@ -289,8 +300,11 @@ function resolveTurnAudience({ text = '', inputSource, state, doc, cfg, now } = 
   const events = [];
   const push = (e) => events.push({ ...e, at });
   const command = intent.type === 'switch' || (intent.type === 'handback' && restricted);
-  // Alone, an owner or unknown speaker changes nothing: no event, no file write.
-  if (!typed && !command && (restricted || (who !== OWNER && who !== 'unknown'))) push({ type: 'speaker', who });
+  // Alone, an owner or unknown speaker changes nothing: no event, no file write. Alone,
+  // only a sure guess locks the chat: the owner telling about his family must not (C1).
+  if (!typed && !command && (restricted || (who !== OWNER && who !== 'unknown' && sure))) push({ type: 'speaker', who });
+  // A typed line right after the guest's goodbye is his, like a spoken one (U1).
+  if (typed && !command && cur.mode === 'shared' && cur.expectNext === OWNER) push({ type: 'speaker', who: OWNER, typed: true });
   if (intent.type === 'switch') push({ type: 'switch', personId: intent.personId });
   else if (intent.type === 'handback' && restricted) push({ type: 'handback' });
   else if (intent.type === 'farewell' && restricted) push({ type: 'guest_farewell' });

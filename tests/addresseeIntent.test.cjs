@@ -236,14 +236,14 @@ const bro = { id: 'p_bro', displayName: 'anh Hùng', aliases: ['Hùng'], frame: 
 const chi = { id: 'p_chi', displayName: 'chị Lan', aliases: ['Lan'], frame: 'senior', address: { self: 'em', other: 'chị' } };
 
 test('guessSpeaker: owner xưng anh, gọi em', () => {
-  assert.deepEqual(guessSpeaker('anh hỏi em cái này', { present: [mom] }), { who: 'owner', by: 'pronoun' });
+  assert.deepEqual(guessSpeaker('anh hỏi em cái này', { present: [mom] }), { who: 'owner', by: 'pronoun', confidence: 'high' });
   assert.equal(guessSpeaker('em ơi anh đói quá', { present: [mom] }).who, 'owner');
   assert.equal(guessSpeaker('em oi anh hoi em cai nay', { present: [] }).who, 'owner');
   assert.equal(guessSpeaker('mẹ anh muốn nói chuyện với em', { present: [] }).who, 'owner');
 });
 
 test('guessSpeaker: elder calling Lym cháu/con', () => {
-  assert.deepEqual(guessSpeaker('cháu ăn cơm chưa', { present: [mom] }), { who: 'p_mom', by: 'pronoun' });
+  assert.deepEqual(guessSpeaker('cháu ăn cơm chưa', { present: [mom] }), { who: 'p_mom', by: 'pronoun', confidence: 'high' });
   assert.equal(guessSpeaker('chau an com chua', { present: [mom] }).who, 'p_mom');
   assert.equal(guessSpeaker('ăn cơm chưa con', { present: [mom] }).who, 'p_mom');
   assert.equal(guessSpeaker('anh Minh đi làm chưa cháu', { present: [mom] }).who, 'p_mom');
@@ -260,7 +260,7 @@ test('guessSpeaker: picks the elder matching the self word, else guest', () => {
 });
 
 test('guessSpeaker: younger sibling xưng em, gọi chị', () => {
-  assert.deepEqual(guessSpeaker('chị Lym ơi em hỏi', { present: [mom, sis] }), { who: 'p_sis', by: 'pronoun' });
+  assert.deepEqual(guessSpeaker('chị Lym ơi em hỏi', { present: [mom, sis] }), { who: 'p_sis', by: 'pronoun', confidence: 'high' });
   assert.equal(guessSpeaker('chi lym oi em hoi cai nay', { present: [sis] }).who, 'p_sis');
   assert.equal(guessSpeaker('em hỏi chị cái này nhé', { present: [sis] }).who, 'p_sis');
   assert.equal(guessSpeaker('chị ơi em hỏi', { present: [] }).who, 'guest');
@@ -271,7 +271,7 @@ test('guessSpeaker: older sister xưng chị, gọi em', () => {
 });
 
 test('guessSpeaker: no signal is unknown', () => {
-  assert.deepEqual(guessSpeaker('trời mưa to quá', { present: [mom] }), { who: 'unknown', by: 'none' });
+  assert.deepEqual(guessSpeaker('trời mưa to quá', { present: [mom] }), { who: 'unknown', by: 'none', confidence: 'low' });
   assert.equal(guessSpeaker('anh minh đâu rồi', { present: [mom] }).who, 'unknown');
   assert.equal(guessSpeaker('con mèo nhà ai đây', { present: [mom] }).who, 'unknown');
   assert.equal(guessSpeaker('', {}).who, 'unknown');
