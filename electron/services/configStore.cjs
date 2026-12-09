@@ -80,8 +80,9 @@ const DEFAULT_CONFIG = {
   bargeInHoldMs: 160,
 
   // TTS Provider
-  // 2.1c: VieNeu-TTS chạy trên máy (giọng Trúc Ly) là nguồn chính; Edge đã bỏ.
-  ttsProvider: 'vieneu',
+  // MiniMax là giọng chính; VieNeu-TTS chạy trên máy (giọng Trúc Ly) là dự phòng
+  // khi MiniMax hỏng, chậm hay hết tiền (2.1c). Edge đã bỏ.
+  ttsProvider: 'minimax',
   ttsAutoFallback: true,
   vieneuDir: '',
   vieneuVoice: 'Trúc Ly',
@@ -386,12 +387,11 @@ function normalizeConfig(raw = {}) {
   delete merged.operaCdpUrl;
   delete merged.operaExePath;
 
-  // 2.1c: cấu hình cũ (MiniMax hay Edge) chuyển sang VieNeu đúng một lần; sau đó
-  // anh chọn lại MiniMax thì giữ. Edge đã bỏ nên luôn về VieNeu.
-  if (!raw.ttsVieneuMigrated) merged.ttsProvider = 'vieneu';
-  merged.ttsVieneuMigrated = true;
+  // 09/12/2026 (anh chốt): MiniMax là giọng chính, VieNeu là dự phòng. Không tự
+  // đổi cấu hình của anh; nguồn cũ "edge" hay lạ thì về MiniMax.
+  delete merged.ttsVieneuMigrated;
   if (!['vieneu', 'minimax'].includes(merged.ttsProvider)) {
-    merged.ttsProvider = 'vieneu';
+    merged.ttsProvider = 'minimax';
   }
   merged.vieneuDir = String(merged.vieneuDir || '').trim();
   merged.vieneuVoice = String(merged.vieneuVoice || '').trim() || 'Trúc Ly';

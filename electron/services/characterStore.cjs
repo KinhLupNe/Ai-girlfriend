@@ -221,7 +221,7 @@ function createCharacterStore({
       voiceOverride: Boolean(raw.voiceOverride),
       ttsProvider: ['vieneu', 'minimax'].includes(raw.ttsProvider)
         ? raw.ttsProvider
-        : globalCfg.ttsProvider || 'vieneu',
+        : globalCfg.ttsProvider || 'minimax',
       minimaxVoiceId:
         String(raw.minimaxVoiceId || globalCfg.minimaxVoiceId || 'Vietnamese_kindhearted_girl').trim(),
       minimaxVoiceName: String(raw.minimaxVoiceName || globalCfg.minimaxVoiceName || '').trim(),

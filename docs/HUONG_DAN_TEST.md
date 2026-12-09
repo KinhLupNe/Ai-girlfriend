@@ -222,7 +222,24 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - `data/logs/app.log` có dòng "Server VieNeu sẵn sàng".
   - Nói chen thì Lym im ngay, câu sau đọc bình thường.
 - **Sai khi:** không có tiếng; vẫn nghe giọng Hoài My; câu ngắn chờ trên 2 giây mới có tiếng (sau khi đã nạp xong); log có "VieNeu chưa sẵn sàng" hay "VieNeu không kết nối được"; tắt app rồi mà Task Manager vẫn còn `python.exe` của VieNeu.
-- **Lưu ý:** câu đầu tiên ngay khi vừa mở app có thể chờ tới khoảng 30 giây vì máy đang nạp giọng. Muốn về MiniMax thì chọn lại ở "Nguồn giọng"; khi đó MiniMax hết credit sẽ tự đọc bằng Trúc Ly.
+- **Lưu ý:** câu đầu tiên ngay khi vừa mở app có thể chờ tới khoảng 30 giây vì máy đang nạp giọng. Từ 09/12 giọng chính lại là MiniMax (xem 2.10); muốn chỉ dùng VieNeu thì chọn "Chỉ VieNeu-TTS trên máy" ở "Nguồn giọng".
+
+### 2.10 MiniMax là giọng chính, hỏng hay chậm thì sang VieNeu ngay
+
+- **Để làm gì:** Lym đọc bằng giọng clone MiniMax như trước. MiniMax lỗi, chậm hay hết tiền thì Lym tự đọc bằng Trúc Ly (VieNeu) ngay, không im lâu.
+- **Làm:**
+  1. Mở app, chờ khoảng 30 giây (máy nạp sẵn VieNeu để dự phòng).
+  2. Cài đặt → 🔊 Giọng đọc: "Nguồn giọng" phải là "MiniMax Speech (giọng chính…)", ô "tự chuyển dự phòng" đang bật.
+  3. Gõ với Lym: "em ơi, kể anh nghe hôm nay em làm gì đi".
+  4. Tắt wifi (hoặc rút mạng), gõ tiếp: "thế em có nhớ anh không".
+  5. Bật mạng lại, chờ hơn 1 phút, gõ: "anh về rồi đây".
+- **Đúng khi:**
+  - Bước 3: giọng clone MiniMax.
+  - Bước 4: Lym vẫn đọc ngay bằng giọng Trúc Ly, câu đầu chậm nhất khoảng 2–3 giây; các câu sau đọc thẳng Trúc Ly, không chờ.
+  - Bước 5: quay lại giọng MiniMax.
+  - Cửa sổ luồng (nút ⧉), bước giọng đọc ghi "dự phòng MiniMax → VieNeu" ở bước 4.
+- **Sai khi:** Cài đặt tự đổi sang VieNeu khi anh không chọn; mất mạng mà Lym im hẳn hoặc mỗi câu chờ trên 5 giây; có mạng lại sau 1 phút mà vẫn mãi giọng Trúc Ly.
+- **Lưu ý:** MiniMax báo hết tiền thì app bỏ qua MiniMax 10 phút (không phải 1 phút), đọc thẳng bằng Trúc Ly.
 
 ---
 

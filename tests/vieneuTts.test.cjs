@@ -43,11 +43,7 @@ test('chọn MiniMax và tắt dự phòng thì chỉ MiniMax, hết tiền thì
   assert.deepEqual(planTtsChain('minimax', cfg, { minimaxPaused: true }), []);
 });
 
-test('nguồn cũ "edge" hoặc lạ được coi là VieNeu, không còn đọc bằng Edge', () => {
-  const cfg = { ttsAutoFallback: true, minimaxApiKey: 'k' };
-  assert.deepEqual(planTtsChain('edge', cfg), ['vieneu', 'minimax']);
-  assert.deepEqual(planTtsChain('', cfg), ['vieneu', 'minimax']);
-});
+// (09/12) nguồn cũ "edge" hay lạ giờ coi là MiniMax: xem tests/ttsMinimaxMain.test.cjs.
 
 // ---- Đọc lần lượt theo thứ tự nguồn (nguồn giả, không gọi mạng, không ghi data/) ----
 
@@ -74,7 +70,7 @@ test('MiniMax quá hạn 20 giây (tự huỷ) thì vẫn chuyển sang VieNeu, 
   const { deps, usage } = fakeDeps({ minimax: timeout, vieneu: okAudio('vieneu') });
   const res = await synthesizeSpeech(
     'Anh ơi',
-    { ttsProvider: 'minimax', ttsAutoFallback: true, minimaxApiKey: 'k-timeout', ttsVieneuMigrated: true },
+    { ttsProvider: 'minimax', ttsAutoFallback: true, minimaxApiKey: 'k-timeout' },
     new AbortController().signal,
     { deps }
   );
@@ -160,23 +156,13 @@ test('không có .venv thì chạy qua uv trong thư mục VieNeu', () => {
 
 // ---- Cấu hình ----
 
-test('cấu hình mới mặc định đọc bằng VieNeu giọng Trúc Ly', () => {
+test('cấu hình mới: VieNeu dự phòng dùng giọng Trúc Ly, cổng 8765', () => {
   const cfg = normalizeConfig({});
-  assert.equal(cfg.ttsProvider, 'vieneu');
   assert.equal(cfg.vieneuVoice, 'Trúc Ly');
   assert.equal(cfg.vieneuPort, 8765);
-  assert.equal(cfg.ttsVieneuMigrated, true);
 });
 
-test('cấu hình cũ đang để MiniMax hay Edge tự chuyển sang VieNeu một lần', () => {
-  assert.equal(normalizeConfig({ ttsProvider: 'minimax' }).ttsProvider, 'vieneu');
-  assert.equal(normalizeConfig({ ttsProvider: 'edge' }).ttsProvider, 'vieneu');
-});
-
-test('sau khi đã chuyển, anh chọn lại MiniMax thì giữ MiniMax; Edge thì vẫn về VieNeu', () => {
-  assert.equal(normalizeConfig({ ttsProvider: 'minimax', ttsVieneuMigrated: true }).ttsProvider, 'minimax');
-  assert.equal(normalizeConfig({ ttsProvider: 'edge', ttsVieneuMigrated: true }).ttsProvider, 'vieneu');
-});
+// (09/12) không còn tự đổi cấu hình sang VieNeu: xem tests/ttsMinimaxMain.test.cjs.
 
 test('cổng VieNeu sai thì về 8765, giọng trống thì về Trúc Ly', () => {
   const cfg = normalizeConfig({ vieneuPort: 'abc', vieneuVoice: '  ' });
