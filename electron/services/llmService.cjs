@@ -188,6 +188,24 @@ function isSilentReply(text) {
   return /^\s*(\[silent\])?\s*$/i.test(String(text || ''));
 }
 
+// A proactive line is dropped before it is saved when main says it may no
+// longer be said (2.2L: someone else started listening). A failing check drops it.
+function proactiveDropped(proactiveInput, stillValid) {
+  if (!proactiveInput || typeof stillValid !== 'function') return false;
+  try {
+    return !stillValid();
+  } catch {
+    return true;
+  }
+}
+
+// A screen comment is dropped the same way: not said, not asked, not saved.
+function mutedScreenDecision(decision, stillValid) {
+  const speaks = Boolean((decision?.should_speak || decision?.need_ask) && decision?.reply);
+  if (!speaks || !proactiveDropped(true, stillValid)) return decision;
+  return { ...decision, should_speak: false, need_ask: false, reply: '', dropped: true };
+}
+
 // A proactive turn that says nothing real stays silent: never the stand-in
 // "Hử? Em nghe đây…" out of nowhere (found in the real-model check, 08/12).
 function proactiveShouldStaySilent(parsed) {
@@ -730,7 +748,9 @@ async function streamChatTurn({
   // Who said this line: 'owner' | personId | 'guest' (main's guess).
   speaker = null,
   // Tests only: fake stores and model for the restricted path.
-  audienceDeps = null
+  audienceDeps = null,
+  // 2.2L: proactive turns only; false right before saving → the line is dropped.
+  proactiveStillValid = null
 }) {
   if (audience && typeof audience === 'object' && audience.mode !== 'solo') {
     return streamAudienceTurn(
@@ -1433,6 +1453,10 @@ async function streamChatTurn({
     // trace only
   }
   const parsed = parseStreamingCompleteText(rawAccumulated);
+  if (proactiveDropped(proactiveInput, proactiveStillValid)) {
+    tr('split', { state: 'done', summary: 'bỏ: có người khác đang nghe' });
+    return { turnId, targetCharId, targetConvId, reply: '', silent: true, proactiveDropped: true, emotion: parsed.emotion };
+  }
   // She chose not to bother him: nothing is saved, nothing changes.
   if (proactiveInput && proactiveShouldStaySilent(parsed)) {
     tr('split', { state: 'done', summary: 'Lym chọn im ([SILENT])' });
@@ -1922,7 +1946,8 @@ async function streamAudienceTurn(
   });
 }
 
-async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal }) {
+// stillValid (2.2L): checked before the comment is saved; false drops it.
+async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mode, cfg, signal, stillValid = null }) {
   const memory = memoryStore.loadMemory();
   const targetCharId = memory.characterId;
   const targetConvId = memory.conversationId;
@@ -2065,7 +2090,7 @@ async function evaluateScreenWatch({ base64Img, sourceName, lastSceneSummary, mo
     visionImages: 1
   });
 
-  const decision = parseVisionGatekeeperJson(rawContent, mode);
+  const decision = mutedScreenDecision(parseVisionGatekeeperJson(rawContent, mode), stillValid);
 
   if ((decision.should_speak || decision.need_ask) && decision.reply) {
     memoryStore.appendMessages(
@@ -2207,6 +2232,8 @@ module.exports = {
   proactiveTurnInput,
   isSilentReply,
   proactiveShouldStaySilent,
+  proactiveDropped,
+  mutedScreenDecision,
   turnToolSchemas,
   parseVisionGatekeeperJson,
   streamChatTurn,

@@ -13,7 +13,8 @@ const {
   inviteNotice,
   liveConnectBlock,
   LIVE_BLOCKED_TEXT,
-  audienceTransition
+  audienceTransition,
+  canSelfStart
 } = require('../electron/services/audienceState.cjs');
 const { normalizePeopleDoc, resolveAliasIn, createPeopleStore } = require('../electron/services/peopleStore.cjs');
 const { guestTurnPlan, lateGuestCrisis } = require('../electron/services/guestCare.cjs');
@@ -257,4 +258,56 @@ test('đổi nhân vật khi đang hạn chế: trạng thái người nghe vẫ
   assert.equal(reloaded.get().mode, 'guest');
   assert.equal(reloaded.get().personId, 'p_me');
   assert.ok(fs.existsSync(path.join(dataDir, 'audience_state.json')));
+});
+
+// ---- fix round 1: re-check before Lym speaks on her own; idle back to solo ----
+
+test('canSelfStart: chỉ khi đang solo; hạn chế hay không rõ thì không (dùng trước khi trả câu chủ động, câu xem màn hình)', () => {
+  assert.equal(canSelfStart(SOLO), true);
+  assert.equal(canSelfStart(guestMe()), false);
+  assert.equal(canSelfStart(sharedMe()), false);
+  assert.equal(canSelfStart(null), false);
+  assert.equal(canSelfStart({ mode: 'x' }), false);
+});
+
+test('proactiveDropped: lượt chủ động bị bỏ trước khi lưu khi người nghe đã đổi; lượt thường không bị đụng', () => {
+  const { proactiveDropped } = require('../electron/services/llmService.cjs');
+  const input = { savedUserText: '(Em chủ động bắt chuyện)' };
+  assert.equal(proactiveDropped(input, () => false), true);
+  assert.equal(proactiveDropped(input, () => true), false);
+  assert.equal(proactiveDropped(input, null), false);
+  assert.equal(proactiveDropped(input, () => { throw new Error('x'); }), true);
+  assert.equal(proactiveDropped(null, () => false), false);
+});
+
+test('idle: tick của store chỉ áp luật im lâu — trước hạn giữ nguyên, quá hạn về solo, solo thì không đổi', () => {
+  const dir = makeTempDir();
+  let now = T0;
+  const store = createAudienceStore({ dataDir: dir, now: () => now, idleMs: 10 * MIN });
+  store.apply({ type: 'switch', personId: 'p_me' }, { ownerLikePresent: false });
+  now += 9 * MIN;
+  const before = store.tick();
+  assert.equal(before.mode, 'guest');
+  assert.deepEqual(audienceTransition(before, store.tick()), { changed: false, backToSolo: false });
+  now += 2 * MIN;
+  const after = store.tick();
+  assert.equal(after.mode, 'solo');
+  assert.deepEqual(audienceTransition(before, after), { changed: true, backToSolo: true });
+  now += 60 * MIN;
+  assert.deepEqual(audienceTransition(after, store.tick()), { changed: false, backToSolo: false });
+});
+
+test('mutedScreenDecision: câu xem màn hình bị bỏ (không nói, không hỏi, không lưu) khi người nghe đã đổi', () => {
+  const { mutedScreenDecision } = require('../electron/services/llmService.cjs');
+  const d = { should_speak: true, need_ask: false, reply: 'Anh đang code à', scene_summary: 'VS Code' };
+  assert.deepEqual(mutedScreenDecision(d, () => true), d);
+  assert.deepEqual(mutedScreenDecision(d, null), d);
+  const m = mutedScreenDecision(d, () => false);
+  assert.equal(m.should_speak, false);
+  assert.equal(m.need_ask, false);
+  assert.equal(m.reply, '');
+  assert.equal(m.dropped, true);
+  assert.equal(m.scene_summary, 'VS Code');
+  const quiet = { should_speak: false, need_ask: false, reply: '' };
+  assert.deepEqual(mutedScreenDecision(quiet, () => false), quiet);
 });

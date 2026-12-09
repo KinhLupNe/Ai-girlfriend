@@ -544,6 +544,21 @@ function tickAudience(cfg) {
   }
 }
 
+// Back to solo after the quiet time even when no IPC asks (the label and his
+// notice must not wait for the next turn). Only the idle rule runs here.
+let audienceIdleTimer = null;
+function startAudienceIdleTimer() {
+  if (audienceIdleTimer) return;
+  audienceIdleTimer = setInterval(() => {
+    try {
+      tickAudience(loadEffectiveConfig());
+    } catch {
+      // next minute
+    }
+  }, 60 * 1000);
+  if (typeof audienceIdleTimer.unref === 'function') audienceIdleTimer.unref();
+}
+
 // Who listens to this chat turn and who said it, decided before anything
 // reads his line. Applies the line's events (switch, handback, speaker…).
 function audienceForTurn(payload = {}, cfg = {}) {
@@ -2258,7 +2273,7 @@ function registerIpcHandlers() {
       return { ok: false, skipped: true, reason: 'no_api_key' };
     }
     // 2.2L: no screen comments while someone else listens (his screen is his).
-    if (tickAudience(cfg).mode !== 'solo') {
+    if (!audienceState.canSelfStart(tickAudience(cfg))) {
       return { ok: true, skipped: true, reason: 'guest' };
     }
 
@@ -2288,8 +2303,14 @@ function registerIpcHandlers() {
         sourceName: shot.sourceName,
         lastSceneSummary: payload.lastSceneSummary || '',
         mode: effectiveMode,
-        cfg
+        cfg,
+        // 2.2L: someone else may have started listening while the model looked.
+        stillValid: () => audienceState.canSelfStart(tickAudience(loadEffectiveConfig()))
       });
+      // Checked again before the comment is handed over to be spoken.
+      if (decision.dropped || ((decision.should_speak || decision.need_ask) && !audienceState.canSelfStart(tickAudience(cfg)))) {
+        return { ok: true, skipped: true, reason: 'guest', diffPercent: shot.diffPercent, sourceName: shot.sourceName };
+      }
 
       if ((decision.should_speak || decision.need_ask) && decision.reply) {
         broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
@@ -2431,7 +2452,7 @@ function registerIpcHandlers() {
       typingRecently: nowTs - lastTypingAt < TYPING_WINDOW_MS,
       userSpokeSinceStart: lastUserTurnAt > 0,
       // 2.2L: she never starts talking while someone else listens.
-      guestPresent: tickAudience(cfg).mode !== 'solo'
+      guestPresent: !audienceState.canSelfStart(tickAudience(cfg))
     };
     let check = proactive.canSpeak(base);
     if (check.ok) {
@@ -2491,8 +2512,18 @@ function registerIpcHandlers() {
           startedAt: turnTraces.get(nowTs)?.startedAt,
           stage: (stageId, patch) => turnTraces.stage(nowTs, stageId, patch),
           note: (stageId, text) => turnTraces.note(nowTs, stageId, text)
-        }
+        },
+        // 2.2L: someone else may have started listening while the model wrote:
+        // the line is then dropped before it is saved.
+        proactiveStillValid: () => audienceState.canSelfStart(tickAudience(loadEffectiveConfig()))
       });
+      // Checked again just before the line is handed over to be spoken (closed side).
+      if (result.proactiveDropped || !audienceState.canSelfStart(tickAudience(loadEffectiveConfig()))) {
+        telemetry.recordEvent('proactive', 'bỏ: có người khác đang nghe', 'info');
+        turnTraces.stage(nowTs, 'screen', { state: 'error', error: 'có người khác đang nghe, bỏ tin này' });
+        turnTraces.finish(nowTs);
+        return { spoke: false, reason: 'guest', nextDelayMs };
+      }
       if (!proactive.resultStillValid({ startedAt: nowTs, lastUserTurnAt })) {
         telemetry.recordEvent('proactive', 'bỏ: anh vừa nói', 'info');
         turnTraces.stage(nowTs, 'screen', { state: 'error', error: 'anh vừa nói, bỏ tin này' });
@@ -2760,6 +2791,7 @@ if (!gotLock) {
     });
     registerIpcHandlers();
     createWindow();
+    startAudienceIdleTimer();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -2777,6 +2809,8 @@ app.on('before-quit', () => {
 });
 
 app.on('will-quit', () => {
+  clearInterval(audienceIdleTimer);
+  audienceIdleTimer = null;
   turnTraces.flush();
   try {
     globalShortcut.unregisterAll();

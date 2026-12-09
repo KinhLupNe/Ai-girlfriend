@@ -346,6 +346,12 @@ function liveConnectBlock(state) {
   return { ok: false, error: LIVE_BLOCKED_TEXT, reason: 'guest' };
 }
 
+// Lym may start talking on her own (proactive line, screen comment) only alone.
+// Checked again right before such a line is returned: a pick may land mid-generation.
+function canSelfStart(state) {
+  return isObj(state) && state.mode === 'solo';
+}
+
 // What changed between two states, for the audience:changed broadcast and the
 // owner notice when he is back alone.
 function audienceTransition(prev, next) {
@@ -363,6 +369,7 @@ module.exports = {
   inviteNotice,
   liveConnectBlock,
   audienceTransition,
+  canSelfStart,
   LIVE_BLOCKED_TEXT,
   DEFAULT_IDLE_MS
 };
