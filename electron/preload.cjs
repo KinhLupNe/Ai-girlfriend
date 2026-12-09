@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   updateMemoryFact: (payload) => ipcRenderer.invoke('memory:update-fact', payload),
   deleteMemoryFact: (id) => ipcRenderer.invoke('memory:delete-fact', id),
   togglePinMemoryFact: (id) => ipcRenderer.invoke('memory:toggle-pin-fact', id),
+  setFactAudience: (payload) => ipcRenderer.invoke('memory:set-fact-audience', payload),
   extractMemoryNow: () => ipcRenderer.invoke('memory:extract-now'),
   addSelfMemory: (payload) => ipcRenderer.invoke('memory:self-add', payload),
   updateSelfMemory: (payload) => ipcRenderer.invoke('memory:self-update', payload),

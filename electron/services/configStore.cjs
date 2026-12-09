@@ -112,6 +112,10 @@ const DEFAULT_CONFIG = {
   // Keep him company while he works (also turned on by saying so); adapt the pace.
   proactiveBuddy: false,
   proactiveAdaptive: true,
+  // Family members (2.2L): minutes of silence before Lym goes back to private
+  // mode, and whether a spoken "em chào mẹ anh đi" may switch the listener.
+  audienceIdleMinutes: 10,
+  audienceVoiceSwitch: true,
   visionUseSeparateModel: false,
   visionModel: '',
 
@@ -255,6 +259,10 @@ function normalizeConfig(raw = {}) {
   merged.proactiveEnabled = Boolean(merged.proactiveEnabled);
   merged.proactiveBuddy = Boolean(merged.proactiveBuddy);
   merged.proactiveAdaptive = Boolean(merged.proactiveAdaptive);
+  const idleRaw = merged.audienceIdleMinutes;
+  const idleMin = idleRaw === null || idleRaw === '' ? NaN : Number(idleRaw);
+  merged.audienceIdleMinutes = Number.isFinite(idleMin) ? clampNum(idleMin, 1, 120) : 10;
+  merged.audienceVoiceSwitch = merged.audienceVoiceSwitch !== false;
   if (!['it', 'vua', 'nhieu'].includes(merged.proactiveFrequency)) merged.proactiveFrequency = 'nhieu';
   const hhmm = (v) => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim());

@@ -1706,6 +1706,13 @@ function registerIpcHandlers() {
     return mem;
   });
 
+  // Who may hear a fact about him (Settings → Lym's memory, spec 24.3).
+  ipcMain.handle('memory:set-fact-audience', (_event, { id, audience } = {}) => {
+    const mem = memoryStore.setFactAudience(id, audience);
+    broadcastToWindows('memory:updated', mem);
+    return mem;
+  });
+
   ipcMain.handle('memory:toggle-pin-fact', (_event, id) => {
     const mem = memoryStore.togglePinFact(id);
     broadcastToWindows('memory:updated', mem);
@@ -2667,7 +2674,8 @@ function registerIpcHandlers() {
       people: doc.people.map((p) => ({
         ...p,
         suggested: safe(() => kin.suggestAddress(doc, p.id)),
-        relationToOwner: safe(() => kin.relationOf(doc, p.id, 'owner'))
+        relationToOwner: safe(() => kin.relationOf(doc, p.id, 'owner')),
+        derived: safe(() => kin.derivedRelations(doc, p.id)) || []
       }))
     };
   });

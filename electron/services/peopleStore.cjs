@@ -236,7 +236,11 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     merged.states = base.states;
     merged.addressSetBy = base.addressSetBy;
 
-    const ownerSet = partial.frame !== undefined || partial.address !== undefined;
+    // Only the frame or the address pair itself counts as setting it by hand;
+    // the upgrade pair and allowUpgradeOnInvite leave the auto pair following relations.
+    const addr = partial.address && typeof partial.address === 'object' ? partial.address : null;
+    const ownerSet = partial.frame !== undefined ||
+      (addr !== null && (addr.self !== undefined || addr.other !== undefined));
     if (ownerSet) merged.addressSetBy = 'owner';
     const person = normalizePerson(merged);
     if (idx >= 0) doc.people[idx] = person; else doc.people.push(person);

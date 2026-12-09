@@ -201,3 +201,15 @@ test('resolveAlias: only Vietnamese marks disable the unaccented fallback', () =
   s2.upsertPerson({ displayName: 'bố', aliases: ['ba'] });
   assert.equal(s2.resolveAlias('em chào bà đi'), null);
 });
+
+test('chỉ bật "Cho đổi sang con–mẹ" không khoá xưng hô tự điền', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  const saved = store.upsertPerson({ id: p.id, address: { allowUpgradeOnInvite: true, upgrade: { self: 'con', other: 'mẹ' } } });
+  assert.equal(saved.addressSetBy, 'auto');
+  assert.equal(saved.address.allowUpgradeOnInvite, true);
+  store.addRelation({ from: p.id, to: 'owner', type: 'parent_of' });
+  const got = store.load().people[0];
+  assert.equal(got.address.other, 'bác');
+  assert.equal(got.address.upgrade.other, 'mẹ');
+});

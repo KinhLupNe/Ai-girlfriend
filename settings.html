@@ -27,6 +27,7 @@
           <div class="nav-group">Bộ não</div>
           <button class="nav-item" data-tab="models">🤖 Model AI</button>
           <button class="nav-item" data-tab="memory">💗 Trí nhớ của Lym</button>
+          <button class="nav-item" data-tab="people">👪 Người thân</button>
 
           <div class="nav-group">Giọng và nghe</div>
           <button class="nav-item" data-tab="listen">🎙️ Nghe (micro)</button>
@@ -406,6 +407,73 @@
                   </label>
                 </div>
               </details>
+            </div>
+          </section>
+
+          <!-- NGƯỜI THÂN -->
+          <section class="tab-panel" id="tab-people">
+            <div class="panel-header">
+              <h1>Người thân</h1>
+              <span class="panel-sub">Người nhà, bạn bè của anh có thể nói chuyện với Lym</span>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Về anh</h2>
+                <span id="people-owner-status" class="status-text"></span>
+              </div>
+              <label class="field">
+                <span>Tên anh (Lym nói "anh Minh" với khách; để trống thì nói "anh ấy")</span>
+                <input id="people-owner-name" type="text" maxlength="40" placeholder="VD: Minh" />
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Lym được kể gì về anh với người nhà</span>
+                  <textarea id="people-owner-family" rows="3" maxlength="600" placeholder="VD: Anh làm lập trình, hay về muộn, thích đá bóng cuối tuần."></textarea>
+                </label>
+                <label class="field">
+                  <span>Lym được kể gì về anh với ai cũng được</span>
+                  <textarea id="people-owner-anyone" rows="3" maxlength="600" placeholder="VD: Anh làm lập trình."></textarea>
+                </label>
+              </div>
+              <div class="action-row">
+                <button type="button" id="btn-people-owner-save" class="btn-secondary">Lưu</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Người trong danh sách (<span id="people-count">0</span>)</h2>
+              </div>
+              <p class="mem-hint">Mỗi người một thẻ. Chọn "Là … của …" để Lym tự biết cách xưng hô; cặp xưng hô tự điền theo quan hệ, anh sửa được.</p>
+              <div class="secret-row">
+                <input id="people-new-name" type="text" maxlength="40" placeholder="Tên gọi người mới (VD: mẹ anh, Lan, anh Hùng)" />
+                <button type="button" id="btn-people-add" class="btn-secondary">+ Thêm người</button>
+              </div>
+              <span id="people-add-status" class="status-text"></span>
+              <div id="people-list" class="people-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Gợi ý quan hệ chờ duyệt (<span id="people-suggest-count">0</span>)</h2>
+              </div>
+              <p class="mem-hint">Khi nghe kể, Lym ghi lại quan hệ mình đoán được. Chỉ quan hệ anh bấm "Đúng" mới được dùng để xưng hô.</p>
+              <div id="people-suggestions" class="memory-list"></div>
+            </div>
+
+            <div class="card">
+              <h2>Tuỳ chọn chung</h2>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Im lặng bao nhiêu phút thì Lym tự về chế độ riêng với anh</span>
+                  <input id="cfg-audience-idle" type="number" min="1" max="120" step="1" />
+                </label>
+              </div>
+              <label class="checkbox-field">
+                <input id="cfg-audience-voice-switch" type="checkbox" />
+                <span>Bắt lời chuyển người nghe bằng giọng (VD: "em chào mẹ anh đi")</span>
+              </label>
             </div>
           </section>
 

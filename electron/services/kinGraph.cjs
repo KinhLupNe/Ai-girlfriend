@@ -378,6 +378,25 @@ function describeFor(doc, personId, max = 5) {
   return [...head.map((l) => l.text), ...boundary, ...rest.map((l) => l.text)].slice(0, Math.max(0, max));
 }
 
+// What a person is to the owner and to everyone else in the list, for the
+// owner to check in Settings (19.6). Only relations the table can name:
+// vague ones ("họ hàng" for two parents sharing a child, "người quen" through
+// a friend) are left out. Owner first, then by path length.
+function derivedRelations(doc, personId, max = 8) {
+  if (!personOf(doc, personId)) return [];
+  const graph = buildGraph(doc);
+  const out = [];
+  for (const y of ['owner', ...peopleOf(doc).map((p) => p.id)]) {
+    if (y === personId) continue;
+    const r = resolve(graph, personId, y);
+    if (!r || !r.rule) continue;
+    out.push({ to: y, vi: r.relation.vi, hops: r.path.steps.length });
+  }
+  const [head, rest] = [out.filter((x) => x.to === 'owner'), out.filter((x) => x.to !== 'owner')];
+  rest.sort((a, b) => a.hops - b.hops);
+  return [...head, ...rest].slice(0, Math.max(0, max)).map(({ to, vi }) => ({ to, vi }));
+}
+
 module.exports = {
   RULES,
   validateEdge,
@@ -385,5 +404,6 @@ module.exports = {
   relationOf,
   suggestAddress,
   referTerm,
-  describeFor
+  describeFor,
+  derivedRelations
 };

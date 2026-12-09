@@ -170,3 +170,16 @@ test('describeFor: câu tiếng Việt, tối đa max dòng, bỏ qua cạnh ten
   d.relations.push({ from: 'p_hung', to: 'p_me', type: 'parent_of', confidence: 'tentative' });
   assert.ok(!kg.describeFor(d, 'p_hung').some((s) => s.includes('con')));
 });
+
+test('derivedRelations: quan hệ suy ra của một người với anh và người khác, bỏ "người quen", "họ hàng" mơ hồ', () => {
+  const list = kg.derivedRelations(doc(), 'p_lan');
+  assert.deepEqual(list[0], { to: 'owner', vi: 'em gái' });
+  assert.ok(list.some((r) => r.to === 'p_me' && r.vi === 'con gái'), JSON.stringify(list));
+  assert.ok(list.some((r) => r.to === 'p_ba' && r.vi === 'cháu nội'), JSON.stringify(list));
+  assert.ok(!list.some((r) => r.to === 'p_hung'), JSON.stringify(list));
+  assert.deepEqual(kg.derivedRelations(doc(), 'p_khong_co'), []);
+  assert.equal(kg.derivedRelations(doc(), 'p_lan', 2).length, 2);
+  const d = doc();
+  d.relations = d.relations.filter((r) => r.type !== 'spouse_of');
+  assert.ok(!kg.derivedRelations(d, 'p_me').some((r) => r.to === 'p_bo'), 'hai người chỉ chung con: không ghi "họ hàng"');
+});
