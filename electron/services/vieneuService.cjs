@@ -1,0 +1,255 @@
+// 2.1c: giọng VieNeu-TTS chạy trên máy (giọng Trúc Ly). App bật một server
+// Python nhỏ (tools/vieneu/server.py) nạp model một lần, rồi gửi từng câu qua
+// http://127.0.0.1:<cổng>. Server có sẵn của VieNeu đọc kiểu streaming, trên
+// GTX 1650 mất 20 giây một câu, nên dùng server riêng tạo cả câu một lần (2–3 giây).
+const fs = require('node:fs');
+const path = require('node:path');
+const childProcess = require('node:child_process');
+
+const DEFAULT_VOICE = 'Trúc Ly';
+const DEFAULT_PORT = 8765;
+const READY_TIMEOUT_MS = 120000; // nạp model lần đầu mất khoảng 20–25 giây
+const SYNTH_TIMEOUT_MS = 30000;
+
+function resolveVieneuDir(cfg = {}, appRoot) {
+  const custom = String(cfg.vieneuDir || '').trim();
+  if (custom) return path.resolve(custom);
+  return path.resolve(appRoot, '..', 'VieNeu-TTS');
+}
+
+function resolvePort(cfg = {}) {
+  const port = Number(cfg.vieneuPort);
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_PORT;
+}
+
+function resolveVoice(cfg = {}) {
+  return String(cfg.vieneuVoice || '').trim() || DEFAULT_VOICE;
+}
+
+function buildVieneuLaunch(cfg = {}, { appRoot, exists = fs.existsSync } = {}) {
+  const dir = resolveVieneuDir(cfg, appRoot);
+  const serverScript = path.join(appRoot, 'tools', 'vieneu', 'server.py');
+  const serverArgs = [serverScript, '--port', String(resolvePort(cfg)), '--voice', resolveVoice(cfg)];
+  const venvPython = path.join(dir, '.venv', 'Scripts', 'python.exe');
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' };
+  if (exists(venvPython)) {
+    return { command: venvPython, args: serverArgs, cwd: dir, env };
+  }
+  return {
+    command: 'uv',
+    args: ['run', '--project', dir, '--no-sync', 'python', ...serverArgs],
+    cwd: dir,
+    env
+  };
+}
+
+function abortError() {
+  return new DOMException('Aborted', 'AbortError');
+}
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+// Chờ promise nhưng dừng ngay khi bị ngắt; promise gốc vẫn chạy tiếp (server vẫn nạp).
+function raceAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      }
+    );
+  });
+}
+
+function createVieneuService({
+  appRoot,
+  spawn = childProcess.spawn,
+  exists = fs.existsSync,
+  log = () => {},
+  pollMs = 500,
+  readyTimeoutMs = READY_TIMEOUT_MS
+} = {}) {
+  let child = null;
+  let startPromise = null;
+  let startedPort = 0;
+  let outputTail = '';
+
+  const baseUrl = (port) => `http://127.0.0.1:${port}`;
+
+  async function isHealthy(port) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${baseUrl(port)}/health`, { signal: controller.signal });
+      if (!res.ok) return false;
+      const json = await res.json().catch(() => ({}));
+      return json?.ready === true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function keepTail(chunk) {
+    outputTail = (outputTail + String(chunk)).slice(-600);
+  }
+
+  function launch(cfg) {
+    const spec = buildVieneuLaunch(cfg, { appRoot, exists });
+    log(`Bật server VieNeu: ${spec.command} (cổng ${resolvePort(cfg)}, giọng ${resolveVoice(cfg)})`, 'info');
+    outputTail = '';
+    const proc = spawn(spec.command, spec.args, {
+      cwd: spec.cwd,
+      env: spec.env,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    if (!proc) return null;
+    proc.stdout?.on?.('data', keepTail);
+    proc.stderr?.on?.('data', keepTail);
+    proc.on?.('error', (err) => {
+      keepTail(`\n${err.message}`);
+      if (child === proc) child = null;
+    });
+    proc.on?.('exit', (code) => {
+      if (child === proc) {
+        child = null;
+        startPromise = null;
+        log(`Server VieNeu đã tắt (mã ${code})`, code ? 'warn' : 'info');
+      }
+    });
+    return proc;
+  }
+
+  function ensureReady(cfg = {}) {
+    const port = resolvePort(cfg);
+    if (startPromise && startedPort === port) return startPromise;
+    if (startPromise && startedPort !== port) stop();
+    startedPort = port;
+    const attempt = (async () => {
+      if (await isHealthy(port)) return;
+      if (!child) child = launch(cfg);
+      const proc = child;
+      const deadline = Date.now() + readyTimeoutMs;
+      while (Date.now() < deadline) {
+        await sleep(pollMs);
+        if (await isHealthy(port)) {
+          log('Server VieNeu sẵn sàng', 'info');
+          return;
+        }
+        if (proc && proc.exitCode != null) break;
+        if (proc && child !== proc) break; // tiến trình đã tắt hoặc lỗi khi bật
+      }
+      const tail = outputTail.trim().split('\n').slice(-3).join(' | ');
+      throw new Error(`VieNeu chưa sẵn sàng${tail ? `: ${tail}` : ''}`);
+    })();
+    startPromise = attempt;
+    attempt.catch(() => {
+      if (startPromise === attempt) startPromise = null;
+    });
+    return attempt;
+  }
+
+  async function synthesize(text, cfg = {}, externalSignal) {
+    if (externalSignal?.aborted) throw abortError();
+    await raceAbort(ensureReady(cfg), externalSignal);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SYNTH_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      let res;
+      try {
+        res = await fetch(`${baseUrl(resolvePort(cfg))}/tts`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, voice: resolveVoice(cfg) })
+        });
+      } catch (err) {
+        if (externalSignal?.aborted) throw abortError();
+        startPromise = null; // server có thể đã chết: lần sau kiểm tra lại
+        throw new Error(`VieNeu không kết nối được: ${err.message}`);
+      }
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`VieNeu HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (!buffer.length) throw new Error('VieNeu trả về âm thanh rỗng');
+      return { ok: true, mime: 'audio/wav', base64: buffer.toString('base64'), provider: 'vieneu' };
+    } finally {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  function warmUp(cfg = {}) {
+    return ensureReady(cfg).catch((err) => log(`Chưa bật được VieNeu: ${err.message}`, 'warn'));
+  }
+
+  function stop() {
+    const proc = child;
+    child = null;
+    startPromise = null;
+    if (proc && proc.exitCode == null) {
+      try {
+        proc.kill();
+      } catch {
+        // tiến trình đã tắt
+      }
+    }
+  }
+
+  return { synthesize, warmUp, stop, isHealthy };
+}
+
+let defaultService = null;
+function getDefaultService() {
+  if (!defaultService) {
+    const { APP_ROOT } = require('./configStore.cjs');
+    const telemetry = require('./telemetry.cjs');
+    defaultService = createVieneuService({
+      appRoot: APP_ROOT,
+      log: (msg, level = 'info') => telemetry.recordEvent('tts', msg, level)
+    });
+  }
+  return defaultService;
+}
+
+module.exports = {
+  DEFAULT_VOICE,
+  DEFAULT_PORT,
+  resolveVieneuDir,
+  buildVieneuLaunch,
+  createVieneuService,
+  synthesize: (text, cfg, signal) => getDefaultService().synthesize(text, cfg, signal),
+  warmUp: (cfg) => getDefaultService().warmUp(cfg),
+  stop: () => getDefaultService().stop()
+};
