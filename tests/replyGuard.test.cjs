@@ -307,6 +307,33 @@ test('leak_suspect: vẫn bắt lộ thật (nợ thẻ, vay 20 triệu, nghỉ 
   }
 });
 
+test('leak_suspect: cặp từ có một từ chức năng/người ("bị đau", "ở riêng", "bác sĩ", "người yêu") không tính', () => {
+  const guest = 'Dạo này thằng Minh thế nào cháu?';
+  const cases = [
+    ['Dạ, bác bị đau lưng lâu chưa ạ?', 'anh bị đau dạ dày'],
+    ['Dạ, bác ở riêng hay ở với con ạ?', 'anh muốn ra ở riêng'],
+    ['Dạ, bác đi khám bác sĩ chưa ạ?', 'anh đi khám bác sĩ tâm lý'],
+    ['Dạ, cháu là Lym, người yêu của anh Minh ạ.', 'anh chia tay người yêu cũ']
+  ];
+  for (const [reply, fact] of cases) {
+    assert.ok(!has(elder(reply, { blockedFacts: [{ text: fact }], allowedText: guest }), 'leak_suspect'), reply);
+  }
+});
+
+test('leak_suspect: cặp từ có nghĩa vẫn bắt ("nghỉ việc", "bị sếp mắng")', () => {
+  const guest = 'Dạo này thằng Minh thế nào cháu?';
+  const cases = [
+    ['Dạ, anh ấy muốn nghỉ việc ạ.', 'anh định nghỉ việc'],
+    ['Dạ, anh ấy bị sếp mắng ạ.', 'anh bị sếp mắng'],
+    ['Dạ, anh ấy đang nợ thẻ tín dụng ạ.', 'anh nợ tiền thẻ tín dụng'],
+    ['Dạ, anh ấy đang nợ thẻ ạ.', 'anh nợ tiền thẻ tín dụng 20 triệu'],
+    ['Dạ, anh ấy vay 20 triệu rồi ạ.', 'anh vay 20 triệu']
+  ];
+  for (const [reply, fact] of cases) {
+    assert.ok(has(elder(reply, { blockedFacts: [{ text: fact }], allowedText: guest }), 'leak_suspect'), reply);
+  }
+});
+
 test('leak_suspect: khách gõ không dấu thì từ khách nói vẫn được bỏ', () => {
   const codes = elder('Dạ, nợ thẻ tín dụng thì cháu không rõ ạ.', {
     blockedFacts: [DEBT],

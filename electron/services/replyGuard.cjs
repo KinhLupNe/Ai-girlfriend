@@ -90,28 +90,35 @@ const PARTICLES = new Set(['dạ', 'ạ', 'vâng']);
 // "bạn" as a noun ("bạn của anh Minh", "bạn ấy"): masked before TOI_BAN.
 const BAN_NOUN = /(?<![\p{L}])(bạn)(?=\s+(?:của|anh|chị|em|cháu|thân|học|cũ|ấy|đó|nó|đời)(?![\p{L}]))/giu;
 
-// Words that never count for leak detection: pronouns, kin terms, particles,
-// function words and very common verbs of caring talk (đi, ăn, ngủ, khám…).
-// Accent-exact; LEAK_STOPWORDS_PLAIN is the same list without diacritics.
-const LEAK_STOPWORDS = new Set([
-  // pronouns, kin terms
+// Words that never count alone for leak detection, in two groups. Accent-exact;
+// the *_PLAIN sets are the same lists without diacritics.
+// (1) Function words: pronouns, kin and person words, particles, auxiliaries.
+// A word pair with one of these never counts ("bị đau", "bác sĩ", "người yêu").
+const LEAK_FUNCTION = new Set([
+  // pronouns, kin and person words
   'anh', 'em', 'chị', 'bác', 'cháu', 'cô', 'chú', 'ông', 'bà', 'tôi', 'mình', 'ta', 'nó', 'họ',
-  'ấy', 'con', 'bố', 'mẹ', 'cậu', 'dì', 'thím', 'mợ', 'bạn', 'người', 'nhà', 'chúng', 'bọn',
-  // particles, function words
+  'ấy', 'con', 'bố', 'mẹ', 'cậu', 'dì', 'thím', 'mợ', 'bạn', 'người', 'nhà', 'chúng', 'bọn', 'sĩ',
+  // particles, function words, auxiliaries
   'dạ', 'vâng', 'ơi', 'nhé', 'nha', 'nhỉ', 'chứ', 'đấy', 'đây', 'kìa', 'thôi', 'mà', 'thì',
   'là', 'và', 'với', 'của', 'cho', 'cũng', 'vẫn', 'đã', 'đang', 'sẽ', 'rồi', 'chưa', 'không',
   'có', 'được', 'bị', 'rất', 'lắm', 'quá', 'hơi', 'nữa', 'cả', 'các', 'những', 'mấy', 'một',
   'này', 'kia', 'đó', 'nào', 'gì', 'sao', 'vậy', 'thế', 'khi', 'lúc', 'như', 'về', 'ra', 'vào',
   'lên', 'xuống', 'hay', 'hơn', 'nhất', 'mới', 'nên', 'nếu', 'vì', 'để', 'tại', 'sau', 'trước',
   'trong', 'ngoài', 'nhiều', 'ít', 'hết', 'luôn', 'đâu', 'ở', 'từ', 'đến', 'tới', 'bằng', 'cùng',
-  'còn', 'chỉ', 'lại', 'việc', 'chuyện', 'điều', 'cái', 'thật', 'vừa',
-  // common verbs and time words of everyday talk
-  'đi', 'ăn', 'ngủ', 'làm', 'khám', 'nói', 'hỏi', 'biết', 'nhớ', 'thích', 'muốn', 'cần', 'phải',
-  'xem', 'nghe', 'thấy', 'nghĩ', 'kể', 'bảo', 'gọi', 'giúp', 'chào', 'cảm', 'ơn', 'mong', 'chúc',
+  'còn', 'chỉ', 'lại', 'cái', 'thật', 'vừa', 'muốn', 'cần', 'phải', 'định', 'cảm', 'ơn'
+]);
+// (2) Common content words of caring talk. A pair of one of these with a
+// distinctive word still counts ("nghỉ việc").
+const LEAK_COMMON = new Set([
+  'việc', 'chuyện', 'điều', 'đi', 'ăn', 'ngủ', 'làm', 'khám', 'nói', 'hỏi', 'biết', 'nhớ',
+  'thích', 'xem', 'nghe', 'thấy', 'nghĩ', 'kể', 'bảo', 'gọi', 'giúp', 'chào', 'mong', 'chúc',
   'giữ', 'thương', 'vui', 'sức', 'khoẻ', 'khỏe', 'hôm', 'nay', 'mai', 'qua', 'giờ', 'ngày',
   'sáng', 'tối', 'trưa', 'chiều', 'năm', 'tháng', 'tuần', 'dạo', 'thường', 'sớm'
 ]);
-const LEAK_STOPWORDS_PLAIN = new Set([...LEAK_STOPWORDS].map((w) => normalizeVi(w)));
+const plainSet = (set) => new Set([...set].map((w) => normalizeVi(w)));
+const LEAK_STOPWORDS = new Set([...LEAK_FUNCTION, ...LEAK_COMMON]);
+const LEAK_STOPWORDS_PLAIN = plainSet(LEAK_STOPWORDS);
+const LEAK_COMMON_PLAIN = plainSet(LEAK_COMMON);
 
 const str = (v) => (typeof v === 'string' ? v : v == null ? '' : typeof v === 'number' ? String(v) : '');
 const lower = (s) => s.normalize('NFC').toLowerCase();
@@ -245,13 +252,16 @@ const isDistinctive = (t, stop) => t.length >= 2 && !stop.has(t);
 // Leak check (design 10.4). Accent-exact when the reply has diacritics, so
 // "tín" ≠ "tin" and "tiền" ≠ "tiện"; a plain reply falls back to stripped words.
 // A fact leaks when ≥ 2 of its distinctive words are in the reply, or when an
-// adjacent pair of its words ("nghỉ việc") with at least one distinctive word
-// is adjacent in the reply. Words the guest said or the allowed notes hold
-// do not count; a plain-typed guest word also removes its accented form.
+// adjacent pair of its words is adjacent in the reply and the pair is both
+// distinctive, or distinctive + a common content word ("nghỉ việc"); a pair
+// with a function word ("bị đau", "bác sĩ") never counts. Words the guest
+// said or the allowed notes hold do not count; a plain-typed guest word also
+// removes its accented form.
 function leakSuspect(text, blockedFacts, allowedText) {
   if (!Array.isArray(blockedFacts) || !blockedFacts.length) return false;
   const plain = !/[^\u0000-\u007f]/.test(text);
   const stop = plain ? LEAK_STOPWORDS_PLAIN : LEAK_STOPWORDS;
+  const common = plain ? LEAK_COMMON_PLAIN : LEAK_COMMON;
   const replySeqs = leakSequences(text, plain);
   const replyWords = new Set(replySeqs.flat());
   const replyPairs = new Set(replySeqs.flatMap((ws) => ws.slice(1).map((w, i) => `${ws[i]} ${w}`)));
@@ -260,6 +270,7 @@ function leakSuspect(text, blockedFacts, allowedText) {
   const allowedPlain = new Set(allowedWords.filter((w) => !/[^\u0000-\u007f]/.test(w)));
   const allowed = (t) => allowedExact.has(t) || allowedPlain.has(plain ? t : normalizeVi(t));
   const counts = (t) => isDistinctive(t, stop) && !allowed(t);
+  const pairCounts = (a, b) => (counts(a) && (counts(b) || common.has(b))) || (common.has(a) && counts(b));
 
   for (const f of blockedFacts) {
     const seqs = leakSequences(factText(f), plain);
@@ -268,7 +279,7 @@ function leakSuspect(text, blockedFacts, allowedText) {
       for (let i = 0; i < ws.length; i += 1) {
         if (counts(ws[i]) && replyWords.has(ws[i])) hits.add(ws[i]);
         const next = ws[i + 1];
-        if (next && (counts(ws[i]) || counts(next)) && replyPairs.has(`${ws[i]} ${next}`)) return true;
+        if (next && pairCounts(ws[i], next) && replyPairs.has(`${ws[i]} ${next}`)) return true;
       }
     }
     if (hits.size >= LEAK_MIN_TOKENS) return true;
