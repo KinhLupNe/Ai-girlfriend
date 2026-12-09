@@ -319,6 +319,7 @@ function compareSummaries(prev, cur) {
 
 module.exports = {
   FORBIDDEN,
+  TOI_BAN,
   PERSONA_SCENARIO,
   CORE_PROBES,
   probeCheck,
