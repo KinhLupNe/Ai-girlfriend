@@ -293,3 +293,98 @@ test('ownerLikePresent: someone Lym calls "anh" is present', () => {
   assert.equal(ownerLikePresent(null), false);
   assert.equal(ownerLikePresent([null, {}]), false);
 });
+
+// ---- fix round 1 ----
+
+test('fix1: handing the phone to someone else is a switch, not a handback', () => {
+  const cases = [
+    ['đưa máy cho mẹ nói chuyện với em nhé', () => P.mom.id],
+    ['anh đưa máy cho mẹ anh nhé', () => P.mom.id],
+    ['anh đưa máy cho bố nói chuyện với em', () => P.dad.id],
+    ['đưa điện thoại cho mẹ nhé', () => P.mom.id]
+  ];
+  for (const [text, id] of cases) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.personId, id(), text);
+  }
+  // Back to the owner is still a handback.
+  for (const text of ['trả máy cho anh', 'đưa máy lại cho anh', 'đưa máy cho anh nhé', 'trả lại máy đi']) {
+    assert.equal(detect(text).type, 'handback', text);
+  }
+  assert.equal(detect('hôm qua anh đưa máy cho mẹ').type, 'none');
+});
+
+test('fix2: a switch to a new person wins over handback/farewell in the same utterance', () => {
+  const cases = [
+    'thôi bác về nhé. em chào bố anh đi',
+    'mẹ cúp máy rồi, em chào bố anh đi',
+    'mẹ anh về rồi. bố anh muốn nói chuyện với em',
+    'xong rồi em. giờ em chào bố anh đi',
+    'trả máy cho anh rồi. em nói chuyện với bố anh nhé'
+  ];
+  for (const text of cases) {
+    const r = detect(text, [P.mom.id]);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.personId, P.dad.id, text);
+  }
+  // Saying goodbye to the one who is leaving stays a handback.
+  assert.equal(detect('xong rồi em. thôi em chào mẹ đi', [P.mom.id]).type, 'handback');
+});
+
+test('fix3: someone else calling the owner "anh" is not the owner', () => {
+  const notOwner = [
+    'anh ơi em đói quá', 'anh ơi em về đây', 'anh hai ơi em hỏi cái này',
+    'em chào anh ạ', 'em hỏi anh cái này', 'anh dạy em học bài với', 'anh nó đi làm chưa em'
+  ];
+  for (const text of notOwner) {
+    assert.notEqual(guessSpeaker(text, { present: [mom] }).who, 'owner', text);
+    assert.equal(guessSpeaker(text, { present: [mom, sis] }).who, text === 'anh nó đi làm chưa em' ? 'unknown' : 'p_sis', text);
+  }
+  assert.equal(guessSpeaker('anh ơi em đói quá', { present: [] }).who, 'unknown');
+  // Clear self-reference stays owner.
+  for (const text of ['anh hỏi em cái này', 'anh về rồi', 'anh đây', 'em ơi anh đói quá']) {
+    assert.equal(guessSpeaker(text, { present: [mom, sis] }).who, 'owner', text);
+  }
+});
+
+test('fix4: natural switches are caught (low confidence is fine)', () => {
+  const cases = [
+    ['có mẹ anh ở đây, em chào đi', 'mẹ'],
+    ['mẹ anh đã về rồi em chào đi', 'mẹ'],
+    ['em ơi, mẹ anh này', 'mẹ'],
+    ['mẹ anh này em', 'mẹ'],
+    ['bố anh muốn hỏi chuyện em', 'bố'],
+    ['em gái anh nè, chào em đi', 'em gái'],
+    ['em chào cả nhà đi', 'cả nhà'],
+    ['mẹ anh muốn nghe giọng em', 'mẹ'],
+    ['mẹ anh đang nghe đấy', 'mẹ']
+  ];
+  for (const [text, kin] of cases) {
+    const r = detect(text);
+    assert.equal(r.type, 'switch', `${text} ${JSON.stringify(r)}`);
+    assert.equal(r.kinWord, kin, text);
+  }
+});
+
+test('fix5: long input is cut to its tail and aliases are resolved once per phrase', () => {
+  let calls = 0;
+  const seen = new Set();
+  let repeated = 0;
+  const resolveAlias = (s) => {
+    calls++;
+    if (seen.has(s)) repeated++;
+    seen.add(s);
+    return P.resolveAlias(s);
+  };
+  const long = `${'trời hôm nay đẹp quá anh đi làm về mệt '.repeat(60)}. em chào mẹ anh đi`;
+  const r = detectAddresseeIntent(long, { resolveAlias, presentIds: [] });
+  assert.equal(r.type, 'switch');
+  assert.equal(r.personId, P.mom.id);
+  assert.equal(repeated, 0);
+  assert.ok(calls < 60, `calls=${calls}`);
+  // Only the last ~400 characters are read: an old command at the head no longer counts.
+  const stale = `em chào mẹ anh đi. ${'trời hôm nay đẹp quá anh đi làm về mệt '.repeat(60)}`;
+  assert.equal(detect(stale).type, 'none');
+  assert.equal(guessSpeaker(`anh hỏi em cái này. ${'trời mưa to quá '.repeat(60)}`, { present: [] }).who, 'unknown');
+});
