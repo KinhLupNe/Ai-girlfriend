@@ -141,16 +141,58 @@ test('mẹ chung nhưng chưa biết ai lớn hơn → existingSiblingStep giố
 });
 
 test('chú/bác/cô… thiếu người ở giữa → cạnh other có nhãn và gợi ý thêm bố mẹ', async () => {
-  const { relationEdgeFor, relationNote, fallbackAddress } = await view();
+  const { relationEdgeFor, relationNote } = await view();
   const doc = { owner: {}, people: [{ id: 'p_a' }], relations: [] };
-  assert.deepEqual(relationEdgeFor(doc, 'p_a', 'chú', 'owner'), {
+  const e = relationEdgeFor(doc, 'p_a', 'chú', 'owner');
+  assert.deepEqual(e, {
     from: 'p_a', to: 'owner', type: 'other', label: 'chú', source: 'owner_set', confidence: 'confirmed'
   });
   assert.match(relationNote(doc, 'p_a', 'chú', 'owner'), /bố/);
-  assert.deepEqual(fallbackAddress('chú', 'owner'), { frame: 'elder', self: 'cháu', other: 'chú' });
-  assert.equal(fallbackAddress('chú', 'p_b'), null);
-  assert.equal(fallbackAddress('mẹ', 'owner'), null);
   assert.equal(relationNote(doc, 'p_a', 'mẹ', 'owner'), '');
+  // The labelled edge gives the 20.2 address through kinGraph (auto, follows the graph).
+  const after = { ...doc, relations: [confirmed({ id: 'o', ...e })] };
+  assert.deepEqual(kg.suggestAddress(after, 'p_a'), { frame: 'elder', self: 'cháu', other: 'chú' });
+});
+
+function twoParentsDoc() {
+  return {
+    owner: { name: 'Minh', gender: 'm' },
+    people: [{ id: 'p_bo', gender: 'm' }, { id: 'p_me', gender: 'f' }, { id: 'p_bac', gender: 'f' }],
+    relations: [
+      confirmed({ id: 'r1', from: 'p_bo', to: 'owner', type: 'parent_of' }),
+      confirmed({ id: 'r2', from: 'p_me', to: 'owner', type: 'parent_of' })
+    ]
+  };
+}
+
+test('"Là bác của anh" khi đã có cả bố lẫn mẹ → hỏi bên nội hay ngoại, không bảo thêm bố mẹ', async () => {
+  const { relationEdgeFor, relationNote, needsSide } = await view();
+  const doc = twoParentsDoc();
+  assert.equal(needsSide(doc, 'p_bac', 'bác', 'owner'), true);
+  assert.equal(needsSide(doc, 'p_bac', 'chú', 'owner'), false);
+  assert.equal(needsSide({ owner: {}, people: [{ id: 'p_bac' }], relations: [] }, 'p_bac', 'bác', 'owner'), false);
+  assert.equal(relationEdgeFor(doc, 'p_bac', 'bác', 'owner'), null);
+  const note = relationNote(doc, 'p_bac', 'bác', 'owner');
+  assert.match(note, /bên nội hay bên ngoại/);
+  assert.doesNotMatch(note, /Thêm/);
+  const noi = relationEdgeFor(doc, 'p_bac', 'bác', 'owner', 'nội');
+  assert.deepEqual(noi, { from: 'p_bac', to: 'p_bo', type: 'sibling_of', order: 'from_older', source: 'owner_set', confidence: 'confirmed' });
+  const ngoai = relationEdgeFor(doc, 'p_bac', 'bác', 'owner', 'ngoại');
+  assert.equal(ngoai.to, 'p_me');
+  assert.equal(relationNote(doc, 'p_bac', 'bác', 'owner', 'ngoại'), '');
+  const after = { ...doc, relations: [...doc.relations, confirmed({ id: 'n', ...ngoai })] };
+  assert.equal(kg.relationOf(after, 'p_bac', 'owner').vi, 'bác');
+});
+
+test('chú khi có bố mẹ nhưng chưa đặt giới tính cho bố → bảo đặt giới tính, không bảo thêm người', async () => {
+  const { relationEdgeFor, relationNote } = await view();
+  const doc = twoParentsDoc();
+  doc.people[0].gender = '';
+  doc.people[1].gender = '';
+  assert.equal(relationEdgeFor(doc, 'p_bac', 'chú', 'owner').type, 'other');
+  const note = relationNote(doc, 'p_bac', 'chú', 'owner');
+  assert.match(note, /giới tính/);
+  assert.doesNotMatch(note, /Thêm bố/);
 });
 
 test('chú khi đã có bố anh trong danh sách → em trai của bố (kinGraph suy ra chú)', async () => {

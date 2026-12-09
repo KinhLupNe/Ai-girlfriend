@@ -116,6 +116,29 @@ function normalizeEdge(raw) {
   return out;
 }
 
+// Types stored once for both directions (design 19.3); the rest are directed.
+const SYMMETRIC_TYPES = new Set(['spouse_of', 'sibling_of', 'partner_of', 'friend_of', 'colleague_of', 'neighbor_of']);
+
+// Same base type between the same two people (either way round when symmetric).
+function sameSlot(a, b) {
+  if (!a || !b || a.type !== b.type) return false;
+  if (a.from === b.from && a.to === b.to) return true;
+  return SYMMETRIC_TYPES.has(a.type) && a.from === b.to && a.to === b.from;
+}
+
+// Who is older in a sibling edge, independent of how it was written.
+function olderOf(e) {
+  if (e.order === 'from_older') return e.from;
+  if (e.order === 'from_younger') return e.to;
+  return '';
+}
+
+// Same slot and saying the same thing.
+function sameContent(a, b) {
+  return sameSlot(a, b) && (a.kind || 'bio') === (b.kind || 'bio') && olderOf(a) === olderOf(b) &&
+    (a.label || '') === (b.label || '') && (a.until || '') === (b.until || '');
+}
+
 // Pure: any input -> a valid PeopleDoc. Drops edges that point at nobody.
 function normalizePeopleDoc(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -268,6 +291,10 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     save(doc);
   }
 
+  // One edge per base type and pair: a new confirmed edge replaces the old
+  // one (picking "em" after "chị" must not leave the old order winning), an
+  // identical one is not stored twice, and a tentative suggestion never
+  // replaces what he confirmed (it waits beside it for review).
   function addRelation(input = {}) {
     const doc = load();
     if (!EDGE_TYPES.has(input.type)) return { ok: false, reason: 'bad_type' };
@@ -278,9 +305,15 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     });
     edge.from = input.from;
     edge.to = input.to;
-    const v = validateEdge(doc, edge);
+    const clashes = doc.relations.filter((e) => sameSlot(e, edge));
+    const identical = clashes.find((e) => sameContent(e, edge) &&
+      (e.confidence === edge.confidence || e.confidence === 'confirmed'));
+    if (identical) return { ok: true, edge: identical, duplicate: true };
+    const replaced = new Set(clashes.filter((e) => edge.confidence === 'confirmed' || e.confidence !== 'confirmed'));
+    const kept = doc.relations.filter((e) => !replaced.has(e));
+    const v = validateEdge({ ...doc, relations: kept }, edge);
     if (!v.ok) return { ok: false, reason: v.reason };
-    doc.relations.push(edge);
+    doc.relations = [...kept, edge];
     refreshAuto(doc);
     save(doc);
     return { ok: true, edge };
@@ -300,10 +333,12 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     const edge = doc.relations.find((e) => e.id === id);
     if (!edge) return { ok: false, reason: 'not_found' };
     if (edge.confidence === 'confirmed') return { ok: true, edge };
-    // Validate against the doc without the edge itself (it would collide with itself).
-    const without = { ...doc, relations: doc.relations.filter((e) => e.id !== id) };
-    const v = validateEdge(without, edge);
+    // Validate against the doc without the edge itself (it would collide with
+    // itself) and without the edges of the same slot it replaces.
+    const others = doc.relations.filter((e) => e.id !== id && !sameSlot(e, edge));
+    const v = validateEdge({ ...doc, relations: others }, edge);
     if (!v.ok) return { ok: false, reason: v.reason };
+    doc.relations = doc.relations.filter((e) => e.id === id || !sameSlot(e, edge));
     edge.confidence = 'confirmed';
     refreshAuto(doc);
     save(doc);

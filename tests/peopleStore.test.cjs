@@ -213,3 +213,59 @@ test('chỉ bật "Cho đổi sang con–mẹ" không khoá xưng hô tự đi�
   assert.equal(got.address.other, 'bác');
   assert.equal(got.address.upgrade.other, 'mẹ');
 });
+
+test('thêm trùng một quan hệ (bấm Nối hai lần) chỉ giữ một cạnh', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  const a = store.addRelation({ from: p.id, to: 'owner', type: 'parent_of', kind: 'bio' });
+  const b = store.addRelation({ from: p.id, to: 'owner', type: 'parent_of', kind: 'bio' });
+  assert.equal(a.ok && b.ok, true);
+  assert.equal(b.edge.id, a.edge.id);
+  assert.equal(store.load().relations.length, 1);
+  // Same pair written the other way round is the same sibling edge.
+  const q = store.upsertPerson({ displayName: 'Lan' });
+  store.addRelation({ from: q.id, to: 'owner', type: 'sibling_of', order: 'from_younger' });
+  store.addRelation({ from: 'owner', to: q.id, type: 'sibling_of', order: 'from_older' });
+  assert.equal(store.load().relations.filter((e) => e.type === 'sibling_of').length, 1);
+});
+
+test('đổi "chị" thành "em" thay cạnh cũ, xưng hô theo cạnh mới', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'Lan', gender: 'f' });
+  store.addRelation({ from: p.id, to: 'owner', type: 'sibling_of', order: 'from_older' });
+  assert.equal(store.load().people[0].address.other, 'chị');
+  const r = store.addRelation({ from: p.id, to: 'owner', type: 'sibling_of', order: 'from_younger' });
+  assert.equal(r.ok, true);
+  const sib = store.load().relations.filter((e) => e.type === 'sibling_of');
+  assert.equal(sib.length, 1);
+  assert.equal(sib[0].order, 'from_younger');
+  assert.equal(store.load().people[0].address.other, 'em');
+  assert.equal(store.load().people[0].frame, 'younger');
+});
+
+test('gợi ý tentative không đè quan hệ anh đã đặt; xác nhận gợi ý thì thay cạnh cũ', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'Lan', gender: 'f' });
+  store.addRelation({ from: p.id, to: 'owner', type: 'sibling_of', order: 'from_older' });
+  const dup = store.addRelation({ from: p.id, to: 'owner', type: 'sibling_of', order: 'from_older', source: 'guest_said' });
+  assert.equal(dup.edge.confidence, 'confirmed');
+  assert.equal(store.load().relations.length, 1);
+  const t = store.addRelation({ from: p.id, to: 'owner', type: 'sibling_of', order: 'from_younger', source: 'owner_said' });
+  assert.equal(t.edge.confidence, 'tentative');
+  assert.equal(store.load().relations.length, 2);
+  assert.equal(store.load().people[0].address.other, 'chị');
+  assert.equal(store.confirmRelation(t.edge.id).ok, true);
+  const sib = store.load().relations;
+  assert.equal(sib.length, 1);
+  assert.equal(sib[0].order, 'from_younger');
+  assert.equal(store.load().people[0].address.other, 'em');
+});
+
+test('cạnh other có nhãn họ hàng: xưng hô tự điền theo nhãn, vẫn là auto', () => {
+  const { store } = setup();
+  const p = store.upsertPerson({ displayName: 'chú Tư', gender: 'm' });
+  store.addRelation({ from: p.id, to: 'owner', type: 'other', label: 'chú' });
+  const got = store.load().people[0];
+  assert.equal(got.addressSetBy, 'auto');
+  assert.deepEqual([got.frame, got.address.self, got.address.other], ['elder', 'cháu', 'chú']);
+});

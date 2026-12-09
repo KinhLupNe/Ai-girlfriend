@@ -21,8 +21,6 @@ const CHOICE_GENDER = {
   chú: 'm', cô: 'f', dì: 'f', cậu: 'm', thím: 'f', mợ: 'f', dượng: 'm'
 };
 
-// Relatives Lym calls the way the owner does, as "cháu" (20.2).
-const ELDER_WORDS = new Set(['ông', 'bà', 'chú', 'bác', 'cô', 'dì', 'cậu', 'thím', 'mợ', 'dượng']);
 
 const BASE = { source: 'owner_set', confidence: 'confirmed' };
 
@@ -136,28 +134,42 @@ function bioParents(doc, id) {
     .map((e) => e.from);
 }
 
-// The parent of `targetId` a chú/cô/cậu/dì/bác hangs off, or null when unknown
-// or ambiguous.
-function middleParent(doc, choice, personId, targetId) {
+// Parents of `targetId` a chú/cô/cậu/dì/bác can hang off: chú/cô by the
+// father, cậu/dì by the mother, bác by either side (`side` 'nội' = father,
+// 'ngoại' = mother). Returns { parent } when one fits, else the reason.
+function middleParent(doc, choice, personId, targetId, side = '') {
   const parents = bioParents(doc, targetId).filter((p) => p !== personId);
-  if (choice === 'chú' || choice === 'cô') {
-    const dads = parents.filter((p) => genderOf(doc, p) === 'm');
-    return dads.length === 1 ? dads[0] : null;
-  }
-  if (choice === 'cậu' || choice === 'dì') {
-    const moms = parents.filter((p) => genderOf(doc, p) === 'f');
-    return moms.length === 1 ? moms[0] : null;
-  }
-  if (choice === 'bác') return parents.length === 1 ? parents[0] : null;
-  return null;
+  const ofGender = (g) => parents.filter((p) => genderOf(doc, p) === g);
+  let want = '';
+  if (choice === 'chú' || choice === 'cô') want = 'm';
+  else if (choice === 'cậu' || choice === 'dì') want = 'f';
+  else if (choice === 'bác') {
+    if (side === 'nội') want = 'm';
+    else if (side === 'ngoại') want = 'f';
+    else if (parents.length === 1) return { parent: parents[0] };
+    else if (parents.length >= 2) return { reason: 'side' };
+    else return { reason: 'missing' };
+  } else return { reason: 'missing' };
+  const fit = ofGender(want);
+  if (fit.length === 1) return { parent: fit[0] };
+  // Parents are listed but none (or several) has that gender set.
+  return { reason: parents.length ? 'gender' : 'missing' };
+}
+
+const SIDE_CHOICES = new Set(['bác']);
+
+// True when "Là bác của X" needs "bên nội / bên ngoại" first (both parents listed).
+export function needsSide(doc, personId, choice, targetId) {
+  return SIDE_CHOICES.has(choice) && middleParent(doc, choice, personId, targetId).reason === 'side';
 }
 
 // "Là <choice> của <target>" → the `people:add-relation` payload, or null when
-// the graph already says so (no redundant sibling edge, design 19.6). Siblings
-// that share a parent but whose order is unknown still get an ordered edge:
-// it is the only place the order can come from (owner birth year is not set
-// in Settings), and kinGraph reads an explicit order first.
-export function relationEdgeFor(doc, personId, choice, targetId) {
+// the graph already says so (no redundant sibling edge, design 19.6) or when
+// the side (nội/ngoại) is still needed. Siblings that share a parent but whose
+// order is unknown still get an ordered edge: it is the only place the order
+// can come from (owner birth year is not set in Settings), and kinGraph reads
+// an explicit order first.
+export function relationEdgeFor(doc, personId, choice, targetId, side = '') {
   if (!personId || !targetId || personId === targetId) return null;
   switch (choice) {
     case 'mẹ':
@@ -180,10 +192,11 @@ export function relationEdgeFor(doc, personId, choice, targetId) {
     case 'đồng nghiệp':
       return { from: personId, to: targetId, type: 'colleague_of', ...BASE };
     default: {
-      const mid = middleParent(doc, choice, personId, targetId);
-      if (mid) {
-        return { from: personId, to: mid, type: 'sibling_of', order: choice === 'bác' ? 'from_older' : 'from_younger', ...BASE };
+      const m = middleParent(doc, choice, personId, targetId, side);
+      if (m.parent) {
+        return { from: personId, to: m.parent, type: 'sibling_of', order: choice === 'bác' ? 'from_older' : 'from_younger', ...BASE };
       }
+      if (m.reason === 'side') return null;
       return { from: personId, to: targetId, type: 'other', label: choice, ...BASE };
     }
   }
@@ -192,25 +205,25 @@ export function relationEdgeFor(doc, personId, choice, targetId) {
 const MIDDLE_HINT = { chú: 'bố', cô: 'bố', cậu: 'mẹ', dì: 'mẹ', bác: 'bố hoặc mẹ' };
 
 // A short hint shown under the row ('' when nothing to say).
-export function relationNote(doc, personId, choice, targetId) {
-  const edge = relationEdgeFor(doc, personId, choice, targetId);
+export function relationNote(doc, personId, choice, targetId, side = '') {
   const who = targetId === 'owner' ? 'anh' : nameOf(doc, targetId);
+  if (needsSide(doc, personId, choice, targetId) && !side) {
+    return `${choice[0].toUpperCase()}${choice.slice(1)} bên nội hay bên ngoại? Chọn bên rồi bấm Nối.`;
+  }
+  const edge = relationEdgeFor(doc, personId, choice, targetId, side);
   if (!edge) return ['anh', 'chị', 'em'].includes(choice) ? `Lym đã biết người này là ${choice} của ${who} rồi, không cần thêm.` : '';
   if (edge.type !== 'other') return '';
   const later = targetId === 'owner'
     ? 'Tạm thời Lym gọi theo chữ anh chọn.'
     : 'Tạm thời anh sửa cặp xưng hô bên dưới nếu cần.';
-  const mid = MIDDLE_HINT[choice];
-  if (mid) return `Lym chưa tự hiểu được "${choice}" khi chưa có ${mid} của ${who} trong danh sách. Thêm ${mid} trước rồi chọn lại nhé. ${later}`;
+  const hint = MIDDLE_HINT[choice];
+  if (hint) {
+    if (middleParent(doc, choice, personId, targetId, side).reason === 'gender') {
+      return `Chưa biết ai là ${hint} của ${who}: anh đặt giới tính cho bố, mẹ của ${who} trong thẻ của họ rồi chọn lại nhé. ${later}`;
+    }
+    return `Lym chưa tự hiểu được "${choice}" khi chưa có ${hint} của ${who} trong danh sách. Thêm ${hint} trước rồi chọn lại nhé. ${later}`;
+  }
   return `Lym chưa tự suy ra được "${choice}". Anh thêm người ở giữa (bố mẹ, anh chị em) rồi nối từng bước nhé. ${later}`;
-}
-
-// Address for a person tied to the owner only by an 'other' edge (20.2).
-export function fallbackAddress(choice, targetId) {
-  if (targetId !== 'owner') return null;
-  if (ELDER_WORDS.has(choice)) return { frame: 'elder', self: 'cháu', other: choice };
-  if (choice === 'cháu') return { frame: 'younger', self: 'cô', other: 'cháu' };
-  return null;
 }
 
 // ---- lines in the card ----

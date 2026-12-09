@@ -291,10 +291,27 @@ function addressFromResolved(doc, personId, r) {
   return { frame, self, other: pick(r.rule.call, r.gender) };
 }
 
+// Kin words the owner may pick in Settings when the middle person is missing
+// (stored as an 'other' edge with that label). Lym calls them the way he does (20.2).
+const LABEL_ELDER = new Set(['ông', 'bà', 'chú', 'bác', 'cô', 'dì', 'cậu', 'thím', 'mợ', 'dượng']);
+
+function labelAddress(doc, personId) {
+  const e = confirmedEdges(doc).find((x) => x.type === 'other' && x.from === personId && x.to === 'owner' &&
+    (LABEL_ELDER.has(x.label) || x.label === 'cháu'));
+  if (!e) return null;
+  return e.label === 'cháu' ? { frame: 'younger', self: 'cô', other: 'cháu' } : { frame: 'elder', self: 'cháu', other: e.label };
+}
+
 // Prefilled frame and address for a person, by their role to the owner (20.2).
+// A real kin path wins; a labelled 'other' edge to the owner is the fallback.
 function suggestAddress(doc, personId) {
   if (!personOf(doc, personId)) return { frame: 'stranger', self: SELF_BY_FRAME.stranger, other: 'anh' };
-  return addressFromResolved(doc, personId, resolve(buildGraph(doc), personId, 'owner'));
+  const r = resolve(buildGraph(doc), personId, 'owner');
+  if (!r || !r.rule) {
+    const byLabel = labelAddress(doc, personId);
+    if (byLabel) return byLabel;
+  }
+  return addressFromResolved(doc, personId, r);
 }
 
 function ownerTerm(name) {

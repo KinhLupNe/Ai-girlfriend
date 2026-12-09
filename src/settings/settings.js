@@ -7,9 +7,9 @@ import {
   choiceGender,
   derivedLines,
   edgeText,
-  fallbackAddress,
   needsOpenConfirm,
   nameOf,
+  needsSide,
   previewLine,
   relationEdgeFor,
   relationNote
@@ -2818,6 +2818,7 @@ window.addEventListener('beforeunload', () => stopMicTest());
 // in is not redrawn under the cursor: the update waits until focus leaves.
 let peopleDoc = { owner: {}, people: [], relations: [] };
 let pendingPeopleDoc = null;
+let lastOwnerLoaded = {}; // owner-card values as last loaded, to tell his unsaved edits apart
 const peopleNotes = new Map(); // personId -> hint under the "Là … của …" row
 
 const RELATION_ERRORS = {
@@ -2906,12 +2907,17 @@ function renderPeople(doc) {
   const owner = peopleDoc.owner || {};
   const people = Array.isArray(peopleDoc.people) ? peopleDoc.people : [];
 
-  const ownerFields = ['people-owner-name', 'people-owner-family', 'people-owner-anyone'];
-  if (!ownerFields.includes(document.activeElement?.id)) {
-    $('people-owner-name').value = owner.name || '';
-    $('people-owner-family').value = owner.publicNotes?.family || '';
-    $('people-owner-anyone').value = owner.publicNotes?.anyone || '';
+  // Refill only fields he has not touched since the last load (unsaved text stays).
+  const ownerValues = {
+    'people-owner-name': owner.name || '',
+    'people-owner-family': owner.publicNotes?.family || '',
+    'people-owner-anyone': owner.publicNotes?.anyone || ''
+  };
+  for (const [id, value] of Object.entries(ownerValues)) {
+    const el = $(id);
+    if (el.value === (lastOwnerLoaded[id] ?? '')) el.value = value;
   }
+  lastOwnerLoaded = ownerValues;
 
   $('people-count').textContent = String(people.length);
   const list = $('people-list');
@@ -3025,32 +3031,44 @@ function buildPersonCard(p) {
     ...(peopleDoc.people || []).filter((x) => x.id !== p.id).map((x) => [x.id, nameOf(peopleDoc, x.id)])
   ];
   const targetSel = makeSelect(targets, 'owner');
+  // "bác" with both parents listed: which side (nội = bố, ngoại = mẹ).
+  const sideSel = makeSelect([['', 'bên nào?'], ['nội', 'bên nội (họ bố)'], ['ngoại', 'bên ngoại (họ mẹ)']], '');
+  const syncSide = () => {
+    sideSel.hidden = !needsSide(peopleDoc, p.id, choiceSel.value, targetSel.value);
+    if (sideSel.hidden) sideSel.value = '';
+  };
+  choiceSel.addEventListener('change', syncSide);
+  targetSel.addEventListener('change', syncSide);
+  syncSide();
   const addBtn = makeEl('button', 'btn-secondary', 'Nối');
   addBtn.type = 'button';
   const note = makeEl('div', 'person-note', peopleNotes.get(p.id) || '');
-  addRow.append(makeEl('span', '', 'Là'), choiceSel, makeEl('span', '', 'của'), targetSel, addBtn);
+  addRow.append(makeEl('span', '', 'Là'), choiceSel, makeEl('span', '', 'của'), targetSel, sideSel, addBtn);
   addBtn.addEventListener('click', async () => {
+    if (addBtn.disabled) return;
     const choice = choiceSel.value;
     const target = targetSel.value;
-    const edge = relationEdgeFor(peopleDoc, p.id, choice, target);
-    const hint = relationNote(peopleDoc, p.id, choice, target);
+    const side = sideSel.hidden ? '' : sideSel.value;
+    const edge = relationEdgeFor(peopleDoc, p.id, choice, target, side);
+    const hint = relationNote(peopleDoc, p.id, choice, target, side);
     peopleNotes.set(p.id, hint);
     note.textContent = hint;
     if (!edge) return;
-    const g = choiceGender(choice);
-    if (g && !p.gender) await api.savePerson({ id: p.id, gender: g });
-    const res = await api.addPeopleRelation(edge);
-    if (!res?.ok) {
-      const msg = RELATION_ERRORS[res?.reason] || 'Chưa nối được quan hệ này.';
-      peopleNotes.set(p.id, msg);
-      note.textContent = msg;
+    addBtn.disabled = true; // one request at a time (a double click must not add twice)
+    try {
+      const g = choiceGender(choice);
+      if (g && !p.gender) await api.savePerson({ id: p.id, gender: g });
+      // An 'other' edge to him gets its address from the label in main (auto, 20.2).
+      const res = await api.addPeopleRelation(edge);
+      if (!res?.ok) {
+        const msg = RELATION_ERRORS[res?.reason] || 'Chưa nối được quan hệ này.';
+        peopleNotes.set(p.id, msg);
+        note.textContent = msg;
+      }
+    } finally {
+      addBtn.disabled = false;
       refreshPeople();
-      return;
     }
-    // Lym cannot infer from an 'other' edge: the owner's word becomes the address (20.2).
-    const fb = edge.type === 'other' && p.addressSetBy !== 'owner' ? fallbackAddress(choice, target) : null;
-    if (fb) await api.savePerson({ id: p.id, frame: fb.frame, address: { self: fb.self, other: fb.other } });
-    refreshPeople();
   });
   relBox.append(addRow, note);
   const derived = derivedLines(p, peopleDoc);
