@@ -155,3 +155,21 @@ body,
     opacity: 1;
   }
 }
+
+.hud-audience {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  align-self: flex-start;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.hud-audience.flash {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+}

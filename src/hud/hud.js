@@ -1,4 +1,5 @@
 import './hud.css';
+import { audienceLabelText } from '../chat/audienceLabel.js';
 
 const api = window.lymAPI;
 
@@ -172,3 +173,42 @@ api.onHudEvent((ev = {}) => {
 api.getConfig().then((cfg = {}) => {
   charName = cfg.characterName || 'Lym';
 });
+
+// Audience label (2.2L): text only, no buttons. Flashes when he is alone again.
+const hudAudience = document.getElementById('hud-audience');
+let hudAudienceState = { mode: 'solo', personId: null, present: ['owner'] };
+let hudPeople = { people: [] };
+let hudAudienceFlash = null;
+
+function renderHudAudience() {
+  const text = audienceLabelText(hudAudienceState, hudPeople);
+  clearTimeout(hudAudienceFlash);
+  hudAudience.classList.remove('flash');
+  hudAudience.textContent = text || '';
+  hudAudience.classList.toggle('hidden', text === null);
+}
+
+function applyHudAudience(next) {
+  if (!next || typeof next !== 'object') return;
+  const wasRestricted = hudAudienceState.mode !== 'solo';
+  hudAudienceState = next;
+  renderHudAudience();
+  if (wasRestricted && next.mode === 'solo') {
+    hudAudience.textContent = 'đã về chế độ riêng';
+    hudAudience.classList.add('flash');
+    hudAudience.classList.remove('hidden');
+    hudAudienceFlash = setTimeout(renderHudAudience, 3000);
+  }
+}
+
+api.onAudienceChanged?.(applyHudAudience);
+api.onPeopleUpdated?.(() => {
+  api.listPeople?.().then((d) => { hudPeople = d || hudPeople; renderHudAudience(); }).catch(() => {});
+});
+Promise.all([api.listPeople?.(), api.audienceGet?.()])
+  .then(([d, s]) => {
+    hudPeople = d || hudPeople;
+    hudAudienceState = s || hudAudienceState;
+    renderHudAudience();
+  })
+  .catch(() => {});

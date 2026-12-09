@@ -23,6 +23,8 @@
             </button>
 
             <div class="header-right">
+              <button id="chat-audience-label" type="button" class="audience-label hidden" title="Bấm để chọn người đang nói chuyện"></button>
+              <button id="btn-audience-picker" type="button" class="hdr-btn" title="Có người nhà đang ở đây? Chọn người đang nói chuyện">👪</button>
               <span id="chat-state-pill" class="state-pill hidden">Sẵn sàng</span>
               <button id="btn-toggle-tts" type="button" class="hdr-btn active" title="Bật/Tắt giọng nói (TTS)">🔊</button>
               <button id="btn-open-trace" type="button" class="hdr-btn" title="Xem luồng xử lý: từng bước của mỗi lượt, model nào trả lời, lỗi ở đâu">⧉</button>
@@ -30,6 +32,12 @@
               <button id="btn-close-chat" type="button" class="hdr-btn close" title="Đóng khung chat">✕</button>
             </div>
           </header>
+
+          <div id="audience-picker" class="audience-picker hidden">
+            <div class="audience-picker-title">Đang nói chuyện với ai?</div>
+            <div id="audience-picker-list" class="audience-picker-list"></div>
+            <button id="btn-audience-solo" type="button" class="audience-solo-btn">Chỉ còn anh</button>
+          </div>
 
           <main id="chat-messages" class="chat-messages"></main>
 
