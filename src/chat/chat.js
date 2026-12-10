@@ -298,6 +298,10 @@ function renderReplyTins(reply, tins, { typing }) {
     else chatMessagesEl.appendChild(created.row);
     reply.rows.push(created);
   }
+  // Cut short (2.3f): messages she never said leave the screen.
+  while (reply.rows.length > tins.length) {
+    reply.rows.pop().row.remove();
+  }
   tins.forEach((t, i) => {
     reply.rows[i].bubble.textContent = t;
   });
@@ -745,6 +749,9 @@ api.onChatLiveEvent((ev = {}) => {
     if (ev.state === 'IDLE' && activeReply?.final) finishActiveReply();
   } else if (ev.type === 'tins') {
     if (activeReply && activeReply.turnId === (ev.turnId ?? 'proactive')) activeReply.revealer.allow(ev.shown);
+  } else if (ev.type === 'cut') {
+    // 2.3f: he spoke over her: only the messages she said stay.
+    if (activeReply && activeReply.turnId === (ev.turnId ?? 'proactive')) activeReply.revealer.cut(ev.keep);
   } else if (ev.type === 'mic') {
     btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {

@@ -266,6 +266,14 @@ const turnManager = new TurnManager({
     api.pushChatLive({ type: 'tins', turnId, shown: index + 1 });
     if (bubbleReveal && bubbleReveal.turnId === turnId) bubbleReveal.revealer.allow(index + 1);
   },
+  // 2.3f: he spoke over her: the chat and the bubble keep only what she said.
+  onReplyCut: (turnId, keep) => {
+    api.pushChatLive({ type: 'cut', turnId, keep });
+    if (bubbleReveal && bubbleReveal.turnId === turnId) {
+      bubbleReveal.revealer.cut(keep);
+      if (keep === 0) speechBubble.classList.add('hidden');
+    }
+  },
   onBubbleFade: (ms) => {
     scheduleBubbleFade(ms);
     if (showsOnHud(turnManager.activeSource)) {

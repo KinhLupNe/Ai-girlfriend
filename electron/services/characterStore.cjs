@@ -1006,6 +1006,31 @@ function createCharacterStore({
     return getCharacterMemoryView(targetCharId, targetConvId, globalCfg);
   }
 
+  // 2.3f: he spoke over her, so only the messages (tins) she started saying
+  // stay in the history; none said → her reply goes, his line stays. Only the
+  // last row, and only when it is still exactly the reply that was saved.
+  function trimLastAssistantReply(charId, convId, { expected = '', keepTins = 0 } = {}, globalCfg = {}) {
+    const targetCharId = resolveCharId(charId, globalCfg);
+    const { profile } = ensureCharacterConversations(targetCharId, globalCfg);
+    const targetConvId = sanitizeId(convId) || profile.activeConversationId;
+    const conv = getConversation(targetCharId, targetConvId, globalCfg);
+    const last = conv.messages[conv.messages.length - 1];
+    if (!last || last.role !== 'assistant' || !expected || last.content !== String(expected)) {
+      return { ok: false, changed: false };
+    }
+    const tins = String(last.content).split('\n').map((s) => s.trim()).filter(Boolean);
+    const keep = Math.max(0, Math.floor(Number(keepTins) || 0));
+    if (keep >= tins.length) return { ok: true, changed: false };
+    if (keep === 0) conv.messages.pop();
+    else last.content = tins.slice(0, keep).join('\n');
+    conv.updatedAt = Date.now();
+    const saved = writeConversationFile(targetCharId, conv);
+    const list = readConvIndex(targetCharId).filter((c) => c.id !== saved.id);
+    list.unshift(buildMetaFromConv(saved));
+    writeConvIndex(targetCharId, list);
+    return { ok: true, changed: true, kept: keep, of: tins.length };
+  }
+
   function clearConversationMessages(charId, convId, globalCfg = {}) {
     const targetCharId = resolveCharId(charId, globalCfg);
     const { profile } = ensureCharacterConversations(targetCharId, globalCfg);
@@ -1612,6 +1637,7 @@ function createCharacterStore({
     deleteConversation,
     getCharacterMemoryView,
     appendConversationMessages,
+    trimLastAssistantReply,
     clearConversationMessages,
     addCharacterFact,
     updateCharacterFactById,

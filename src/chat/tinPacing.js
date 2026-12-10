@@ -48,6 +48,7 @@ export class TinRevealer {
     this.shown = 0;
     this.lastRevealAt = 0;
     this.timer = null;
+    this.cutAt = null;
   }
 
   get done() {
@@ -57,7 +58,23 @@ export class TinRevealer {
   // The whole visible text so far (it grows while the reply streams in).
   update(text) {
     this.tins = splitTins(text);
+    if (this.cutAt != null) {
+      this.tins = this.tins.slice(0, this.cutAt);
+      this.shown = Math.min(this.shown, this.tins.length);
+      this._render();
+      return;
+    }
     this._tick();
+  }
+
+  // 2.3f: he spoke over her: only the first n messages (the ones she said)
+  // stay; the rest are dropped, even when their text arrives later.
+  cut(count) {
+    this._clear();
+    this.cutAt = Math.max(0, Math.floor(Number(count) || 0));
+    this.tins = this.tins.slice(0, this.cutAt);
+    this.shown = this.tins.length;
+    this._render();
   }
 
   // Voice on: the next message shows when the voice reaches it (allow).

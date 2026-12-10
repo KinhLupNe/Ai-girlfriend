@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
   chat: (payload) => ipcRenderer.invoke('ai:chat', payload),
   chatStream: (payload) => ipcRenderer.invoke('ai:chat-stream', payload),
   abortTurn: (turnId) => ipcRenderer.invoke('ai:abort-turn', turnId),
+  // 2.3f: he spoke over her; keep only the first keepTins messages of that reply.
+  cutReply: (payload) => ipcRenderer.send('chat:cut-reply', payload),
   fetchLlmModels: (payload) => ipcRenderer.invoke('ai:fetch-models', payload),
   testLlmConnection: (cfgOverride) => ipcRenderer.invoke('ai:test-connection', cfgOverride),
   testLlmFallback: (cfgOverride) => ipcRenderer.invoke('ai:test-fallback', cfgOverride),
