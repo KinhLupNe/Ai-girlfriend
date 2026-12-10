@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
+import { poseRotation, vrmMetaVersion } from './vrmPose.js';
 
 const EMOTION_MAP = {
   tsundere: { angry: 0.28, happy: 0.14, relaxed: 0.1 },
@@ -332,7 +333,8 @@ export class VrmStage {
   _setBoneRot(name, x, y, z) {
     const node = this.currentVrm?.humanoid?.getNormalizedBoneNode(name);
     if (node) {
-      node.rotation.set(x, y, z);
+      // VRM 0.x quay ngược trục X, Z so với VRM 1.0: không lật thì tay giơ lên.
+      node.rotation.set(...poseRotation(x, y, z, vrmMetaVersion(this.currentVrm)));
     }
   }
 
@@ -419,7 +421,7 @@ export class VrmStage {
 
     const hipsNode = this.currentVrm.humanoid.getNormalizedBoneNode('hips');
     if (hipsNode) {
-      hipsNode.rotation.set(0, sway * 0.03, sway * 0.015);
+      hipsNode.rotation.set(...poseRotation(0, sway * 0.03, sway * 0.015, vrmMetaVersion(this.currentVrm)));
       hipsNode.position.y = hipsNode.userData.baseY ?? hipsNode.position.y;
       if (hipsNode.userData.baseY === undefined) {
         hipsNode.userData.baseY = hipsNode.position.y;
