@@ -1,7 +1,9 @@
 // A pause between two of her messages, like someone typing the next one:
 // random 1 to 2.5 seconds (anh muốn 09/12/2026: vài giây, không lâu).
+// 11/12/2026 (2.3f): a short breath between two messages (0.2–0.4 s), she
+// talks on; the chat still shows each message on its own.
 export function randomTinPauseMs(rand = Math.random) {
-  return Math.round(1000 + Math.min(0.999999, Math.max(0, Number(rand()) || 0)) * 1500);
+  return Math.round(200 + Math.min(0.999999, Math.max(0, Number(rand()) || 0)) * 200);
 }
 
 export class AudioQueue {

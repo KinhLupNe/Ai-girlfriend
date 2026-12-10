@@ -29,10 +29,12 @@ test('một tin nhiều câu thì không có chỗ hết tin ở giữa', async 
   assert.deepEqual(events, ['câu', 'câu']);
 });
 
-test('khoảng nghỉ giữa các tin: ngẫu nhiên 1 tới 2,5 giây', async () => {
+// 11/12/2026 (2.3f): anh thấy nghỉ 1–2,5 giây quá lâu, muốn nói liền mạch:
+// chỉ còn một nhịp ngắn 0,2–0,4 giây giữa hai tin.
+test('khoảng nghỉ giữa các tin: nhịp ngắn 0,2 tới 0,4 giây', async () => {
   const { randomTinPauseMs } = await import('../src/voice/audioQueue.js');
-  assert.equal(randomTinPauseMs(() => 0), 1000);
-  assert.equal(randomTinPauseMs(() => 0.999999), 2500);
+  assert.equal(randomTinPauseMs(() => 0), 200);
+  assert.equal(randomTinPauseMs(() => 0.999999), 400);
 });
 
 test('hàng đợi giọng: đọc lần lượt, nghỉ giữa hai tin, báo tin nào bắt đầu để màn hình hiện đúng lúc', async () => {
