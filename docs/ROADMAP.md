@@ -189,6 +189,31 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 - [x] Giải quyết TTS: MiniMax hết credit, Edge mất khoảng 5 giây mới ra tiếng → VieNeu Trúc Ly trên máy, 0,3–0,8 giây mỗi câu ngắn (09/12, nhánh `feat/vieneu-tts`, [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md))
 - [ ] Bước đầu: đo trong 4–9 giây chờ tiếng đầu, phần nào do model, phần nào do giọng đọc
 
+### Chặng 2.1e — Giọng biểu cảm MiniMax (thẻ âm thanh, cảm xúc) ⬜
+Anh chốt 10/12/2026: **làm sau khi xong giai đoạn bộ não hiện tại (2.2L)**. Viết kế hoạch để anh duyệt trước.
+- Mục tiêu: Lym cười, thở dài, ngập ngừng, hớp hơi… khi nói; giọng theo tâm trạng. Ví dụ: `(sighs) Thôi… <#0.6#> anh cứ đi chơi đi.`
+- Khả năng của MiniMax (tài liệu T2A, đã đọc 10/12): 19 thẻ âm thanh `(laughs) (chuckle) (coughs) (clear-throat) (groans) (breath) (pant) (inhale) (exhale) (gasps) (sniffs) (sighs) (snorts) (burps) (lip-smacking) (humming) (hissing) (emm) (sneezes)`, **chỉ trên `speech-2.8-hd` / `speech-2.8-turbo`**; ngắt nghỉ `<#x#>` (0,01–99,99 s); tham số `emotion` cho cả câu (happy, sad, angry, fearful, disgusted, surprised, calm); `language_boost: Vietnamese`. Không có thẻ "ngân dài" kiểu "á…… à……": phải kéo nguyên âm + ngắt nghỉ, hoặc tách 2 lần đọc rồi ghép.
+- [ ] Thử 5–10 câu tiếng Việt với 2.8 (giọng hiện tại của Lym có dùng được trên 2.8 không, thẻ nghe ra sao) — hỏi anh trước, tốn lượt MiniMax
+- [ ] Đổi model mặc định `speech-02-hd` → `speech-2.8-*` (`ttsService.cjs`)
+- [ ] Cho thẻ đi tới MiniMax: `ttsNormalizer` đang xoá `#` → làm hỏng `<#x#>`; giữ nguyên thẻ khi gửi MiniMax
+- [ ] Gỡ thẻ ở khung chat và khi đọc bằng VieNeu dự phòng (VieNeu sẽ đọc to "sighs")
+- [ ] Lấy thẻ: model chat chèn thẻ theo danh sách cho phép + vài ví dụ (giới hạn 1–2 thẻ/câu, lọc thẻ lạ); code gắn `emotion` theo tâm trạng từ bước đánh giá cảm xúc (không tốn thêm lượt gọi)
+- [ ] Tránh ngoặc tròn `( )` dùng việc khác trong câu gửi MiniMax (MiniMax dùng ngoặc cho phát âm pinyin/IPA)
+
+### Chặng 2.2N — Giọng tự nhiên + kho mẫu từ phim ⬜ (làm TRƯỚC giai đoạn 3 phần 2)
+Anh chốt 10/12/2026: làm 2 việc dưới **trước** 2.2L phần 2 (nhớ riêng từng người). Viết kế hoạch để anh duyệt trước.
+- **(3) Giọng tự nhiên, chống "thảo mai" và nói nhiều** (bàn trong phiên phụ 09–10/12, dựa trên 7 bài: Turing test Jones & Bergen 2025, RoleLLM, ChatHaruhi, CharacterGLM, XiaoIce, Ditto, Sycophancy):
+  - Bớt luật trong prompt: bỏ khuôn nhịp lượt `TURN_RHYTHM` (phản ứng → kể → hỏi khiến lượt nào cũng dài và hỏi lại), gọn các luật tình huống "khi… thì…", giữ luật an toàn.
+  - Lõi viết theo **cách nhắn tin** (câu cụt, không phải lượt nào cũng hỏi, dám cãi, nói không biết) + quan điểm riêng của Lym (thích/ghét) để có cái mà cãi.
+  - **Kho mẫu ~1.000 mẩu chia theo người nghe** (anh ~250, bố mẹ ~140, ông bà ~110, họ hàng ~100, anh trai/chị gái ~60 mỗi, em ~90, bạn nam/nữ ~70 mỗi, người lạ ~50); mỗi lượt bốc 3–4 mẩu theo người nghe + tình huống + trùng chữ (không tốn lượt gọi model), dạng lượt chat giả.
+  - Code quyết độ dài từng lượt (cụt / 1 câu / 2–3 câu) và nhắc cuối prompt; chốt cứng ở bước soát nếu dài quá.
+  - Đo: bộ 10 câu thử cố định, so cũ/mới mù (anh chấm), hỏi anh trước khi chạy model thật.
+  - Lym **giọng Nam** (anh chốt 10/12, xem nhật ký): kho mẫu và lõi viết theo giọng Nam.
+- **(5) Chuyển dữ liệu phim sang kho mẫu cho Lym**: nguồn là dataset TextFilm (`D:\My gf\phim-dataset\`, skill `TextFilm`, phim đầu *Tình yêu ngây thơ*: 00:00–20:00 đã có nhãn 3 tầng, anh đã duyệt/sửa trên trang sửa phụ đề).
+  - Lọc câu có giá trị: phản ứng ngắn ("Ê", "Ủa", "Gì?", "Ai? Tui hả?", "Tào lao"), trêu/mỉa, ngại thì chối, xưng hô đổi theo quan hệ (Tuấn đổi "tôi" → "anh").
+  - Câu phản ứng hình ảnh (có `chu_thich`) → đổi sang thứ Lym cảm nhận được (anh im lâu, gửi ảnh…) hoặc bỏ; dùng `[..]` cách nói / `nhan_nha` cho giọng biểu cảm (2.1e).
+  - Hạn chế đã biết: phim quay từ bên ngoài, thiếu nội tâm → phim là nguồn phụ; nguồn có nội tâm (truyện ngôi thứ nhất, phim có lời tự sự, podcast tâm sự) tính sau.
+
 ### Chặng 2.2 — Bộ não (v1.3.0)
 
 #### 2.2A — Nhiều nhân vật & giao diện Chat mới ✅
@@ -404,6 +429,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 ## Ý tưởng khác
 - [ ] Đưa dự án lên Android
 - [ ] Cư xử giống người nhất có thể
+- [ ] **Lym hát** (anh nhờ "hát cho anh nghe" → Lym tạo đoạn nhạc ngắn rồi phát) bằng MiniMax Music (bản khuyên dùng Music 3.0; nhập lời ≤3.000 ký tự + mô tả phong cách → MP3 có giọng hát). Lưu ý: chưa xác nhận hát tiếng Việt; giọng hát không phải giọng Lym; chậm (vài chục giây – vài phút); MiniMax ghi API nhạc trả phí ngừng nhận người dùng mới từ 20/08/2026 → kiểm tài khoản anh còn dùng được không
 
 ## Lưu ý an toàn khi push
 - Cấu hình, ký ức, log, dữ liệu nhân vật (`data/`) đều nằm trong `.gitignore`
@@ -435,6 +461,9 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-10: thêm chặng **2.2N (giọng tự nhiên + kho mẫu từ phim)**, anh chốt làm **trước** 2.2L phần 2. Ghi "Lym hát" (MiniMax Music) vào Ý tưởng khác.
+- 2026-12-10: **anh chốt Lym chuyển sang giọng Nam** (thay giọng Bắc đã chốt 08/12). Lý do: anh thích giọng Nam; dataset phim đầu tiên (*Tình yêu ngây thơ*, TextFilm) là giọng Nam. Chưa sửa code; cần kế hoạch: `personaCore.cjs` dòng 27 (`voice: 'em nói giọng Bắc… không dùng nha, hông, dzậy'`) và 39 (`cardCore`), các câu mẫu/snippet đang dùng từ đệm Bắc (khoảng 20 chỗ "nhé/thế/đấy/ấy"), luật soát câu nếu có chặn từ Nam, và giọng đọc (VieNeu `Trúc Ly`, MiniMax `Vietnamese_kindhearted_girl`: kiểm tra giọng nghe Bắc hay Nam).
+- 2026-12-10: thêm chặng 2.1e (giọng biểu cảm MiniMax: thẻ âm thanh, ngắt nghỉ, cảm xúc). Anh chốt làm sau khi xong giai đoạn bộ não hiện tại.
 - 2026-12-09: 2.2L phần 1 (Lym nói chuyện với người nhà) code xong trên `feat/nhieu-nguoi-nghe`: 16 task, rà soát cả nhánh, một đợt sửa; 1160/1160 test qua. Bài đo bằng model thật (dữ liệu bịa): 0 lần lộ, giám khảo 12/15, còn 4 kịch bản chưa đạt hẳn (xem báo cáo). Chờ anh thử (`HUONG_DAN_TEST.md` mục 9) và đồng ý merge. Phần 2 (nhớ riêng từng người) viết kế hoạch sau.
 - 2026-12-09: push `main` lên GitHub (2.2I, 2.3c, 2.2M, 2.3d). Anh bảo làm giai đoạn 3 (2.2L) tiếp theo, nhánh `feat/nhieu-nguoi-nghe`; "sau cùng" giờ là giai đoạn 6. Rà lại tài liệu cho khớp: bỏ chữ "chưa push", "chờ anh duyệt" ở các bản đã làm, cập nhật chuyện một lần gọi model mỗi câu (giờ có thêm chấm câu và quyết việc chạy song song).
 - 2026-12-09: anh bảo "merge đi": merge vào `main` lần lượt `feat/chu-dong-nhin-lai` (2.2I), `feat/cua-so-luong` (2.3c), `feat/quyet-viec` (2.2M, 2.3d). 514/514 test qua. Chưa push.

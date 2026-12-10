@@ -8,7 +8,7 @@
 > - Muốn tra **tài liệu chi tiết của từng khối nằm đâu** → [bản đồ bộ não](README.md).
 > - Kế hoạch toàn app (giọng nói, giao diện, phát hành) → [`docs/ROADMAP.md`](../ROADMAP.md).
 >
-> Cập nhật: 09/12/2026.
+> Cập nhật: 10/12/2026.
 
 ---
 
@@ -16,9 +16,9 @@
 
 | | |
 |---|---|
-| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, đã merge vào `main` 09/12/2026 (chưa push), chờ anh thử. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · [kế hoạch](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md). Trước đó: giai đoạn 2 và 2.2M ✅ đã merge, push 09/12 ([tóm tắt](tom-tat/GD2-chu-dong-nhin-lai.md)) |
-| **Bước kế** | Anh thử phần 1 và đồng ý merge. Sau đó viết kế hoạch **giai đoạn 3, phần 2: Lym nhớ riêng từng người** để anh duyệt |
-| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9) và đồng ý merge; thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7) |
+| **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, đã merge và push lên GitHub (10/12/2026), chờ anh thử. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
+| **Bước kế** | Viết kế hoạch **chặng 2.2N: giọng tự nhiên và kho mẫu từ phim** (anh chốt 10/12: làm **trước** giai đoạn 3 phần 2) để anh duyệt. Sau 2.2N mới tới **giai đoạn 3, phần 2: Lym nhớ riêng từng người** |
+| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9); thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7); duyệt kế hoạch 2.2N |
 
 ---
 
@@ -322,11 +322,23 @@ Vì sao thứ tự này:
 **Chia nhỏ** (giữ từ thiết kế):
 - A–B: bảng người và cổng lọc; đổi người nghe bằng lời hoặc bằng tay. ✅ phần 1
 - C: xưng hô, bộ quy tắc ứng xử theo phong tục, bộ soát câu; thêm Lym tự phân loại chuyện được kể, chấm câu và an toàn cho người nhà. ✅ phần 1
-- D: nhớ riêng, độ thân từng người, Lym tự ghi gợi ý quan hệ. ⬜ phần 2, viết kế hoạch sau khi anh thử phần 1. (Đồ thị gia đình nhỏ đã làm ở phần 1.)
+- D: nhớ riêng, độ thân từng người, Lym tự ghi gợi ý quan hệ. ⬜ phần 2, làm **sau chặng 2.2N** (anh chốt 10/12). (Đồ thị gia đình nhỏ đã làm ở phần 1.)
 
 **Phần 1 đã làm được (09/12):** anh bảo "em chào mẹ anh đi" là Lym chào "Dạ, cháu chào bác ạ, cháu là Lym, bạn gái ảo của anh Minh ạ", không kể chuyện riêng; mẹ chào về, anh nói tiếp là Lym về em–anh. Bài đo thật: 0 lần lộ, giám khảo 12/15; chưa đạt hẳn: em gái nhờ giấu (Lym hứa giấu), né câu hỏi vô hại, có thể bịa lời anh, đau lưng chưa hỏi cụ thể.
 
 **Tài liệu:** [thiết kế](20-tang-trung/nguoi-va-quan-he/thiet-ke/2026-12-08-nhan-cach-nhieu-vai-design.md) · [kế hoạch phần 1](20-tang-trung/nguoi-va-quan-he/ke-hoach/2026-12-09-nhieu-nguoi-nghe-phan-1.md) · [báo cáo phần 1](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) · nghiên cứu [nhân cách nhiều vai](01-nghien-cuu/nhan-cach-nhieu-vai/) và [xưng hô](01-nghien-cuu/nhan-giong-xung-ho/).
+
+---
+
+### Chặng 2.2N: Giọng tự nhiên và kho mẫu từ phim (K1, K8) ⬜ chen trước giai đoạn 3 phần 2
+
+Anh chốt 10/12/2026. Lý do: nhiều người nghe thì lâu lâu anh mới dùng, còn giọng nói chuyện thì anh gặp mỗi ngày. Lym còn khách sáo, "thảo mai", lượt nào cũng dài và hỏi lại, thì bộ não tốt mấy cũng thấy giả.
+
+- **K1 Lõi nhân cách:** viết lại lõi theo cách nhắn tin, có quan điểm riêng để dám cãi; Lym chuyển sang **giọng Nam** (anh chốt 10/12, thay giọng Bắc chốt 08/12).
+- **K8 Nói và soát:** bỏ khuôn nhịp lượt (phản ứng → kể → hỏi), gọn luật tình huống, code quyết độ dài từng lượt; kho mẫu khoảng 1.000 mẩu chia theo người nghe, bốc theo tình huống mỗi lượt.
+- **Nguồn mẫu:** dữ liệu phim TextFilm (*Tình yêu ngây thơ*, 00:00–20:00 anh đã sửa tay).
+- **Căn cứ:** Turing test (Jones & Bergen 2025), RoleLLM, ChatHaruhi, CharacterGLM, XiaoIce, Ditto, Sycophancy.
+- Chi tiết: [`docs/ROADMAP.md`](../ROADMAP.md) mục "Chặng 2.2N".
 
 ---
 
@@ -411,6 +423,7 @@ Theo mục 6 của [kiến trúc tổng quát](00-kien-truc/2026-12-08-kien-truc
 
 ## 6. Ghi chép thay đổi kế hoạch
 
+- **10/12/2026:** anh chốt thêm **chặng 2.2N (giọng tự nhiên và kho mẫu từ phim)**, làm **trước** giai đoạn 3 phần 2; Lym chuyển sang **giọng Nam**. Bàn trong phiên phụ 09–10/12. Giai đoạn 3 phần 1 đã push lên GitHub.
 - **09/12/2026:** giai đoạn 3 phần 1 (Lym nói chuyện với người nhà, 2.2L) code xong trên `feat/nhieu-nguoi-nghe`, 1160/1160 test qua, bài đo thật 0 lần lộ. Chờ anh thử và đồng ý merge. Phần 2 (nhớ riêng từng người) viết kế hoạch sau; bản tóm tắt dễ đọc GD3 viết khi xong cả giai đoạn.
 - **09/12/2026:** giai đoạn 2, 2.2M, 2.3c, 2.3d đã merge và push lên GitHub. Anh bảo làm giai đoạn 3 (nhiều người nghe) tiếp theo, trên nhánh `feat/nhieu-nguoi-nghe`; đang hỏi anh các câu còn mở. Rà lại tài liệu cho khớp với code.
 - **09/12/2026:** anh gửi danh sách model của gói; xem lại các mục từng gạt "không đáng" với điều kiện không được chậm hơn. Ý số 8 đưa lại vào kế hoạch (chặng 2.2M) sau khi đo; chấm câu bằng Decision 1 thì đo kém hơn 3.1 nên giữ 3.1.
