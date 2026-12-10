@@ -149,3 +149,36 @@ test('khung chat: cắt còn n tin thì bỏ các tin sau và dòng "đang gõ"'
   r.update('a\nb\nc'); // chữ cũ tới muộn cũng không làm hiện lại
   assert.deepEqual(last, { tins: ['a'], typing: false });
 });
+
+// ---- Phía main: việc ký ức chờ Lym nói xong hoặc bị ngắt ----
+
+test('việc ký ức của lượt chỉ chạy khi lượt xong hoặc bị ngắt, đúng một lần', () => {
+  const { createPendingTurnJobs } = require('../electron/services/pendingTurnJobs.cjs');
+  const timers = [];
+  const p = createPendingTurnJobs({ setTimer: (fn) => (timers.push(fn), timers.length), clearTimer: () => {} });
+  let ran = 0;
+  p.defer(5, () => (ran += 1));
+  assert.equal(ran, 0);
+  assert.equal(p.release(5), true);
+  assert.equal(p.release(5), false);
+  assert.equal(ran, 1);
+});
+
+test('không ai báo lại thì hết giờ việc ký ức vẫn chạy', () => {
+  const { createPendingTurnJobs } = require('../electron/services/pendingTurnJobs.cjs');
+  const timers = [];
+  const p = createPendingTurnJobs({ setTimer: (fn) => (timers.push(fn), timers.length), clearTimer: () => {} });
+  let ran = 0;
+  p.defer(6, () => (ran += 1));
+  timers[0]();
+  assert.equal(ran, 1);
+  assert.equal(p.pending(), 0);
+});
+
+test('nhớ câu trả lời đã lưu theo lượt, lấy ra một lần', () => {
+  const { createPendingTurnJobs } = require('../electron/services/pendingTurnJobs.cjs');
+  const p = createPendingTurnJobs({ setTimer: () => 0, clearTimer: () => {} });
+  p.rememberReply(3, { charId: 'c', convId: 'v', reply: 'a\nb' });
+  assert.deepEqual(p.takeReply(3), { charId: 'c', convId: 'v', reply: 'a\nb' });
+  assert.equal(p.takeReply(3), null);
+});
