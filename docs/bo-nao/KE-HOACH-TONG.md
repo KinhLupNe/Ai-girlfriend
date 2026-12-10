@@ -17,8 +17,8 @@
 | | |
 |---|---|
 | **Vừa xong** | **Giai đoạn 3, phần 1: Lym nói chuyện với người nhà**, đã merge và push lên GitHub (10/12/2026), chờ anh thử. 1160/1160 test qua; bài đo thật 0 lần lộ chuyện riêng. [Báo cáo](20-tang-trung/nguoi-va-quan-he/bao-cao/2026-12-09-2.2L-nhieu-nguoi-nghe-phan-1.md) |
-| **Bước kế** | Viết kế hoạch **chặng 2.2N: giọng tự nhiên và kho mẫu từ phim** (anh chốt 10/12: làm **trước** giai đoạn 3 phần 2) để anh duyệt. Sau 2.2N mới tới **giai đoạn 3, phần 2: Lym nhớ riêng từng người** |
-| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9); thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7); duyệt kế hoạch 2.2N |
+| **Bước kế** | Làm **chặng 2.2N: giọng tự nhiên và kho mẫu từ phim** theo [kế hoạch anh đã chốt 10/12](10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-10-giong-tu-nhien.md) ([thiết kế](10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-10-giong-tu-nhien-design.md)), nhánh `feat/giong-tu-nhien`; kho mẫu 300 mẩu trước. Sau 2.2N mới tới **giai đoạn 3, phần 2** |
+| **Chờ anh** | Thử giai đoạn 3 phần 1 (hướng dẫn test mục 9); thử giai đoạn 2 và 2.2M bằng app thật (mục 8 và 2.7) |
 
 ---
 
