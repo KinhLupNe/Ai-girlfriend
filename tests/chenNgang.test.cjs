@@ -182,3 +182,63 @@ test('nhớ câu trả lời đã lưu theo lượt, lấy ra một lần', () =
   assert.deepEqual(p.takeReply(3), { charId: 'c', convId: 'v', reply: 'a\nb' });
   assert.equal(p.takeReply(3), null);
 });
+
+// ---- Sửa sau rà soát ----
+
+test('tắt giọng giữa lúc Lym đang nói: lượt kết thúc, giữ đủ các tin, không cắt khi anh gõ tiếp', async () => {
+  const { tm, api } = await makeTurnManager('Tin một nè.\nTin hai nè.\nTin ba nè.', 150);
+  const latency = [];
+  api.recordLatency = (e) => latency.push(e.turnId);
+  await tm.sendText('kể chuyện đi', { inputSource: 'typed' });
+  await wait(60);
+  tm.config = { ttsEnabled: false };
+  tm.stopVoice();
+  assert.equal(tm.state, 'IDLE');
+  assert.deepEqual(latency, [1]);
+  tm.interruptCurrentTurn('new_text');
+  assert.deepEqual(api.calls.cut, []);
+});
+
+test('anh chen ngang đúng lúc main vừa lưu mà giao diện chưa nhận kết quả: vẫn báo cắt', async () => {
+  const { tm, api } = await makeTurnManager('Tin một nè.\nTin hai nè.');
+  let release;
+  api.chatStream = ({ turnId }) => new Promise((r) => (release = () => r({ ok: true, reply: 'Tin một nè.\nTin hai nè.', emotion: 'happy', turnId })));
+  const pending = tm.sendText('kể chuyện đi', { inputSource: 'typed' });
+  await wait(10);
+  tm.interruptCurrentTurn('barge_in');
+  release();
+  await pending;
+  assert.deepEqual(api.calls.cut, [{ turnId: 1, keepTins: 0 }]);
+});
+
+test('lượt bị huỷ trước khi lưu thì không báo cắt gì', async () => {
+  const { tm, api } = await makeTurnManager('x');
+  let release;
+  api.chatStream = () => new Promise((r) => (release = () => r({ ok: false, aborted: true })));
+  const pending = tm.sendText('kể chuyện đi', { inputSource: 'typed' });
+  await wait(10);
+  tm.interruptCurrentTurn('new_text');
+  release();
+  await pending;
+  assert.deepEqual(api.calls.cut, []);
+});
+
+test('chatStream báo main biết giọng đang bật hay tắt', async () => {
+  const { tm, api } = await makeTurnManager('Tin một nè.', 5);
+  const seen = [];
+  const orig = api.chatStream;
+  api.chatStream = (p) => (seen.push(p.ttsEnabled), orig(p));
+  await tm.sendText('a', { inputSource: 'typed' });
+  assert.deepEqual(seen, [true]);
+});
+
+test('tắt app thì việc ký ức còn chờ chạy ngay', () => {
+  const { createPendingTurnJobs } = require('../electron/services/pendingTurnJobs.cjs');
+  const p = createPendingTurnJobs({ setTimer: () => 0, clearTimer: () => {} });
+  let ran = 0;
+  p.defer(1, () => (ran += 1));
+  p.defer(2, () => (ran += 1));
+  p.flushAll();
+  assert.equal(ran, 2);
+  assert.equal(p.pending(), 0);
+});

@@ -836,7 +836,9 @@ function syncTtsUi() {
 btnTts.addEventListener('click', async () => {
   config.ttsEnabled = !config.ttsEnabled;
   if (!config.ttsEnabled) {
-    turnManager.audioQueue.stopAndClear();
+    // 2.3f: the turn ends here and keeps every message (nothing is cut).
+    turnManager.config = { ...turnManager.config, ttsEnabled: false };
+    turnManager.stopVoice();
   }
   syncTtsUi();
   await api.saveConfig(config);

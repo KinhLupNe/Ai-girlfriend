@@ -53,7 +53,12 @@ function createPendingTurnJobs({
     return info;
   }
 
-  return { defer, release, rememberReply, takeReply, pending: () => jobs.size };
+  // App closing: everything still waiting runs now.
+  function flushAll() {
+    for (const key of Array.from(jobs.keys())) run(key);
+  }
+
+  return { defer, release, flushAll, rememberReply, takeReply, pending: () => jobs.size };
 }
 
 module.exports = { createPendingTurnJobs, DEFAULT_TIMEOUT_MS };

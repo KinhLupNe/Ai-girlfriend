@@ -2079,8 +2079,12 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       notifyFallback('llm', result);
-      const voiced = cfg.ttsEnabled !== false && !result.silent && Boolean(result.reply);
-      if (voiced) {
+      // The renderer says whether she will speak (the voice may be switched
+      // while the model thinks); older callers fall back to the config.
+      const ttsOn = typeof payload.ttsEnabled === 'boolean' ? payload.ttsEnabled : cfg.ttsEnabled !== false;
+      const hasReply = !result.silent && Boolean(result.reply);
+      const voiced = ttsOn && hasReply;
+      if (hasReply) {
         turnJobs.rememberReply(turnId, { charId: result.targetCharId, convId: result.targetConvId, reply: result.reply });
       }
       if (plan.runMemoryJobs) {
@@ -2965,6 +2969,8 @@ app.on('before-quit', () => {
   liveService.disconnect({ silent: true }).catch(() => {});
   operaBridgeService.stopBridge();
   vieneuService.stop();
+  // 2.3f: memory jobs still waiting for her voice start now (review finding 5).
+  turnJobs.flushAll();
   // Keep today's request counts and cooldowns for the next launch.
   require('./services/modelRouter.cjs').defaultRouter.flush();
 });
