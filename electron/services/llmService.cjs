@@ -167,7 +167,19 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
 
 // A tool call the model wrote out as text, e.g. [vrm_action emotion="happy" gesture="nod"]
 // or [vrm_action emotion="shy"/]. Plain brackets like [2] or [Mướp] are left alone.
-const PSEUDO_TOOL_TAG_RE = /\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]/gi;
+const PSEUDO_TOOL_TAG_RE = /\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]|\[[a-z][a-z0-9]*_[a-z0-9_]*\s*[:{(][^\]]*\]/gi;
+
+// 11/12/2026: Lym viết lệnh công cụ thành chữ thay vì gọi thật. Trả về nhóm công cụ
+// (youtube, web, message) để bắt làm lại bằng công cụ thật; không phải lệnh thì ''.
+function pseudoToolFamily(text) {
+  const m = String(text || '').match(/\[([a-z][a-z0-9]*_[a-z0-9_]*)(?:\s*[:{(]|\s+[a-z_]+\s*=)[^\]]*\]/i);
+  if (!m) return '';
+  const name = m[1].toLowerCase();
+  for (const [family, tools] of Object.entries(TOOL_FAMILIES)) {
+    if (tools.includes(name)) return family;
+  }
+  return '';
+}
 // finish_reason values that mean the model ended its answer on purpose.
 const COMPLETE_FINISH_REASONS = new Set(['stop', 'tool_calls', 'function_call', 'end_turn']);
 
@@ -1071,6 +1083,7 @@ async function streamChatTurn({
       let noToolsNext = false;
       let inForcedExtra = false;
       let nudgeIndex = -1;
+      let pseudoRetried = false;
       const familyTools = (fam) => enabledTools.filter((t) => (TOOL_FAMILIES[fam] || []).includes(t.function.name));
       let notedFirstText = false;
       const emitDelta = (delta) => {
@@ -1294,6 +1307,31 @@ async function streamChatTurn({
           if (g === 'block_tools') {
             blockTools = true;
             noToolsNext = true;
+          }
+        }
+
+        // 11/12/2026: Lym viết lệnh công cụ thành chữ ("[youtube_action:browse{…}]") mà
+        // không gọi thật: một vòng bắt gọi đúng công cụ đó (chữ lệnh đã bị giấu).
+        if (
+          !pseudoRetried &&
+          !forcedTextFallback &&
+          allowTools &&
+          !blockTools &&
+          round < maxRounds &&
+          (!res.toolCalls || res.toolCalls.length === 0)
+        ) {
+          const fam = pseudoToolFamily(res.content);
+          if (fam && familyTools(fam).length) {
+            pseudoRetried = true;
+            noteModel({ type: 'decision_extra', family: fam });
+            convoMessages.push({ role: 'assistant', content: String(res.content || '').replace(PSEUDO_TOOL_TAG_RE, '').trim() });
+            nudgeIndex = convoMessages.length;
+            convoMessages.push({
+              role: 'user',
+              content: '(Nhắc của hệ thống: em vừa viết lệnh công cụ ra chữ, lệnh đó chưa chạy. Gọi công cụ thật ngay bây giờ, không cần nói lại.)'
+            });
+            forceFamily = fam;
+            continue;
           }
         }
 
@@ -2253,6 +2291,7 @@ module.exports = {
   fetchWeatherSummary,
   buildStreamingSystemInstruction,
   parseStreamingCompleteText,
+  pseudoToolFamily,
   proactiveTurnInput,
   isSilentReply,
   proactiveShouldStaySilent,
