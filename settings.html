@@ -652,6 +652,7 @@
                 <label class="field">
                   <span>Nguồn giọng</span>
                   <select id="cfg-tts-provider">
+                    <option value="fish">Fish Audio (giọng chính, lỗi thì sang MiniMax, rồi VieNeu)</option>
                     <option value="minimax">MiniMax Speech (giọng chính, hỏng hay chậm thì tự sang VieNeu)</option>
                     <option value="vieneu">Chỉ VieNeu-TTS trên máy (nhanh, miễn phí)</option>
                   </select>
@@ -729,13 +730,70 @@
                 </div>
               </div>
 
+              <div id="fish-section" class="sub-section">
+                <div class="field">
+                  <span>Giọng Fish Audio (tìm theo tên hoặc dán mã giọng)</span>
+                  <input id="cfg-fish-voice" type="hidden" />
+                  <div class="combo-wrap">
+                    <div class="combo-input-row">
+                      <input id="cfg-fish-voice-search" type="text" placeholder="Tìm tên giọng hoặc dán mã giọng..." autocomplete="off" />
+                      <button id="btn-fish-voice-drop" type="button" class="combo-arrow">▾</button>
+                    </div>
+                    <div id="list-fish-voice" class="combo-list hidden"></div>
+                  </div>
+                  <div class="caption-row">
+                    Mã giọng đang chọn: <code id="cfg-fish-voice-id-preview">(chưa chọn)</code>
+                  </div>
+                  <div class="secret-row">
+                    <input id="cfg-fish-voice-alias" type="text" placeholder="Đặt tên gợi nhớ cho giọng này..." />
+                    <button type="button" id="btn-save-fish-alias" class="btn-secondary">💾 Lưu tên</button>
+                    <button type="button" id="btn-fetch-fish-voices" class="btn-secondary">↻ Tải giọng Fish</button>
+                  </div>
+                  <span id="fish-voices-status" class="status-text"></span>
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <span>Model Fish</span>
+                    <div class="combo-wrap">
+                      <div class="combo-input-row">
+                        <input id="cfg-fish-model" type="text" placeholder="s3-pro-free" autocomplete="off" />
+                        <button id="btn-fish-model-drop" type="button" class="combo-arrow">▾</button>
+                      </div>
+                      <div id="list-fish-model" class="combo-list hidden"></div>
+                    </div>
+                  </div>
+                  <label class="field">
+                    <span>Tốc độ đọc</span>
+                    <input id="cfg-fish-speed" type="number" step="0.05" min="0.5" max="2.0" />
+                  </label>
+                </div>
+                <div class="caption-row">
+                  Fish hiểu lời chỉ đạo trong ngoặc vuông, ví dụ <code>[giọng nhỏ, lo lắng]</code>, <code>[sigh]</code>, <code>&lt;whisper&gt;…&lt;/whisper&gt;</code>. Khi chuyển sang MiniMax hay VieNeu, app tự bỏ các thẻ này.
+                </div>
+              </div>
+
               <label class="checkbox-field">
                 <input id="cfg-tts-fallback" type="checkbox" />
-                <span>Tự chuyển nguồn dự phòng khi nguồn chính lỗi (MiniMax hết credit thì đọc bằng VieNeu)</span>
+                <span>Tự chuyển nguồn dự phòng khi nguồn chính lỗi (thứ tự Fish Audio → MiniMax → VieNeu)</span>
               </label>
               <div class="action-row">
                 <button type="button" id="btn-test-tts" class="btn-secondary">🔊 Nghe thử giọng hiện tại</button>
                 <span id="tts-test-status" class="status-text"></span>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Tài khoản Fish Audio</h2>
+              <label class="field">
+                <span>Fish Audio API Key</span>
+                <div class="secret-row">
+                  <input id="cfg-fish-key" type="password" placeholder="Dán key tạo ở fish.audio → Developers" />
+                  <button type="button" class="btn-secondary toggle-eye" data-target="cfg-fish-key">Hiện</button>
+                </div>
+              </label>
+              <div class="action-row">
+                <button type="button" id="btn-test-fish" class="btn-secondary">⚡ Test kết nối Fish</button>
+                <span id="status-test-fish" class="status-text"></span>
               </div>
             </div>
 
@@ -825,6 +883,7 @@
                 <span>Giọng phát ra khi bật Live Mode</span>
                 <select id="cfg-live-output-voice-mode">
                   <option value="native">Giọng mặc định Gemini Live (siêu nhanh)</option>
+                  <option value="fish">Giọng Fish Audio (tự dùng MiniMax, VieNeu khi lỗi)</option>
                   <option value="minimax">Giọng clone MiniMax (tự dùng VieNeu khi lỗi)</option>
                 </select>
               </label>
@@ -955,6 +1014,7 @@
                   <label class="field">
                     <span>Nguồn giọng riêng</span>
                     <select id="cfg-char-tts-provider">
+                      <option value="fish">Fish Audio</option>
                       <option value="minimax">MiniMax Speech</option>
                       <option value="vieneu">VieNeu-TTS trên máy</option>
                     </select>
@@ -962,6 +1022,10 @@
                   <label class="field">
                     <span>Tốc độ đọc</span>
                     <input id="cfg-char-mm-speed" type="number" step="0.05" min="0.5" max="2.0" />
+                  </label>
+                  <label class="field">
+                    <span>Fish mã giọng riêng</span>
+                    <input id="cfg-char-fish-voice" type="text" placeholder="Dán mã giọng Fish (để trống = giọng chung)" />
                   </label>
                   <label class="field">
                     <span>MiniMax Voice ID riêng</span>
