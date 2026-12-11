@@ -1,7 +1,7 @@
 const MIN_SENTENCE_CHARS = 12;
 // A tool call the model wrote out as text, e.g. [vrm_action emotion="happy"]:
 // never shown or spoken. Plain brackets like [2] or [Mướp] stay.
-const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$/i;
+const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$|^\[[a-z][a-z0-9]*_[a-z0-9_]*\s*[:{(][^\]]*\]$/i;
 // The model's hidden appraisal of his line, e.g. [anh:buon|bi_che]: never shown or spoken.
 const APPRAISAL_TAG_RE = /^\[\s*anh\s*:[^\]]*\]$/i;
 // The labels his prompt puts on guests' rows (2.2L), if the model copies them:
