@@ -15,8 +15,11 @@ test('stripFishTags xoá thẻ ngoặc vuông và cặp thẻ, giữ chữ bên 
   assert.equal(stripFishTags('Câu thường không có thẻ.'), 'Câu thường không có thẻ.');
 });
 
-test('stripFishTags không đụng dấu nhỏ hơn trong câu thường', () => {
+test('stripFishTags không đụng chữ thường có ngoặc', () => {
   assert.equal(stripFishTags('3 < 5 mà anh'), '3 < 5 mà anh');
+  assert.equal(stripFishTags('Mảng a[0] và List<String> nha'), 'Mảng a[0] và List<String> nha');
+  assert.equal(stripFishTags('Xem [hướng dẫn](đường dẫn) nhé'), 'Xem [hướng dẫn](đường dẫn) nhé');
+  assert.equal(stripFishTags('kiểu x<y> trong code'), 'kiểu x<y> trong code');
 });
 
 test('chuẩn hoá câu giữ nguyên thẻ Fish, kể cả chữ tiếng Anh trong thẻ', () => {

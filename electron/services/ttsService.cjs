@@ -259,7 +259,12 @@ function planTtsChain(provider, cfg = {}, { minimaxPaused = false, fishPaused = 
   const paused = { fish: fishPaused, minimax: minimaxPaused, vieneu: false };
   const usable = (p) => configured[p] && !paused[p];
   const fallback = Boolean(cfg.ttsAutoFallback);
-  const order = [main, ...PROVIDER_PRIORITY.filter((p) => p !== main)];
+  // MiniMax chính: giữ cặp MiniMax/VieNeu chạy đua như 2.1c (VieNeu đọc song song khi
+  // MiniMax chậm), Fish chỉ đỡ cuối cùng khi cả hai cùng hỏng.
+  const order =
+    main === 'minimax'
+      ? ['minimax', 'vieneu', 'fish']
+      : [main, ...PROVIDER_PRIORITY.filter((p) => p !== main)];
   if (!configured[main]) {
     const rest = order.slice(1).filter(usable);
     return fallback ? rest : rest.slice(0, 1);
@@ -316,8 +321,8 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
     const name = chain[i];
     const prev = i > 0 ? PROVIDER_NAMES[chain[i - 1]] : '';
 
-    // MiniMax rồi VieNeu ở cuối chuỗi: chờ MiniMax một chút, quá thì đọc song song (2.1c).
-    if (name === 'minimax' && chain[i + 1] === 'vieneu' && i + 2 === chain.length) {
+    // MiniMax rồi VieNeu: chờ MiniMax một chút, quá thì đọc song song (2.1c).
+    if (name === 'minimax' && chain[i + 1] === 'vieneu') {
       const res = await synthesizeHedged(plainText, cfg, externalSignal, {
         synthesizers,
         usage,
@@ -326,12 +331,19 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
         now,
         hedgeMs
       });
-      if (i === 0 || res?.aborted || !res?.ok) {
-        if (!res?.ok && !res?.aborted && errors.length) {
-          return { ...res, error: [...errors, res.error].filter(Boolean).join(' | ') };
+      if (res?.aborted) return res;
+      if (!res?.ok) {
+        // Cả MiniMax và VieNeu cùng hỏng: còn nguồn sau (Fish) thì thử tiếp.
+        errors.push(res?.error || 'MiniMax và VieNeu không đọc được');
+        const next = chain[i + 2];
+        if (next) {
+          log(`MiniMax và VieNeu cùng lỗi, tự chuyển dự phòng sang ${PROVIDER_NAMES[next]}`);
+          i += 1; // bỏ qua VieNeu, vòng lặp tự cộng thêm 1
+          continue;
         }
-        return res;
+        return { ...res, error: errors.join(' | ') };
       }
+      if (i === 0) return res;
       if (!res.usedFallback) usage.recordFallback();
       return { ...res, usedFallback: true, fallbackFrom: prev, fallbackTo: PROVIDER_NAMES[res.provider] || PROVIDER_NAMES.minimax };
     }

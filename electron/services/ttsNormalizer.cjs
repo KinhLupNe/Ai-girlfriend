@@ -67,8 +67,10 @@ function replaceWithUnicodeBounds(text, term, replacement, caseSensitive = false
 }
 
 // Thẻ Fish Audio (2.1f): `[sigh]`, `[giọng nhỏ, lo lắng]`, `<whisper>`, `</stress>`.
-// Cặp thẻ góc chỉ nhận chữ cái liền nhau, nên "3 < 5" không bị coi là thẻ.
-const FISH_TAG_RE = /\[[^\[\]\n]{1,120}\]|<\/?[A-Za-z][A-Za-z-]{0,30}>/g;
+// Không coi là thẻ: ngoặc dính ngay sau chữ/số ("a[0]", "List<String>", "x<y>"), link
+// markdown "[chữ](…)", thẻ góc có chữ hoa. Thẻ đóng "</whisper>" thì được dính sau chữ.
+const FISH_TAG_RE =
+  /(?<![\p{L}\p{N}])\[[^\[\]\n]{1,120}\](?!\()|(?<![\p{L}\p{N}])<[a-z][a-z-]{1,30}>|<\/[a-z][a-z-]{1,30}>/gu;
 
 // MiniMax/VieNeu không hiểu thẻ Fish: xoá thẻ, giữ chữ bên trong cặp thẻ.
 function stripFishTags(text) {

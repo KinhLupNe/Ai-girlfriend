@@ -279,6 +279,28 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** Lym nói "không thấy hình" hay đoán bừa nội dung; con mắt tự tắt; bước 3 Lym tả màn hình khi con mắt đang tắt.
 - **Lưu ý:** có khách (nhãn người nghe đang hiện) thì câu không kèm ảnh, kể cả khi con mắt bật. Mỗi ảnh tốn thêm lượt xử lý, nên chỉ bật con mắt khi cần.
 
+### 2.13 Giọng Fish Audio làm giọng chính (2.1f)
+
+- **Để làm gì:** Lym đọc bằng giọng clone Fish của anh. Fish lỗi, sai key hay hết lượt thì tự sang MiniMax, rồi Trúc Ly (VieNeu). Cài đặt Fish giống MiniMax: tải giọng, nghe thử, đặt tên, chọn model.
+- **Làm:**
+  1. Tắt hẳn app rồi mở lại. Cài đặt → 🔊 Giọng đọc.
+  2. Thẻ "Tài khoản Fish Audio": dán key tạo ở fish.audio (Developers → Create API key). Bấm "⚡ Test kết nối Fish".
+  3. Ô "Nguồn giọng" chọn "Fish Audio…". Bấm "↻ Tải giọng Fish". Mở danh sách, bấm ▶ cạnh giọng clone của anh, rồi chọn giọng đó.
+  4. Ô "Đặt tên gợi nhớ" gõ "Lym clone", bấm 💾 Lưu tên. Ô "Model Fish" để `s3-pro-free`. Bấm Lưu.
+  5. Gõ với Lym: "em ơi, hôm nay em thế nào".
+  6. Đổi model sang `drama-3`, bấm "🔊 Nghe thử giọng hiện tại". Đổi lại `s3-pro-free`, Lưu.
+  7. Sửa key Fish thành sai (thêm chữ "x" vào cuối), Lưu, gõ: "thế em có nhớ anh không". Sửa lại key đúng, Lưu.
+  8. Live Mode → "Giọng phát ra khi bật Live Mode" chọn "Giọng Fish Audio…", Lưu, bấm LIVE và nói: "em chào anh đi".
+- **Đúng khi:**
+  - Bước 2: báo "OK (fish)" và nghe được một câu.
+  - Bước 3: giọng clone của anh đứng đầu danh sách, có nhãn "Của bạn". Giọng đang tạo chưa xong ghi "chưa xong".
+  - Bước 4: ô giọng hiện "Lym clone". Mở lại Cài đặt vẫn còn tên này. Tên giọng MiniMax không bị đổi.
+  - Bước 5: Lym đọc bằng giọng clone Fish. Thẻ Tổng quan ghi "Fish Audio · Sẵn sàng".
+  - Bước 7: Lym vẫn đọc, bằng MiniMax (nếu có key MiniMax) hoặc Trúc Ly. Cửa sổ luồng (⧉), bước giọng đọc ghi "MiniMax (Fish Audio lỗi nên dùng dự phòng)" hoặc "VieNeu (…)". Các câu sau không chờ Fish nữa.
+  - Bước 8: Live đọc bằng giọng Fish, bong bóng báo "giọng Fish Audio".
+- **Sai khi:** mất mạng hay sai key mà Lym im; key Fish hiện trong log (`data/logs/app.log`) hay cửa sổ luồng; MiniMax hoặc Trúc Ly đọc to chữ "sigh", "whisper"; Cài đặt tự đổi nguồn giọng khi anh không chọn.
+- **Lưu ý:** sai key hoặc hết tiền thì app bỏ qua key đó 30 phút. Sửa sang key đúng thì Fish đọc lại ngay; nạp tiền cho chính key cũ thì phải chờ hết 30 phút hoặc tắt hẳn app rồi mở lại. `s3-pro-free` không tốn tiền nhưng có giới hạn dùng; `drama-3` tốn 50 USD cho 1 triệu byte (đang giảm còn 10 USD đến hết 14/12).
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

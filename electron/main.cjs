@@ -2216,7 +2216,7 @@ function registerIpcHandlers() {
       turnTraces.stage(voiceTrace, 'voice', { state: 'error', error: 'đã ngắt' });
     }
     if (voiceTrace && !res.aborted) {
-      const name = { vieneu: 'VieNeu', minimax: 'MiniMax' }[res.provider] || res.provider || '';
+      const name = { vieneu: 'VieNeu', minimax: 'MiniMax', fish: 'Fish Audio' }[res.provider] || res.provider || '';
       turnTraces.stage(
         voiceTrace,
         'voice',

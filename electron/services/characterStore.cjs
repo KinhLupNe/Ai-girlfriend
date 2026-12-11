@@ -226,8 +226,9 @@ function createCharacterStore({
         String(raw.minimaxVoiceId || globalCfg.minimaxVoiceId || 'Vietnamese_kindhearted_girl').trim(),
       minimaxVoiceName: String(raw.minimaxVoiceName || globalCfg.minimaxVoiceName || '').trim(),
       minimaxSpeed: Number(raw.minimaxSpeed) || Number(globalCfg.minimaxSpeed) || 1.0,
-      fishVoiceId: String(raw.fishVoiceId || globalCfg.fishVoiceId || '').trim(),
-      fishVoiceName: String(raw.fishVoiceName || globalCfg.fishVoiceName || '').trim(),
+      // Để trống = dùng giọng Fish chung (áp lúc đọc trong loadRuntimeTtsConfig), không chép cứng.
+      fishVoiceId: String(raw.fishVoiceId || '').trim(),
+      fishVoiceName: String(raw.fishVoiceName || '').trim(),
       vieneuVoice: String(raw.vieneuVoice || globalCfg.vieneuVoice || 'Trúc Ly').trim(),
       activeConversationId: sanitizeId(raw.activeConversationId) || '',
       createdAt: Number(raw.createdAt) || Date.now(),
@@ -511,8 +512,6 @@ function createCharacterStore({
         minimaxVoiceId: globalCfg.minimaxVoiceId,
         minimaxVoiceName: globalCfg.minimaxVoiceName,
         minimaxSpeed: globalCfg.minimaxSpeed,
-        fishVoiceId: globalCfg.fishVoiceId,
-        fishVoiceName: globalCfg.fishVoiceName,
         vieneuVoice: globalCfg.vieneuVoice,
         activeConversationId: convId,
         createdAt: now

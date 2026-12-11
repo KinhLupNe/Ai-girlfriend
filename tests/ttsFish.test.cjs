@@ -177,9 +177,30 @@ test('chuỗi: Fish đang nghỉ thì bỏ Fish; tắt dự phòng thì chỉ c�
   assert.deepEqual(planTtsChain('fish', { ...all, ttsAutoFallback: false }, { fishPaused: true }), []);
 });
 
-test('chuỗi: nguồn chính lên đầu, còn lại theo thứ tự Fish → MiniMax → VieNeu', () => {
-  assert.deepEqual(planTtsChain('minimax', all), ['minimax', 'fish', 'vieneu']);
+test('chuỗi: MiniMax chính thì giữ cặp MiniMax/VieNeu như 2.1c, Fish đứng cuối', () => {
+  assert.deepEqual(planTtsChain('minimax', all), ['minimax', 'vieneu', 'fish']);
   assert.deepEqual(planTtsChain('vieneu', all), ['vieneu', 'fish', 'minimax']);
+});
+
+test('MiniMax chính, có key Fish: MiniMax chậm thì VieNeu đọc song song, không chờ Fish', async () => {
+  let fishCalls = 0;
+  const { deps } = depsOf({
+    fish: async () => (fishCalls += 1),
+    minimax: () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, base64: 'AA==', provider: 'minimax' }), 300)),
+    vieneu: ok('vieneu')
+  });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'minimax' }, null, { deps });
+  assert.equal(res.provider, 'vieneu');
+  assert.equal(res.usedFallback, true);
+  assert.equal(fishCalls, 0);
+});
+
+test('MiniMax chính: MiniMax và VieNeu cùng hỏng thì Fish đỡ cuối cùng', async () => {
+  const { deps } = depsOf({ fish: ok('fish'), minimax: boom(500), vieneu: boom(500) });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'minimax' }, null, { deps });
+  assert.equal(res.ok, true);
+  assert.equal(res.provider, 'fish');
+  assert.equal(res.usedFallback, true);
 });
 
 function depsOf(handlers) {

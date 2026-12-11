@@ -54,12 +54,13 @@ test('nhân vật chọn được Fish và mã giọng Fish riêng', () => {
   }
 });
 
-test('nhân vật chưa chọn giọng Fish thì lấy giọng Fish chung', () => {
+test('nhân vật chưa chọn giọng Fish riêng thì để trống (lúc đọc mới lấy giọng chung), không chép cứng giọng chung', () => {
   const { store, charId, dataDir } = makeStore();
   const cfg = { fishVoiceId: 'voice-global' };
   try {
-    store.updateCharacter(charId, { voiceOverride: true }, cfg);
-    assert.equal(store.getActiveCharacter(cfg).fishVoiceId, 'voice-global');
+    store.updateCharacter(charId, { voiceOverride: true, name: 'Lym' }, cfg);
+    assert.equal(store.getActiveCharacter(cfg).fishVoiceId, '');
+    assert.equal(store.getActiveCharacter({ fishVoiceId: 'voice-moi' }).fishVoiceId, '');
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
