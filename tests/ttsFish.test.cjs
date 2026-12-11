@@ -150,3 +150,134 @@ test('Fish: tạm nghỉ lâu khi hết tiền hoặc sai key, nghỉ ngắn khi
   // key khác thì không bị nghỉ theo
   assert.equal(tts._fishPause.isPaused('sk-other', now + 30_000), false);
 });
+
+// ---- Task 2: chuỗi ba nguồn Fish → MiniMax → VieNeu ----
+
+const { planTtsChain, synthesizeSpeech, normalizeTtsProvider } = tts;
+const all = { ttsAutoFallback: true, fishApiKey: 'f', minimaxApiKey: 'm' };
+
+test('nguồn "fish" được nhận, nguồn lạ vẫn về MiniMax', () => {
+  assert.equal(normalizeTtsProvider('fish'), 'fish');
+  assert.equal(normalizeTtsProvider('edge'), 'minimax');
+});
+
+test('chuỗi: Fish chính, đủ key, bật dự phòng → Fish, MiniMax, VieNeu', () => {
+  assert.deepEqual(planTtsChain('fish', all), ['fish', 'minimax', 'vieneu']);
+});
+
+test('chuỗi: chưa có key Fish thì nguồn kế làm chính', () => {
+  assert.deepEqual(planTtsChain('fish', { ...all, fishApiKey: '' }), ['minimax', 'vieneu']);
+  assert.deepEqual(planTtsChain('fish', { ttsAutoFallback: false, fishApiKey: '', minimaxApiKey: 'm' }), ['minimax']);
+  assert.deepEqual(planTtsChain('fish', { ttsAutoFallback: true }), ['vieneu']);
+});
+
+test('chuỗi: Fish đang nghỉ thì bỏ Fish; tắt dự phòng thì chỉ còn Fish', () => {
+  assert.deepEqual(planTtsChain('fish', all, { fishPaused: true }), ['minimax', 'vieneu']);
+  assert.deepEqual(planTtsChain('fish', { ...all, ttsAutoFallback: false }), ['fish']);
+  assert.deepEqual(planTtsChain('fish', { ...all, ttsAutoFallback: false }, { fishPaused: true }), []);
+});
+
+test('chuỗi: nguồn chính lên đầu, còn lại theo thứ tự Fish → MiniMax → VieNeu', () => {
+  assert.deepEqual(planTtsChain('minimax', all), ['minimax', 'fish', 'vieneu']);
+  assert.deepEqual(planTtsChain('vieneu', all), ['vieneu', 'fish', 'minimax']);
+});
+
+function depsOf(handlers) {
+  const usage = { calls: [], fallbacks: 0 };
+  return {
+    usage,
+    deps: {
+      synthesizers: handlers,
+      usage: {
+        recordTtsUsage: (x) => usage.calls.push(x.provider),
+        recordFallback: () => (usage.fallbacks += 1)
+      },
+      log: () => {},
+      hedgeMs: 5
+    }
+  };
+}
+const ok = (provider) => async () => ({ ok: true, mime: 'audio/mpeg', base64: 'AA==', provider });
+const boom = (status) => async () => {
+  const e = new Error(`HTTP ${status}`);
+  e.status = status;
+  throw e;
+};
+
+test('Fish đọc được thì không gọi MiniMax hay VieNeu', async () => {
+  let others = 0;
+  const { deps, usage } = depsOf({
+    fish: ok('fish'),
+    minimax: async () => (others += 1),
+    vieneu: async () => (others += 1)
+  });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'fish' }, null, { deps });
+  assert.equal(res.provider, 'fish');
+  assert.equal(res.usedFallback, undefined);
+  assert.equal(others, 0);
+  assert.deepEqual(usage.calls, ['fish']);
+});
+
+test('Fish lỗi thì chuyển sang MiniMax, ghi là dự phòng từ Fish', async () => {
+  const { deps, usage } = depsOf({ fish: boom(503), minimax: ok('minimax'), vieneu: ok('vieneu') });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'fish' }, null, { deps });
+  assert.equal(res.provider, 'minimax');
+  assert.equal(res.usedFallback, true);
+  assert.equal(res.fallbackFrom, 'Fish Audio');
+  assert.equal(res.fallbackTo, 'MiniMax');
+  assert.equal(usage.fallbacks, 1);
+});
+
+test('Fish và MiniMax cùng lỗi thì VieNeu đọc', async () => {
+  const { deps } = depsOf({ fish: boom(402), minimax: boom(500), vieneu: ok('vieneu') });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'fish' }, null, { deps });
+  assert.equal(res.ok, true);
+  assert.equal(res.provider, 'vieneu');
+  assert.equal(res.usedFallback, true);
+});
+
+test('Fish hết tiền thì câu sau bỏ qua Fish luôn', async () => {
+  let fishCalls = 0;
+  const { deps } = depsOf({
+    fish: async () => {
+      fishCalls += 1;
+      const e = new Error('HTTP 402');
+      e.status = 402;
+      throw e;
+    },
+    minimax: ok('minimax'),
+    vieneu: ok('vieneu')
+  });
+  const cfg = { ...all, ttsProvider: 'fish', fishApiKey: 'f-402' };
+  await synthesizeSpeech('câu một', cfg, null, { deps });
+  const res = await synthesizeSpeech('câu hai', cfg, null, { deps });
+  assert.equal(fishCalls, 1);
+  assert.equal(res.provider, 'minimax');
+});
+
+test('anh nói chen lúc Fish đang đọc thì dừng hẳn, không chuyển nguồn', async () => {
+  const ctrl = new AbortController();
+  let others = 0;
+  const { deps } = depsOf({
+    fish: async () => {
+      ctrl.abort();
+      const e = new Error('aborted');
+      e.name = 'AbortError';
+      throw e;
+    },
+    minimax: async () => (others += 1),
+    vieneu: async () => (others += 1)
+  });
+  const res = await synthesizeSpeech('chào anh', { ...all, ttsProvider: 'fish' }, ctrl.signal, { deps });
+  assert.equal(res.aborted, true);
+  assert.equal(others, 0);
+});
+
+test('Live chọn giọng Fish qua providerOverride', async () => {
+  const { deps } = depsOf({ fish: ok('fish'), minimax: ok('minimax'), vieneu: ok('vieneu') });
+  const res = await synthesizeSpeech('chào', { ...all, ttsProvider: 'minimax' }, null, {
+    deps,
+    providerOverride: 'fish'
+  });
+  assert.equal(res.provider, 'fish');
+});
