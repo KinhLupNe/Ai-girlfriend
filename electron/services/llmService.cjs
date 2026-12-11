@@ -28,6 +28,7 @@ const appraisalService = require('./appraisalService.cjs');
 const { splitReplyMessages } = require('./replyMessages.cjs');
 const { contextSections, describeModelOutcome, shortModel, shortError, attemptLine, toolActionOf } = require('./turnTrace.cjs');
 const { TOOL_FAMILIES } = require('./decisionService.cjs');
+const toolLog = require('./toolLog.cjs');
 const { buildAudienceView } = require('./audienceGate.cjs');
 const audienceContext = require('./audienceContext.cjs');
 const replyGuard = require('./replyGuard.cjs');
@@ -1388,7 +1389,12 @@ async function streamChatTurn({
           }
           toolsUsed.push(toolName);
           const toolStartedAt = Date.now();
-          noteModel({ type: 'tool_start', name: toolName, action: toolActionOf(tc.function?.arguments) });
+          noteModel({
+            type: 'tool_start',
+            name: toolName,
+            action: toolActionOf(tc.function?.arguments),
+            args: toolLog.summarizeToolArgs(tc.function?.arguments)
+          });
 
           if (typeof onToolEvent === 'function') {
             onToolEvent({
@@ -1419,7 +1425,13 @@ async function streamChatTurn({
             toolOk = true;
           }
 
-          noteModel({ type: 'tool_end', name: toolName, ok: toolOk, ms: Date.now() - toolStartedAt });
+          noteModel({
+            type: 'tool_end',
+            name: toolName,
+            ok: toolOk,
+            ms: Date.now() - toolStartedAt,
+            reason: toolLog.summarizeToolResult(parsedRes ?? resultJson)
+          });
           if (ACTION_TOOLS.has(toolName)) {
             actionToolsUsed.push(toolName);
             lastActionToolOk = toolOk;

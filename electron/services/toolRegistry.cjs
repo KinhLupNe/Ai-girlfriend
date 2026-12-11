@@ -1,4 +1,5 @@
-const { execFile } = require('node:child_process');
+const { execFile } = require('node:child_process');
+const toolLog = require('./toolLog.cjs');
 const path = require('node:path');
 const operaBridgeService = require('./operaBridgeService.cjs');
 const telemetry = require('./telemetry.cjs');
@@ -1024,11 +1025,20 @@ async function executeToolCall({ name, rawArgs, cfg = {}, context = {} } = {}) {
     }
   }
 
+  // 11/12/2026: một dòng log mỗi lần gọi để dò lỗi: việc gì, kết quả, vì sao lỗi (không ghi nội dung, tên người).
+  const startedAt = Date.now();
+  const argsLine = toolLog.summarizeToolArgs(args);
   try {
-    telemetry.recordEvent('tools', `execute:${toolName}`, 'info');
     const result = await def.execute(args, { cfg, context });
+    const failed = result && typeof result === 'object' && result.ok === false;
+    telemetry.recordEvent(
+      'tools',
+      `${toolName} [${argsLine}] → ${toolLog.summarizeToolResult(result)} · ${Date.now() - startedAt}ms`,
+      failed ? 'warn' : 'info'
+    );
     return JSON.stringify(result);
   } catch (err) {
+    telemetry.recordEvent('tools', `${toolName} [${argsLine}] → ném lỗi: ${toolLog.summarizeToolResult({ ok: false, error: err?.message })} · ${Date.now() - startedAt}ms`, 'error');
     telemetry.recordError('tools', `execute:${toolName}`, err);
     return JSON.stringify({
       ok: false,
