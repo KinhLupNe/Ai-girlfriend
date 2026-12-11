@@ -695,7 +695,9 @@ class LiveSessionManager {
         emit: (e) => this.callbacks.onTrace?.(e),
         model: () => this.activeModel,
         voiceLabel: () =>
-          this.activeCfg?.liveOutputVoiceMode === 'minimax' ? 'giọng app đọc lại chữ của Live' : 'giọng Live'
+          ['minimax', 'fish'].includes(this.activeCfg?.liveOutputVoiceMode)
+            ? 'giọng app đọc lại chữ của Live'
+            : 'giọng Live'
       });
     }
     return this.liveTrace;

@@ -97,6 +97,13 @@ const DEFAULT_CONFIG = {
   minimaxVoiceName: 'Cô gái dịu dàng (Tiếng Việt)',
   minimaxVoiceAliases: {},
   minimaxSpeed: 1.0,
+  // 2.1f (11/12/2026): Fish Audio, nguồn ưu tiên đầu tiên khi anh chọn trong Cài đặt.
+  fishApiKey: '',
+  fishModel: 's3-pro-free',
+  fishVoiceId: '',
+  fishVoiceName: '',
+  fishVoiceAliases: {},
+  fishSpeed: 1.0,
   minimaxPitch: 0,
 
   // Smart Screen Watch / Vision
@@ -238,6 +245,11 @@ function normalizeConfig(raw = {}) {
   merged.vadSilenceMs = clampNum(Number(merged.vadSilenceMs) || 750, 300, 2500);
   merged.bargeInHoldMs = clampNum(Number(merged.bargeInHoldMs) || 160, 80, 800);
   merged.minimaxSpeed = clampFloat(merged.minimaxSpeed, 0.5, 2.0, 1.0);
+  merged.fishSpeed = clampFloat(merged.fishSpeed, 0.5, 2.0, 1.0);
+  merged.fishApiKey = String(merged.fishApiKey || '').trim();
+  merged.fishModel = String(merged.fishModel || '').trim() || 's3-pro-free';
+  merged.fishVoiceId = String(merged.fishVoiceId || '').trim();
+  merged.fishVoiceName = String(merged.fishVoiceName || '').trim();
   merged.bargeInEnabled = Boolean(merged.bargeInEnabled);
   merged.visionUseSeparateModel = Boolean(merged.visionUseSeparateModel);
   merged.ttsAutoFallback = Boolean(merged.ttsAutoFallback);
@@ -390,7 +402,7 @@ function normalizeConfig(raw = {}) {
   // 09/12/2026 (anh chốt): MiniMax là giọng chính, VieNeu là dự phòng. Không tự
   // đổi cấu hình của anh; nguồn cũ "edge" hay lạ thì về MiniMax.
   delete merged.ttsVieneuMigrated;
-  if (!['vieneu', 'minimax'].includes(merged.ttsProvider)) {
+  if (!['fish', 'vieneu', 'minimax'].includes(merged.ttsProvider)) {
     merged.ttsProvider = 'minimax';
   }
   merged.vieneuDir = String(merged.vieneuDir || '').trim();
@@ -424,7 +436,7 @@ function normalizeConfig(raw = {}) {
   merged.liveContextCompression = merged.liveContextCompression !== false;
   merged.liveAutoReconnect = merged.liveAutoReconnect !== false;
   merged.liveToolsEnabled = merged.liveToolsEnabled !== false;
-  if (!['minimax', 'native'].includes(merged.liveOutputVoiceMode)) {
+  if (!['fish', 'minimax', 'native'].includes(merged.liveOutputVoiceMode)) {
     merged.liveOutputVoiceMode = 'native';
   }
   merged.liveVadGateEnabled = merged.liveVadGateEnabled !== false;
@@ -432,6 +444,10 @@ function normalizeConfig(raw = {}) {
   merged.minimaxVoiceAliases =
     merged.minimaxVoiceAliases && typeof merged.minimaxVoiceAliases === 'object'
       ? merged.minimaxVoiceAliases
+      : {};
+  merged.fishVoiceAliases =
+    merged.fishVoiceAliases && typeof merged.fishVoiceAliases === 'object' && !Array.isArray(merged.fishVoiceAliases)
+      ? merged.fishVoiceAliases
       : {};
 
   return merged;
