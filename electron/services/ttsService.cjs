@@ -345,7 +345,13 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       }
       if (i === 0) return res;
       if (!res.usedFallback) usage.recordFallback();
-      return { ...res, usedFallback: true, fallbackFrom: prev, fallbackTo: PROVIDER_NAMES[res.provider] || PROVIDER_NAMES.minimax };
+      return {
+        ...res,
+        usedFallback: true,
+        fallbackFrom: prev,
+        fallbackTo: PROVIDER_NAMES[res.provider] || PROVIDER_NAMES.minimax,
+        fallbackReason: [...errors, res.fallbackReason].filter(Boolean).join(' | ').slice(0, 200)
+      };
     }
 
     try {
@@ -366,7 +372,13 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       // từ đầu (chưa có key, đang tạm bỏ vì hết tiền) thì không báo mỗi câu.
       if (i === 0) return res;
       usage.recordFallback();
-      return { ...res, usedFallback: true, fallbackFrom: prev, fallbackTo: PROVIDER_NAMES[name] };
+      return {
+        ...res,
+        usedFallback: true,
+        fallbackFrom: prev,
+        fallbackTo: PROVIDER_NAMES[name],
+        fallbackReason: errors.join(' | ').slice(0, 200)
+      };
     } catch (err) {
       // Chỉ dừng hẳn khi lượt bị huỷ từ ngoài (anh nói chen). Nguồn tự hết hạn
       // chờ cũng ném AbortError, lúc đó vẫn phải thử nguồn sau.
@@ -420,9 +432,15 @@ async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage
     if (r.err) return r.err.name === 'AbortError' ? 'quá thời gian chờ' : r.err.message || String(r.err);
     return r.res?.error || 'không có tiếng';
   };
-  const asFallback = (res) => {
+  const asFallback = (res, reason = errors.join(' | ')) => {
     usage.recordFallback();
-    return { ...res, usedFallback: true, fallbackFrom: PROVIDER_NAMES.minimax, fallbackTo: PROVIDER_NAMES.vieneu };
+    return {
+      ...res,
+      usedFallback: true,
+      fallbackFrom: PROVIDER_NAMES.minimax,
+      fallbackTo: PROVIDER_NAMES.vieneu,
+      fallbackReason: String(reason || '').slice(0, 200)
+    };
   };
   const minimaxOk = (res) => {
     minimaxSlowStreak = 0;
@@ -501,7 +519,7 @@ async function synthesizeHedged(text, cfg, externalSignal, { synthesizers, usage
         log(`MiniMax chậm quá ${hedgeMs} ms, câu này đọc bằng VieNeu`);
       }
       usage.recordTtsUsage({ provider: 'vieneu', chars: text.length });
-      return asFallback(winner.res);
+      return asFallback(winner.res, errors.length ? errors.join(' | ') : `MiniMax: chậm quá ${hedgeMs} ms`);
     }
     return { ok: false, error: errors.join(' | ') };
   } finally {
@@ -685,7 +703,41 @@ async function fetchFishVoices(payload = {}, aliases = {}) {
   return { ok: true, voices };
 }
 
+// Dòng ghi trong cửa sổ luồng (11/12/2026, anh muốn rõ ràng): nguồn, model, giọng,
+// và nếu là dự phòng thì nguồn nào lỗi, lỗi gì. Không có nội dung câu nói, không có key.
+function shortTtsReason(reason) {
+  const first = String(reason || '').split(' | ')[0] || '';
+  const http = first.match(/HTTP \d{3}/);
+  if (http) return http[0];
+  return first.replace(/^[^:]{1,20}:\s*/, '').slice(0, 60);
+}
+
+function describeTtsResult(res = {}, cfg = {}) {
+  const p = res?.provider;
+  let text;
+  if (p === 'fish') {
+    const voice = String(cfg.fishVoiceName || cfg.fishVoiceId || '').trim();
+    text = `Fish Audio · ${String(cfg.fishModel || '').trim() || FISH_DEFAULT_MODEL} · ${
+      voice ? `giọng ${voice}` : 'giọng mặc định của Fish (chưa chọn giọng)'
+    }`;
+  } else if (p === 'minimax') {
+    text = `MiniMax · ${String(cfg.minimaxModel || '').trim() || 'speech-02-hd'} · giọng ${
+      String(cfg.minimaxVoiceName || cfg.minimaxVoiceId || '').trim() || 'Vietnamese_kindhearted_girl'
+    }`;
+  } else if (p === 'vieneu') {
+    text = `VieNeu (trên máy) · giọng ${String(cfg.vieneuVoice || '').trim() || 'Trúc Ly'}`;
+  } else {
+    text = String(p || 'không rõ nguồn');
+  }
+  if (res?.usedFallback) {
+    const why = shortTtsReason(res.fallbackReason);
+    text += ` · dự phòng vì ${res.fallbackFrom || 'nguồn chính'} lỗi${why ? ` (${why})` : ''}`;
+  }
+  return text;
+}
+
 module.exports = {
+  describeTtsResult,
   fetchFishVoices,
   synthesizeFish,
   _fishPause: { isPaused: isFishPaused, afterFailure: pauseFishAfterFailure },

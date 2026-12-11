@@ -298,6 +298,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Bước 5: Lym đọc bằng giọng clone Fish. Thẻ Tổng quan ghi "Fish Audio · Sẵn sàng".
   - Bước 7: Lym vẫn đọc, bằng MiniMax (nếu có key MiniMax) hoặc Trúc Ly. Cửa sổ luồng (⧉), bước giọng đọc ghi "MiniMax (Fish Audio lỗi nên dùng dự phòng)" hoặc "VieNeu (…)". Các câu sau không chờ Fish nữa.
   - Bước 8: Live đọc bằng giọng Fish, bong bóng báo "giọng Fish Audio".
+  - Cửa sổ luồng (⧉), lượt "anh nói (Live)", khối **giọng** ghi rõ: "giọng app đọc lại chữ của Live · Fish Audio · s3-pro-free · giọng Lym clone · 2 câu · câu cuối xong sau …". Bấm vào khối giọng, phần diễn biến ghi từng câu: "câu 1: Fish Audio · …"; câu nào dự phòng thì ghi "dự phòng vì Fish Audio lỗi (HTTP 429)". Live dùng giọng gốc thì ghi "giọng gốc Gemini Live (Aoede)".
 - **Sai khi:** mất mạng hay sai key mà Lym im; key Fish hiện trong log (`data/logs/app.log`) hay cửa sổ luồng; MiniMax hoặc Trúc Ly đọc to chữ "sigh", "whisper"; Cài đặt tự đổi nguồn giọng khi anh không chọn.
 - **Lưu ý:** sai key hoặc hết tiền thì app bỏ qua key đó 30 phút. Sửa sang key đúng thì Fish đọc lại ngay; nạp tiền cho chính key cũ thì phải chờ hết 30 phút hoặc tắt hẳn app rồi mở lại. `s3-pro-free` không tốn tiền nhưng có giới hạn dùng; `drama-3` tốn 50 USD cho 1 triệu byte (đang giảm còn 10 USD đến hết 14/12).
 

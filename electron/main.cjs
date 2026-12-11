@@ -2216,17 +2216,23 @@ function registerIpcHandlers() {
       turnTraces.stage(voiceTrace, 'voice', { state: 'error', error: 'đã ngắt' });
     }
     if (voiceTrace && !res.aborted) {
-      const name = { vieneu: 'VieNeu', minimax: 'MiniMax', fish: 'Fish Audio' }[res.provider] || res.provider || '';
       turnTraces.stage(
         voiceTrace,
         'voice',
         res.ok
-          ? {
-              model: res.provider || '',
-              summary: res.usedFallback ? `${name} (${res.fallbackFrom || 'nguồn chính'} lỗi nên dùng dự phòng)` : name
-            }
-          : { state: 'error', error: String(res.error || 'lỗi').slice(0, 80) }
+          ? { model: res.provider || '', summary: ttsService.describeTtsResult(res, cfg) }
+          : { state: 'error', error: String(res.error || 'lỗi').slice(0, 120) }
       );
+    }
+    // Giọng lai của Live (app đọc lại chữ bằng Fish/MiniMax): ghi từng câu vào lượt Live.
+    if (!voiceTrace && !res.aborted && String(payload.turnId || '').startsWith('live-')) {
+      liveService.noteVoice({
+        ok: Boolean(res.ok),
+        provider: res.provider || '',
+        fallback: Boolean(res.usedFallback),
+        text: res.ok ? ttsService.describeTtsResult(res, cfg) : '',
+        error: res.ok ? '' : String(res.error || 'lỗi').slice(0, 120)
+      });
     }
     if (!res.ok && !res.aborted) {
       telemetry.recordError({ module: 'tts', message: res.error });
@@ -2722,6 +2728,7 @@ function registerIpcHandlers() {
         if (evt.op === 'start') turnTraces.start({ kind: 'live', turnId: evt.key, title: 'anh nói (Live)' });
         else if (evt.op === 'stage') turnTraces.stage(evt.key, evt.stageId, evt.patch);
         else if (evt.op === 'finish') turnTraces.finish(evt.key, evt.opts || {});
+        else if (evt.op === 'note') turnTraces.note(evt.key, evt.stageId, evt.text);
         else if (evt.op === 'appraisal') traceAppraisal(evt.key, evt.info);
       } catch {
         // trace only
