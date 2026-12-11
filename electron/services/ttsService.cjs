@@ -596,7 +596,80 @@ async function fetchMinimaxVoices(payload = {}, aliases = {}) {
   }
 }
 
+// Danh sách giọng Fish (2.1f): giọng của anh (clone) đứng đầu, rồi giọng tiếng Việt
+// công khai dùng nhiều nhất. Danh sách công khai lỗi thì vẫn trả giọng của anh.
+async function fetchFishVoices(payload = {}, aliases = {}) {
+  const apiKey = String(payload.apiKey || '').trim();
+  if (!apiKey) return { ok: false, error: 'Hãy nhập Fish Audio API Key trước để tải giọng nói.' };
+
+  const getList = async (query) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(`https://api.fish.audio/model?${query}`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { Authorization: `Bearer ${apiKey}` }
+      });
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        const err = new Error(`HTTP ${res.status}: ${hideSecret(txt, apiKey).slice(0, 140)}`);
+        err.status = res.status;
+        throw err;
+      }
+      const json = await res.json();
+      return Array.isArray(json?.items) ? json.items : [];
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const toVoice = (v, mine) => {
+    const id = String(v?._id || '').trim();
+    if (!id) return null;
+    const title = String(v?.title || '').trim();
+    const name = aliases[id] || title || id;
+    const notReady = v?.state && v.state !== 'trained';
+    const langs = Array.isArray(v?.languages) ? v.languages.join(', ') : '';
+    const descParts = [];
+    if (notReady) descParts.push('Giọng đang tạo, chưa xong');
+    if (String(v?.description || '').trim()) descParts.push(String(v.description).trim().slice(0, 80));
+    else if (langs) descParts.push(`Ngôn ngữ: ${langs}`);
+    return {
+      id,
+      name,
+      desc: descParts.join(' · '),
+      tag: mine ? 'Của bạn' : 'Tiếng Việt',
+      recommended: mine
+    };
+  };
+
+  let mineRaw;
+  try {
+    mineRaw = await getList('self=true&page_size=100&sort_by=created_at');
+  } catch (err) {
+    const msg = err?.name === 'AbortError' ? 'Fish Audio không trả lời (quá 12 giây)' : err.message;
+    return { ok: false, error: msg };
+  }
+  let publicRaw = [];
+  try {
+    publicRaw = await getList('language=vi&page_size=30&sort_by=task_count');
+  } catch {
+    // giọng công khai chỉ để tham khảo; thiếu thì thôi
+  }
+
+  const seen = new Set();
+  const voices = [];
+  for (const item of [...mineRaw.map((v) => toVoice(v, true)), ...publicRaw.map((v) => toVoice(v, false))]) {
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    voices.push(item);
+  }
+  return { ok: true, voices };
+}
+
 module.exports = {
+  fetchFishVoices,
   synthesizeFish,
   _fishPause: { isPaused: isFishPaused, afterFailure: pauseFishAfterFailure },
   synthesizeMiniMax,

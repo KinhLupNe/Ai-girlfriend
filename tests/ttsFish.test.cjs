@@ -281,3 +281,82 @@ test('Live chọn giọng Fish qua providerOverride', async () => {
   });
   assert.equal(res.provider, 'fish');
 });
+
+// ---- Task 5: tải danh sách giọng Fish ----
+
+function jsonResponse(obj) {
+  return { ok: true, status: 200, json: async () => obj, text: async () => JSON.stringify(obj) };
+}
+
+test('tải giọng: giọng của anh đứng đầu, rồi giọng tiếng Việt công khai, áp tên gợi nhớ', async () => {
+  const m = mockFetch((url) => {
+    if (url.includes('self=true')) {
+      return jsonResponse({
+        total: 2,
+        items: [
+          { _id: 'mine-1', title: 'Lym clone', state: 'trained', languages: ['vi'], description: '' },
+          { _id: 'mine-2', title: 'Đang tập', state: 'training', languages: ['vi'] }
+        ]
+      });
+    }
+    return jsonResponse({
+      total: 2,
+      items: [
+        { _id: 'pub-1', title: 'Giọng nữ miền Nam', state: 'trained', languages: ['vi'], task_count: 900 },
+        { _id: 'mine-1', title: 'trùng', state: 'trained', languages: ['vi'] }
+      ]
+    });
+  });
+  let res;
+  try {
+    res = await tts.fetchFishVoices({ apiKey: SECRET }, { 'pub-1': 'Chị Nam' });
+  } finally {
+    m.restore();
+  }
+  assert.equal(res.ok, true);
+  assert.deepEqual(
+    res.voices.map((v) => v.id),
+    ['mine-1', 'mine-2', 'pub-1']
+  );
+  assert.equal(res.voices[0].name, 'Lym clone');
+  assert.equal(res.voices[0].tag, 'Của bạn');
+  assert.match(res.voices[1].desc, /chưa xong|đang/i);
+  assert.equal(res.voices[2].name, 'Chị Nam');
+  // gọi đúng địa chỉ và có key
+  assert.ok(m.calls.every((c) => c.url.startsWith('https://api.fish.audio/model?')));
+  assert.ok(m.calls.some((c) => /self=true/.test(c.url) && /page_size=100/.test(c.url)));
+  assert.ok(m.calls.some((c) => /language=vi/.test(c.url)));
+  assert.ok(m.calls.every((c) => c.opts.headers.Authorization === `Bearer ${SECRET}`));
+});
+
+test('tải giọng: chưa có key thì báo, sai key thì báo dễ hiểu, không lộ key', async () => {
+  const none = await tts.fetchFishVoices({ apiKey: '' });
+  assert.equal(none.ok, false);
+  assert.match(none.error, /API Key/);
+  const m = mockFetch(() => errorResponse(401, `invalid ${SECRET}`));
+  let res;
+  try {
+    res = await tts.fetchFishVoices({ apiKey: SECRET });
+  } finally {
+    m.restore();
+  }
+  assert.equal(res.ok, false);
+  assert.match(res.error, /401/);
+  assert.equal(res.error.includes(SECRET), false);
+});
+
+test('tải giọng: danh sách công khai lỗi thì vẫn trả giọng của anh', async () => {
+  const m = mockFetch((url) =>
+    url.includes('self=true')
+      ? jsonResponse({ total: 1, items: [{ _id: 'mine-1', title: 'Lym', state: 'trained' }] })
+      : errorResponse(503)
+  );
+  let res;
+  try {
+    res = await tts.fetchFishVoices({ apiKey: SECRET });
+  } finally {
+    m.restore();
+  }
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.voices.map((v) => v.id), ['mine-1']);
+});

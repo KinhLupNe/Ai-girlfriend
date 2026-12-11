@@ -2296,6 +2296,11 @@ function registerIpcHandlers() {
     return ttsService.fetchMinimaxVoices(payload, aliases);
   });
 
+  ipcMain.handle('tts:fetch-fish-voices', (_event, payload = {}) => {
+    const aliases = loadConfig().fishVoiceAliases || {};
+    return ttsService.fetchFishVoices(payload, aliases);
+  });
+
   ipcMain.handle('tts:preview-voice', async (_event, payload = {}) => {
     const voiceId = (payload.voiceId || '').trim();
     if (!voiceId) return { ok: false, error: 'Thiếu Voice ID.' };
@@ -2305,6 +2310,12 @@ function registerIpcHandlers() {
       minimaxVoiceId: voiceId
     };
     try {
+      if (payload.provider === 'fish') {
+        return await ttsService.synthesizeFish('Xin chào anh, đây là giọng nói của em nè.', {
+          ...cfg,
+          fishVoiceId: voiceId
+        });
+      }
       return await ttsService.synthesizeMiniMax(
         'Xin chào anh, đây là giọng nói của em nè~',
         cfg
@@ -2314,20 +2325,25 @@ function registerIpcHandlers() {
     }
   });
 
+  // Tên gợi nhớ: MiniMax và Fish (2.1f) lưu riêng vì mã giọng hai bên khác nhau.
   ipcMain.handle('tts:save-voice-alias', (_event, payload = {}) => {
+    const fish = payload.provider === 'fish';
+    const aliasKey = fish ? 'fishVoiceAliases' : 'minimaxVoiceAliases';
+    const idKey = fish ? 'fishVoiceId' : 'minimaxVoiceId';
+    const nameKey = fish ? 'fishVoiceName' : 'minimaxVoiceName';
     const voiceId = (payload.voiceId || '').trim();
-    if (!voiceId) return loadConfig().minimaxVoiceAliases || {};
+    if (!voiceId) return loadConfig()[aliasKey] || {};
     const alias = (payload.alias || '').trim();
     const cfg = loadConfig();
-    const aliases = { ...(cfg.minimaxVoiceAliases || {}) };
+    const aliases = { ...(cfg[aliasKey] || {}) };
     if (alias) {
       aliases[voiceId] = alias;
     } else {
       delete aliases[voiceId];
     }
-    cfg.minimaxVoiceAliases = aliases;
-    if (cfg.minimaxVoiceId === voiceId && alias) {
-      cfg.minimaxVoiceName = alias;
+    cfg[aliasKey] = aliases;
+    if (cfg[idKey] === voiceId && alias) {
+      cfg[nameKey] = alias;
     }
     const saved = saveConfigFile(cfg);
     broadcastToWindows('config:updated', saved);
