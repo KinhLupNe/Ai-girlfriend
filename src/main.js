@@ -4,6 +4,7 @@ import { TurnManager, TURN_STATES } from './voice/turnManager.js';
 import { LiveAudioClient } from './voice/liveAudioClient.js';
 import { AudioQueue } from './voice/audioQueue.js';
 import { SentenceChunker } from './voice/sentenceChunker.js';
+import { isLiveHybridVoice as isHybridMode, liveVoiceNotice } from './voice/liveVoiceMode.js';
 import { ScreenWatcher } from './vision/screenWatcher.js';
 import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
@@ -285,7 +286,7 @@ const turnManager = new TurnManager({
 });
 
 function isLiveHybridVoice() {
-  return config.liveOutputVoiceMode === 'minimax';
+  return isHybridMode(config.liveOutputVoiceMode);
 }
 
 const liveTtsQueue = new AudioQueue({
@@ -426,10 +427,7 @@ async function enterLiveMode() {
   isLiveModeActive = true;
   syncLiveButtonUi();
   syncMicUi();
-  const voiceNotice =
-    config.liveOutputVoiceMode === 'minimax'
-      ? 'Đã bật Gemini Live (giọng clone MiniMax) — anh nói chuyện nha!'
-      : 'Đã kết nối Gemini 3.8 Live — anh nói chuyện trực tiếp luôn nha!';
+  const voiceNotice = liveVoiceNotice(config.liveOutputVoiceMode);
   showBubble(voiceNotice, 'Live Mode');
   scheduleBubbleFade(4500);
 }

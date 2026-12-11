@@ -343,7 +343,12 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       if (name === 'minimax' && i + 1 < chain.length) opts.timeoutMs = MINIMAX_HEDGED_TIMEOUT_MS;
       const res = await synthesizers[name](textFor(name), cfg, externalSignal, opts);
       if (res?.ok) {
-        usage.recordTtsUsage({ provider: name, chars: textFor(name).length, model: name === 'fish' ? cfg.fishModel : undefined });
+        usage.recordTtsUsage({
+          provider: name,
+          chars: textFor(name).length,
+          bytes: Buffer.byteLength(textFor(name), 'utf8'),
+          model: name === 'fish' ? cfg.fishModel : undefined
+        });
       }
       // Chỉ là dự phòng khi nguồn đứng trước vừa lỗi thật. Nguồn chính bị bỏ qua
       // từ đầu (chưa có key, đang tạm bỏ vì hết tiền) thì không báo mỗi câu.

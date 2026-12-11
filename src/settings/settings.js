@@ -1914,7 +1914,7 @@ function renderUsageGrid(summary) {
     <div class="metric-box">
       <div class="metric-label">TTS (${bucket.ttsCalls || 0} câu)</div>
       <div class="metric-value">${formatCompactNum(bucket.ttsMinimaxChars)} ký tự</div>
-      <div class="metric-sub">MiniMax · Edge ${formatCompactNum(bucket.ttsEdgeChars)} ký tự</div>
+      <div class="metric-sub">MiniMax · Fish ${formatCompactNum(bucket.ttsFishBytes)} byte</div>
     </div>
     <div class="metric-box">
       <div class="metric-label">STT &amp; Vision</div>
