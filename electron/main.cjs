@@ -375,6 +375,8 @@ function loadRuntimeTtsConfig() {
     minimaxVoiceId: activeChar.minimaxVoiceId || cfg.minimaxVoiceId,
     minimaxVoiceName: activeChar.minimaxVoiceName || cfg.minimaxVoiceName,
     minimaxSpeed: activeChar.minimaxSpeed ?? cfg.minimaxSpeed,
+    fishVoiceId: activeChar.fishVoiceId || cfg.fishVoiceId,
+    fishVoiceName: activeChar.fishVoiceName || cfg.fishVoiceName,
     vieneuVoice: activeChar.vieneuVoice || cfg.vieneuVoice
   };
 }
