@@ -262,7 +262,12 @@ function parseStreamingCompleteText(rawText) {
     .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
     .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
     .replace(PSEUDO_TOOL_TAG_RE, '')
+    // Chỉ đạo giọng cho Fish (11/12/2026): không lưu vào lịch sử, không hiện.
+    .replace(/\[\s*giọng\s*:[^\]]*\]/giu, '')
+    .replace(/<\/?[a-z][a-z-]{1,30}>/g, '')
     .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([,.!?…])/g, '$1')
+    .replace(/^[ \t]+|[ \t]+$/gm, '')
     .trim();
 
   return {

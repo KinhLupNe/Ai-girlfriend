@@ -48,6 +48,7 @@ const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
 const liveService = require('./services/liveService.cjs');
+const voiceDirection = require('./services/voiceDirection.cjs');
 const operaBridgeService = require('./services/operaBridgeService.cjs');
 const toolRegistry = require('./services/toolRegistry.cjs');
 
@@ -2207,7 +2208,17 @@ function registerIpcHandlers() {
     const controller = getOrCreateTurnController(payload.turnId);
     const voiceTrace = resolveVoiceTrace(payload.turnId);
     if (voiceTrace && !turnTraces.get(voiceTrace)?.stages?.voice) turnTraces.stage(voiceTrace, 'voice', { state: 'running' });
-    const res = await ttsService.synthesizeSpeech(payload.text, cfg, controller.signal, {
+    // Live không tự viết chỉ đạo giọng: mỗi câu gắn một thẻ theo tâm trạng của Lym lúc đọc
+    // (chỉ Fish dùng; MiniMax/VieNeu tự bỏ thẻ). 11/12/2026.
+    let ttsText = payload.text;
+    if (String(payload.turnId || '').startsWith('live-')) {
+      try {
+        ttsText = voiceDirection.withMoodVoiceTag(payload.text, loadActiveMood());
+      } catch {
+        ttsText = payload.text;
+      }
+    }
+    const res = await ttsService.synthesizeSpeech(ttsText, cfg, controller.signal, {
       providerOverride: payload.providerOverride,
       emotion: payload.emotion
     });
