@@ -211,9 +211,9 @@ function attemptLine(evt = {}) {
       return `${m} im ${secs(evt.afterMs)} giây → gửi thêm 1 yêu cầu ${m} song song`;
     }
     case 'tool_start':
-      return `gọi công cụ ${toolLabel(evt.name)}${evt.action ? ` (${evt.action})` : ''}`;
+      return `gọi công cụ ${toolLabel(evt.name)}${evt.action ? ` (${evt.action})` : ''}${evt.args ? ` — ${evt.args}` : ''}`;
     case 'tool_end':
-      return `${toolLabel(evt.name)} ${evt.ok === false ? 'lỗi' : 'xong'} sau ${((Number(evt.ms) || 0) / 1000).toFixed(1)}s`;
+      return `${toolLabel(evt.name)} ${evt.ok === false ? 'lỗi' : 'xong'} sau ${((Number(evt.ms) || 0) / 1000).toFixed(1)}s${evt.reason ? ` — ${evt.reason}` : ''}`;
     case 'decision_force':
       return `Decision: anh nhờ ${FAMILY_LABEL[evt.family] || evt.family} → gửi kèm đúng công cụ đó, bắt gọi`;
     case 'decision_restart':
