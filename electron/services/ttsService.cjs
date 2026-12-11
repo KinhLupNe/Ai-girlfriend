@@ -56,6 +56,102 @@ function _resetTtsState() {
   minimaxPausedUntil = 0;
   minimaxPausedKey = '';
   minimaxSlowStreak = 0;
+  fishPausedUntil = 0;
+  fishPausedKey = '';
+}
+
+// ---- Fish Audio (2.1f, 11/12/2026): giọng chính, rồi MiniMax, rồi VieNeu ----
+
+const FISH_TTS_URL = 'https://api.fish.audio/v1/tts';
+const FISH_DEFAULT_MODEL = 's3-pro-free';
+// Một câu ngắn thường xong dưới 2 giây; quá 8 giây thì bỏ, chuyển nguồn kế.
+const FISH_TIMEOUT_MS = 8000;
+// Hết tiền (402) hay sai key (401, 403): gọi lại cũng hỏng, nghỉ lâu.
+const FISH_HARD_PAUSE_MS = 30 * 60 * 1000;
+// Quá đông (429), quá tải (503), chậm hay lỗi khác: nghỉ ngắn rồi thử lại.
+const FISH_SOFT_PAUSE_MS = 60 * 1000;
+let fishPausedUntil = 0;
+let fishPausedKey = '';
+
+function isFishPaused(apiKey, now = Date.now()) {
+  return now < fishPausedUntil && fishPausedKey === apiKey;
+}
+
+function pauseFishAfterFailure(err, apiKey, now = Date.now()) {
+  if (!apiKey) return;
+  if (err?.name === 'AbortError' && err?.byCaller) return;
+  const hard = [401, 402, 403].includes(Number(err?.status));
+  const until = now + (hard ? FISH_HARD_PAUSE_MS : FISH_SOFT_PAUSE_MS);
+  if (fishPausedKey === apiKey && fishPausedUntil > until) return;
+  fishPausedUntil = until;
+  fishPausedKey = apiKey;
+  if (hard) {
+    telemetry.recordEvent(
+      'tts',
+      `Fish Audio báo lỗi ${err.status} (hết tiền hoặc sai key): tạm bỏ qua Fish 30 phút`,
+      'warn'
+    );
+  }
+}
+
+function hideSecret(text, secret) {
+  const s = String(text || '');
+  return secret ? s.split(secret).join('***') : s;
+}
+
+async function synthesizeFish(text, cfg, externalSignal, { timeoutMs = FISH_TIMEOUT_MS } = {}) {
+  const apiKey = String(cfg.fishApiKey || '').trim();
+  if (!apiKey) {
+    throw new Error('Chưa nhập Fish Audio API Key.');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const unlink = linkAbortSignal(controller, externalSignal);
+
+  const body = {
+    text,
+    format: 'mp3',
+    mp3_bitrate: 128,
+    latency: 'balanced',
+    normalize: true,
+    prosody: { speed: Number(cfg.fishSpeed) || 1.0 }
+  };
+  const voiceId = String(cfg.fishVoiceId || '').trim();
+  if (voiceId) body.reference_id = voiceId;
+
+  try {
+    const response = await fetch(FISH_TTS_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        model: String(cfg.fishModel || '').trim() || FISH_DEFAULT_MODEL
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      const err = new Error(
+        `Fish Audio HTTP ${response.status}: ${hideSecret(errText, apiKey).slice(0, 200)}`
+      );
+      err.status = response.status;
+      throw err;
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length) throw new Error('Fish Audio không trả về audio');
+    if (!controller.signal.aborted) fishPausedUntil = 0;
+    return { ok: true, mime: 'audio/mpeg', base64: buffer.toString('base64'), provider: 'fish' };
+  } catch (err) {
+    if (err?.name === 'AbortError' && externalSignal?.aborted) err.byCaller = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    unlink();
+  }
 }
 
 function linkAbortSignal(controller, externalSignal) {
@@ -468,6 +564,8 @@ async function fetchMinimaxVoices(payload = {}, aliases = {}) {
 }
 
 module.exports = {
+  synthesizeFish,
+  _fishPause: { isPaused: isFishPaused, afterFailure: pauseFishAfterFailure },
   synthesizeMiniMax,
   synthesizeSpeech,
   planTtsChain,
