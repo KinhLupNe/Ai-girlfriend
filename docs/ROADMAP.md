@@ -48,6 +48,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.1b — Ổn định model & fallback | | ✅ Đã push | [báo cáo](bao-cao/2026-12-08-2.1b-model-on-dinh.md) |
 | 2.1c — Giảm độ trễ giọng nói: MiniMax chính, VieNeu Trúc Ly dự phòng (thay Edge) | | ✅ Đã merge vào `main` 09/12 (chưa push), chờ anh thử | [thiết kế](superpowers/specs/2026-12-09-giong-vieneu-design.md) · [báo cáo](bao-cao/2026-12-09-2.1c-giong-vieneu.md) |
 | 2.1d — Clone giọng VieNeu trong Cài đặt (thả file ghi âm, đặt tên) | | ✅ Đã commit vào `main` 09/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-09-2.1d-clone-giong-vieneu.md) |
+| 2.1f — Giọng Fish Audio làm nguồn chính (Fish → MiniMax → VieNeu), Cài đặt tải giọng, đặt tên, chọn model như MiniMax | | 🔨 Anh duyệt kế hoạch 11/12, đang làm trên nhánh `feat/fish-tts` (worktree `D:\My gf\lym-fish`) | [thiết kế](superpowers/specs/2026-12-11-giong-fish-audio-design.md) · [kế hoạch](superpowers/plans/2026-12-11-giong-fish-audio.md) |
 | 2.3e — Con mắt: Lym xem màn hình mỗi câu khi bật, bảo "nhìn màn hình" là xem, cả ở Live | | ✅ Đã commit vào `main` 10/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-10-2.3e-con-mat-xem-man-hinh.md) |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
