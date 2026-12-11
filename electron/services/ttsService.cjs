@@ -1,4 +1,4 @@
-const { normalizeForTts } = require('./ttsNormalizer.cjs');
+const { normalizeForTts, stripFishTags } = require('./ttsNormalizer.cjs');
 const telemetry = require('./telemetry.cjs');
 const usageTracker = require('./usageTracker.cjs');
 const vieneuService = require('./vieneuService.cjs');
@@ -301,7 +301,14 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
   const synthesizers = options.deps?.synthesizers || SYNTHESIZERS;
   const usage = options.deps?.usage || usageTracker;
   const log = options.deps?.log || ((msg) => telemetry.recordEvent('tts', msg, 'warn'));
-  const hedgeMs = Number.isFinite(options.deps?.hedgeMs) ? options.deps.hedgeMs : hedgeDelayFor(cleanText);
+  // Fish đọc cả thẻ; MiniMax/VieNeu nhận câu đã xoá thẻ, câu chỉ toàn thẻ thì bỏ qua hai nguồn đó.
+  const plainText = stripFishTags(cleanText);
+  const textFor = (name) => (name === 'fish' ? cleanText : plainText);
+  if (!plainText) {
+    for (let i = chain.length - 1; i >= 0; i -= 1) if (chain[i] !== 'fish') chain.splice(i, 1);
+    if (!chain.length) return { ok: false, error: 'Empty text' };
+  }
+  const hedgeMs = Number.isFinite(options.deps?.hedgeMs) ? options.deps.hedgeMs : hedgeDelayFor(plainText);
   const aborted = { ok: false, aborted: true, error: 'Aborted' };
 
   const errors = [];
@@ -311,7 +318,7 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
 
     // MiniMax rồi VieNeu ở cuối chuỗi: chờ MiniMax một chút, quá thì đọc song song (2.1c).
     if (name === 'minimax' && chain[i + 1] === 'vieneu' && i + 2 === chain.length) {
-      const res = await synthesizeHedged(cleanText, cfg, externalSignal, {
+      const res = await synthesizeHedged(plainText, cfg, externalSignal, {
         synthesizers,
         usage,
         log,
@@ -334,9 +341,9 @@ async function synthesizeSpeech(text, cfg, externalSignal, options = {}) {
       const opts = {};
       if (name === 'fish') opts.timeoutMs = i + 1 < chain.length ? FISH_TIMEOUT_MS : MINIMAX_TIMEOUT_MS;
       if (name === 'minimax' && i + 1 < chain.length) opts.timeoutMs = MINIMAX_HEDGED_TIMEOUT_MS;
-      const res = await synthesizers[name](cleanText, cfg, externalSignal, opts);
+      const res = await synthesizers[name](textFor(name), cfg, externalSignal, opts);
       if (res?.ok) {
-        usage.recordTtsUsage({ provider: name, chars: cleanText.length, model: name === 'fish' ? cfg.fishModel : undefined });
+        usage.recordTtsUsage({ provider: name, chars: textFor(name).length, model: name === 'fish' ? cfg.fishModel : undefined });
       }
       // Chỉ là dự phòng khi nguồn đứng trước vừa lỗi thật. Nguồn chính bị bỏ qua
       // từ đầu (chưa có key, đang tạm bỏ vì hết tiền) thì không báo mỗi câu.

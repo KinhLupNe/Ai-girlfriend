@@ -66,12 +66,41 @@ function replaceWithUnicodeBounds(text, term, replacement, caseSensitive = false
   return text.replace(re, replacement);
 }
 
+// Thẻ Fish Audio (2.1f): `[sigh]`, `[giọng nhỏ, lo lắng]`, `<whisper>`, `</stress>`.
+// Cặp thẻ góc chỉ nhận chữ cái liền nhau, nên "3 < 5" không bị coi là thẻ.
+const FISH_TAG_RE = /\[[^\[\]\n]{1,120}\]|<\/?[A-Za-z][A-Za-z-]{0,30}>/g;
+
+// MiniMax/VieNeu không hiểu thẻ Fish: xoá thẻ, giữ chữ bên trong cặp thẻ.
+function stripFishTags(text) {
+  return String(text || '')
+    .replace(FISH_TAG_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.!?…;:])/g, '$1')
+    .trim();
+}
+
+// Chuẩn hoá phần chữ thường, giữ nguyên các thẻ Fish (không đổi "AI" trong thẻ thành "ây ai").
 function normalizeForTts(text, cfg = {}) {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  if (cfg.ttsNormalizeEnabled === false) return raw;
+  const tags = raw.match(FISH_TAG_RE);
+  if (!tags) return normalizePlain(raw, cfg);
+  const parts = raw.split(FISH_TAG_RE);
+  let out = '';
+  parts.forEach((part, i) => {
+    const plain = normalizePlain(part, cfg);
+    // Giữ khoảng trắng như câu gốc: "<whisper>nhớ anh</whisper>" không thành "<whisper> nhớ anh </whisper>".
+    if (plain) out += `${/^\s/.test(part) ? ' ' : ''}${plain}${/\s$/.test(part) ? ' ' : ''}`;
+    else if (/\s/.test(part)) out += ' ';
+    if (i < tags.length) out += tags[i];
+  });
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function normalizePlain(text, cfg = {}) {
   let out = String(text || '').trim();
   if (!out) return '';
-  if (cfg.ttsNormalizeEnabled === false) {
-    return out;
-  }
 
   // Strip stray markdown & replace raw URLs
   out = out
@@ -119,5 +148,6 @@ function normalizeForTts(text, cfg = {}) {
 module.exports = {
   CASE_SENSITIVE_TECH_DICT,
   DEFAULT_TECH_DICT,
-  normalizeForTts
+  normalizeForTts,
+  stripFishTags
 };
