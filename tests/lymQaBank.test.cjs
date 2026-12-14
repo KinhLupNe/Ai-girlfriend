@@ -185,3 +185,16 @@ test('bật naturalVoice mà câu thường: không chèn câu hỏi đáp', () 
   });
   assert.equal(/ĐIỀU EM BIẾT VỀ MÌNH/.test(p.situationBlock), false);
 });
+
+test('CSV duyệt: xuất rồi nạp lại giữ nguyên; cột "sua" thay câu trả lời, đổi nguồn thành anh viết', () => {
+  const { toCsv, fromCsv } = require('../scripts/kho-hoi-dap.cjs');
+  const csv = toCsv([entry({ duyet: 'chua', tra_loi: 'Câu có, dấu phẩy và "ngoặc".' })]);
+  const back = fromCsv(csv);
+  assert.equal(back[0].tra_loi, 'Câu có, dấu phẩy và "ngoặc".');
+  assert.deepEqual(back[0].cau_hoi, ['em sợ gì nhất', 'em ngại gì']);
+  const edited = csv.replace(',,chua', ',Em ngại anh nói dối cho xong chuyện.,dat');
+  const got = fromCsv(edited)[0];
+  assert.equal(got.tra_loi, 'Em ngại anh nói dối cho xong chuyện.');
+  assert.equal(got.duyet, 'dat');
+  assert.equal(got.nguon, 'anh_viet');
+});
