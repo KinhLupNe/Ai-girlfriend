@@ -302,6 +302,21 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** mất mạng hay sai key mà Lym im; key Fish hiện trong log (`data/logs/app.log`) hay cửa sổ luồng; MiniMax hoặc Trúc Ly đọc to chữ "sigh", "whisper"; Cài đặt tự đổi nguồn giọng khi anh không chọn.
 - **Lưu ý:** sai key hoặc hết tiền thì app bỏ qua key đó 30 phút. Sửa sang key đúng thì Fish đọc lại ngay; nạp tiền cho chính key cũ thì phải chờ hết 30 phút hoặc tắt hẳn app rồi mở lại. `s3-pro-free` không tốn tiền nhưng có giới hạn dùng; `drama-3` tốn 50 USD cho 1 triệu byte (đang giảm còn 10 USD đến hết 14/12).
 
+### 2.14 Lym nói liền mạch, chen ngang thì bỏ tin chưa nói (2.3f)
+
+- **Để làm gì:** Lym nói 2–3 tin liền một mạch, không ngắt lâu giữa các tin. Anh chen ngang thì các tin Lym chưa kịp nói bị bỏ hẳn: không hiện, không nằm trong lịch sử, không vào ký ức.
+- **Làm:** bật giọng, mở khung chat và cửa sổ luồng xử lý.
+  1. Gõ "kể em nghe hôm nay em làm gì đi", để Lym nói hết.
+  2. Gõ lại câu đó. Lym vừa nói xong tin đầu thì gõ ngay "khoan, thế em ăn trưa chưa" rồi bấm Gửi.
+  3. Gõ "nãy em vừa nói gì với anh thế".
+- **Đúng khi:**
+  - Bước 1: giữa hai tin chỉ có một nhịp ngắn (dưới nửa giây, cộng thời gian chờ tạo giọng nếu mạng chậm). Khung chat vẫn hiện từng tin riêng, tin nào đang đọc thì hiện tin đó.
+  - Bước 2: ngay khi anh gửi, khung chat chỉ còn tin đầu của Lym, các tin sau biến mất. Cửa sổ luồng: khối "giọng đọc" của lượt cũ ghi "anh chen ngang sau tin 1/3" (hoặc 1/2), không còn "đang chờ…" mãi.
+  - Bước 3: Lym chỉ nhắc đúng tin đầu, không nhắc gì từ các tin bị bỏ.
+  - Đóng mở lại khung chat: lịch sử vẫn chỉ có tin đầu.
+- **Sai khi:** chen ngang xong vẫn hiện đủ 3 tin; Lym ở bước 3 nhắc nội dung tin chưa nói; khối "giọng đọc" vẫn chạy số giây; dòng "chủ động: bị chặn (Lym đang bận)" hiện cả khi Lym đã nói xong từ lâu.
+- **Lưu ý:** chen ngang khi Lym chưa kịp phát tiếng nào thì cả câu trả lời bị bỏ, chỉ còn câu của anh. Tắt giọng thì không có gì để ngắt, giữ đủ các tin. Live Mode và tin Lym tự bắt chuyện chưa áp dụng.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
@@ -833,7 +848,7 @@ cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-li
 - **Để làm gì:** anh rủ tán gẫu thì Lym nói như người nhắn tin thật: nhắn 2–3 tin liền, tự kể chuyện của mình, hỏi cụ thể; anh im thì Lym bắt chuyện lại vài lần rồi thôi.
 - **Làm:** gõ "chán quá em nói chuyện với anh đi", nói qua lại 1–2 câu, rồi im (vẫn ngồi máy, không gõ, không dùng chuột) khoảng 10 phút.
 - **Đúng khi:**
-  - Mỗi lượt Lym hiện 1–3 khung riêng. Bật giọng: Lym đọc xong tin trước, nghỉ ngẫu nhiên 1–2,5 giây (hiện "đang gõ…"), rồi tin sau mới hiện và được đọc; đọc đủ từ tin đầu tới tin cuối. Tắt giọng: tin sau hiện sau khoảng 1–4 giây.
+  - Mỗi lượt Lym hiện 1–3 khung riêng. Bật giọng: Lym đọc xong tin trước, nghỉ một nhịp ngắn 0,2–0,4 giây (từ 2.3f, trước là 1–2,5 giây), rồi tin sau mới hiện và được đọc; đọc đủ từ tin đầu tới tin cuối. Tắt giọng: tin sau hiện sau khoảng 1–4 giây.
   - Lym tự kể một chuyện cụ thể của mình rồi mới hỏi, ví dụ "Chán hả, để em kể anh nghe cái này" / "Hồi chiều em nghe đi nghe lại một bài acoustic…" / "Chiều nay anh làm gì mà chán thế?".
   - Anh im khoảng 1 phút: Lym nhắn lần 1 (nối chuyện). Khoảng 3 phút sau: lần 2 (chuyện khác hoặc hỏi cụ thể). Khoảng 5 phút sau: lần 3 (kiểu "anh bận à, lát rảnh nói tiếp nhé"). Sau đó thôi.
   - Anh nói một câu bất kỳ là Lym đếm lại từ đầu.

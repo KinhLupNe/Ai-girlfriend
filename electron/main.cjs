@@ -104,6 +104,9 @@ let dragState = null;
 let resizeState = null;
 
 const activeTurnControllers = new Map();
+// 2.3f: memory jobs wait until she has said her reply (or was cut off), and
+// what each turn saved, so a cut can trim it.
+const turnJobs = require('./services/pendingTurnJobs.cjs').createPendingTurnJobs();
 
 let currentRegisteredMicHotkey = '';
 function registerMicGlobalHotkey(hotkey = '') {
@@ -400,6 +403,13 @@ function clearExtractionTimers({ charId = '', convId = '' } = {}) {
   }
 }
 
+// An idle-extraction timer must not fire while a reply waits to be said (2.3f).
+function stopExtractionTimer(charId, convId) {
+  const key = `${charId}:${convId}`;
+  clearTimeout(extractionTimers.get(key));
+  extractionTimers.delete(key);
+}
+
 function armExtractionTimer(charId, convId, delayMs, reason) {
   const key = `${charId}:${convId}`;
   clearTimeout(extractionTimers.get(key));
@@ -693,7 +703,8 @@ async function handleLiveAudienceSwitch(evt = {}) {
 // there is a hint, a goodbye, or enough new turns; otherwise waits for 10 idle minutes.
 function maybeRunBackgroundExtraction(charId, convId, { isFarewell = false } = {}) {
   if (!charId || !convId) return;
-  clearTimeout(extractionTimers.get(`${charId}:${convId}`));
+  // Deleted too, or the idle timer below is never armed again (2.3f).
+  stopExtractionTimer(charId, convId);
   setImmediate(async () => {
     try {
       const cfg = loadEffectiveConfig();
@@ -2071,11 +2082,29 @@ function registerIpcHandlers() {
       broadcastToWindows('memory:updated', memoryStore.loadMemory());
       broadcastToWindows('mood:updated', result.mood || loadActiveMood());
       notifyFallback('llm', result);
+      // The renderer says whether she will speak (the voice may be switched
+      // while the model thinks); older callers fall back to the config.
+      const ttsOn = typeof payload.ttsEnabled === 'boolean' ? payload.ttsEnabled : cfg.ttsEnabled !== false;
+      const hasReply = !result.silent && Boolean(result.reply);
+      const voiced = ttsOn && hasReply;
+      if (hasReply) {
+        turnJobs.rememberReply(turnId, { charId: result.targetCharId, convId: result.targetConvId, reply: result.reply });
+      }
       if (plan.runMemoryJobs) {
-        maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
-          isFarewell: Boolean(result.isFarewell)
-        });
-        maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+        const runMemoryJobs = () => {
+          maybeRunBackgroundExtraction(result.targetCharId, result.targetConvId, {
+            isFarewell: Boolean(result.isFarewell)
+          });
+          maybeRunBackgroundConsolidation(result.targetCharId, result.targetConvId);
+        };
+        // 2.3f: voice on, she has not said it yet: wait until she has said it
+        // all or he cut her off, so messages she never said stay out of memory.
+        if (voiced) {
+          stopExtractionTimer(result.targetCharId, result.targetConvId);
+          turnJobs.defer(turnId, runMemoryJobs);
+        } else {
+          runMemoryJobs();
+        }
       }
       turnTraces.finish(turnId);
       return { ok: true, ...result };
@@ -2497,6 +2526,46 @@ function registerIpcHandlers() {
   ipcMain.on('telemetry:record-latency', (_event, entry) => {
     telemetry.recordLatency(entry);
     traceLatency(entry);
+    // 2.3f: she said it all: the memory jobs may run now, and the turn's
+    // controller (made again by the voice after the chat ended) goes, or the
+    // proactive check would think she is still busy.
+    const turnId = entry?.turnId;
+    if (turnId != null) {
+      turnJobs.takeReply(turnId);
+      turnJobs.release(turnId);
+      activeTurnControllers.delete(turnId);
+    }
+  });
+
+  // 2.3f: he spoke over her: only the messages she started saying stay in
+  // the history; the rest never reach memory.
+  ipcMain.on('chat:cut-reply', (_event, payload = {}) => {
+    const turnId = payload.turnId;
+    const keep = Math.max(0, Math.floor(Number(payload.keepTins) || 0));
+    try {
+      const info = turnJobs.takeReply(turnId);
+      const total = info ? info.reply.split('\n').filter((s) => s.trim()).length : 0;
+      if (info) {
+        const cfg = loadEffectiveConfig();
+        const res = characterStore.trimLastAssistantReply(info.charId, info.convId, { expected: info.reply, keepTins: keep }, cfg);
+        if (res.changed) {
+          telemetry.recordEvent('llm', `anh chen ngang: giữ ${keep}/${total} tin của Lym`, 'info');
+          broadcastToWindows('conversations:updated', characterStore.listConversations(null, cfg));
+          broadcastToWindows('memory:updated', memoryStore.loadMemory());
+        }
+      }
+      const traceId = resolveVoiceTrace(turnId);
+      if (traceId) {
+        const said = keep === 0 ? 'Lym chưa kịp nói tin nào' : `sau tin ${keep}${total ? `/${total}` : ''}`;
+        turnTraces.stage(traceId, 'voice', { state: 'done', summary: `anh chen ngang ${said}` });
+        turnTraces.stage(traceId, 'screen', { state: 'done', summary: `giữ ${keep} tin đã nói` });
+      }
+    } catch (err) {
+      telemetry.recordEvent('llm', `cắt tin khi chen ngang lỗi: ${err.message}`, 'warn');
+    } finally {
+      turnJobs.release(turnId);
+      activeTurnControllers.delete(turnId);
+    }
   });
   ipcMain.on('telemetry:record-error', (_event, entry) => telemetry.recordError(entry));
   ipcMain.handle('telemetry:open-log-dir', async () => {
@@ -2936,6 +3005,8 @@ app.on('before-quit', () => {
   liveService.disconnect({ silent: true }).catch(() => {});
   operaBridgeService.stopBridge();
   vieneuService.stop();
+  // 2.3f: memory jobs still waiting for her voice start now (review finding 5).
+  turnJobs.flushAll();
   // Keep today's request counts and cooldowns for the next launch.
   require('./services/modelRouter.cjs').defaultRouter.flush();
 });

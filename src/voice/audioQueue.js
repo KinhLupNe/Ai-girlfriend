@@ -1,14 +1,19 @@
 // A pause between two of her messages, like someone typing the next one:
 // random 1 to 2.5 seconds (anh muốn 09/12/2026: vài giây, không lâu).
+// 11/12/2026 (2.3f): a short breath between two messages (0.2–0.4 s), she
+// talks on; the chat still shows each message on its own.
 export function randomTinPauseMs(rand = Math.random) {
-  return Math.round(1000 + Math.min(0.999999, Math.max(0, Number(rand()) || 0)) * 1500);
+  return Math.round(200 + Math.min(0.999999, Math.max(0, Number(rand()) || 0)) * 200);
 }
 
 export class AudioQueue {
-  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio, onTinStart, providerOverride = '' } = {}) {
+  constructor({ api, stage, onSpeakingChange, onAllFinished, onFirstAudio, onTinStart, onTinAudible, providerOverride = '' } = {}) {
     this.api = api;
     // Called when a message (tin) starts: the screen shows it as she says it.
     this.onTinStart = onTinStart || (() => {});
+    // 2.3f: called when a message really starts playing (its voice is ready).
+    // Cut off later, only messages that reached this point count as said.
+    this.onTinAudible = onTinAudible || (() => {});
     this.stage = stage;
     this.onSpeakingChange = onSpeakingChange || (() => {});
     this.onAllFinished = onAllFinished || (() => {});
@@ -181,6 +186,13 @@ export class AudioQueue {
         }
 
         this.spokenChunks.push(item.text);
+        if (Number.isInteger(item.tinIndex)) {
+          try {
+            this.onTinAudible(item.turnId, item.tinIndex);
+          } catch {
+            // counting must never stop the voice
+          }
+        }
         try {
           await this._playBase64(res.base64, item.epoch, item.turnId, res.decodedBuffer || null);
         } catch (err) {

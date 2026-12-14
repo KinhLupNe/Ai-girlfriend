@@ -62,6 +62,8 @@ let isPinned = true;
 let attachScreenNext = false;
 // Lym's reply being shown: 1–3 messages revealed one after another (bổ sung 3).
 let activeReply = null;
+// The reply shown in full a moment ago: a cut for it can still arrive (2.3f).
+let lastReply = null;
 let currentState = 'IDLE';
 let pendingDeleteConvId = null;
 let pendingDeleteTimer = null;
@@ -281,6 +283,7 @@ function finishActiveReply() {
   if (!activeReply) return;
   const reply = activeReply;
   activeReply = null;
+  lastReply = reply;
   reply.revealer.flush();
   reply.revealer.dispose();
 }
@@ -298,6 +301,10 @@ function renderReplyTins(reply, tins, { typing }) {
     else chatMessagesEl.appendChild(created.row);
     reply.rows.push(created);
   }
+  // Cut short (2.3f): messages she never said leave the screen.
+  while (reply.rows.length > tins.length) {
+    reply.rows.pop().row.remove();
+  }
   tins.forEach((t, i) => {
     reply.rows[i].bubble.textContent = t;
   });
@@ -314,6 +321,7 @@ function renderReplyTins(reply, tins, { typing }) {
   if (reply.final && !typing && activeReply === reply) {
     reply.revealer.dispose();
     activeReply = null;
+    lastReply = reply;
   }
   scrollToBottom();
 }
@@ -745,6 +753,14 @@ api.onChatLiveEvent((ev = {}) => {
     if (ev.state === 'IDLE' && activeReply?.final) finishActiveReply();
   } else if (ev.type === 'tins') {
     if (activeReply && activeReply.turnId === (ev.turnId ?? 'proactive')) activeReply.revealer.allow(ev.shown);
+  } else if (ev.type === 'cut') {
+    // 2.3f: he spoke over her: only the messages she said stay.
+    const id = ev.turnId ?? 'proactive';
+    const target = activeReply?.turnId === id ? activeReply : lastReply?.turnId === id ? lastReply : null;
+    if (target) {
+      target.revealer.cut(ev.keep);
+      target.revealer.dispose();
+    }
   } else if (ev.type === 'mic') {
     btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {

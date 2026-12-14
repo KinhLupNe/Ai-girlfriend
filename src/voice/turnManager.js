@@ -23,7 +23,9 @@ export class TurnManager {
     onUserMessage,
     onAssistantFinal,
     // A message (tin) of her reply starts being spoken: show it now.
-    onTinStart
+    onTinStart,
+    // 2.3f: he spoke over her: keep only the first n messages on screen.
+    onReplyCut
   } = {}) {
     this.api = api;
     this.stage = stage;
@@ -34,6 +36,12 @@ export class TurnManager {
     this.onUserMessage = onUserMessage || (() => {});
     this.onAssistantFinal = onAssistantFinal || (() => {});
     this.onTinStart = onTinStart || (() => {});
+    this.onReplyCut = onReplyCut || (() => {});
+    // 2.3f: the reply main has saved and she is still saying, and how many of
+    // its messages really started playing ({ turnId, heard }).
+    this.speakingReply = null;
+    this.heardTins = { turnId: null, count: 0 };
+    this.lateCut = null;
 
     this.state = TURN_STATES.IDLE;
     this.activeSource = null;
@@ -49,6 +57,10 @@ export class TurnManager {
       api,
       stage,
       onTinStart: (turnId, index) => this.onTinStart(turnId, index),
+      onTinAudible: (turnId, index) => {
+        if (this.heardTins.turnId !== turnId) this.heardTins = { turnId, count: 0 };
+        this.heardTins.count = Math.max(this.heardTins.count, index + 1);
+      },
       onSpeakingChange: (speaking) => {
         this.vad.setAiSpeaking(speaking);
         if (speaking && this.state === TURN_STATES.THINKING) {
@@ -64,6 +76,7 @@ export class TurnManager {
       },
       onAllFinished: (turnId) => {
         if (turnId !== this.activeTurnId) return;
+        if (this.speakingReply?.turnId === turnId) this.speakingReply = null;
         this._finishTurnMetrics();
         this._setState(TURN_STATES.IDLE);
         this.onBubbleFade(7000);
@@ -163,7 +176,8 @@ export class TurnManager {
 
   async applyConfig(cfg) {
     this.config = cfg || {};
-    this.audioQueue.setTtsEnabled(cfg.ttsEnabled !== false);
+    if (this.config.ttsEnabled === false) this.stopVoice();
+    this.audioQueue.setTtsEnabled(this.config.ttsEnabled !== false);
     await this.vad.configure(cfg);
   }
 
@@ -171,6 +185,19 @@ export class TurnManager {
     const prevTurnId = this.activeTurnId;
     if (prevTurnId !== null) {
       this.api.abortTurn(prevTurnId);
+    }
+    // 2.3f: cut while still saying a saved reply: only what she said stays.
+    const cut = this.speakingReply;
+    this.speakingReply = null;
+    const heard = (id) => (this.heardTins.turnId === id ? this.heardTins.count : 0);
+    if (this.config.ttsEnabled !== false && prevTurnId !== null) {
+      if (cut && cut.turnId === prevTurnId) {
+        this._sendCut(prevTurnId, heard(prevTurnId));
+      } else if (this.state === TURN_STATES.THINKING || this.state === TURN_STATES.SPEAKING) {
+        // Main may have saved the reply already while its answer is still on
+        // the way here: if it comes back saved, cut it then (review finding 3).
+        this.lateCut = { turnId: prevTurnId, keepTins: heard(prevTurnId) };
+      }
     }
     this.audioQueue.stopAndClear();
     this.activeChunker = null;
@@ -184,6 +211,28 @@ export class TurnManager {
     } else {
       this._setState(TURN_STATES.IDLE);
     }
+  }
+
+  _sendCut(turnId, keepTins) {
+    try {
+      this.api.cutReply?.({ turnId, keepTins });
+      this.onReplyCut(turnId, keepTins);
+    } catch {
+      // the screen and history stay as they were; never break the interrupt
+    }
+  }
+
+  // Voice switched off while she speaks (2.3f, review finding 2): the turn
+  // ends here, every message stays (the chat shows them all), nothing is cut.
+  stopVoice() {
+    this.audioQueue.stopAndClear();
+    if (this.speakingReply?.turnId === this.activeTurnId) {
+      this.speakingReply = null;
+      this._finishTurnMetrics();
+      this._setState(TURN_STATES.IDLE);
+      this.onBubbleFade(8000);
+    }
+    this.speakingReply = null;
   }
 
   async handleVoiceAudio(wavBytes) {
@@ -352,10 +401,20 @@ export class TurnManager {
       attachScreen,
       isGreeting,
       inputSource,
-      sceneSummary: this.lastSceneSummary
+      sceneSummary: this.lastSceneSummary,
+      // 2.3f: main holds back the memory jobs only when she will speak.
+      ttsEnabled: this.config.ttsEnabled !== false
     });
 
-    if (turnId !== this.activeTurnId) return;
+    if (turnId !== this.activeTurnId) {
+      // Cut while main was saving: the saved reply is trimmed to what she said.
+      const late = this.lateCut;
+      if (late?.turnId === turnId) {
+        this.lateCut = null;
+        if (res?.ok && !res.silent && res.reply) this._sendCut(turnId, late.keepTins);
+      }
+      return;
+    }
 
     if (!res?.ok) {
       if (res?.aborted) {
@@ -418,8 +477,12 @@ export class TurnManager {
     this.activeChunker = null;
 
     if (this.config.ttsEnabled !== false) {
+      // 2.3f: main has saved her reply; until she has said all of it, an
+      // interrupt trims it to what she said.
+      this.speakingReply = { turnId };
       this.audioQueue.markStreamDone(turnId);
       if (!this.audioQueue.isPlaying && !this.audioQueue.draining && this.audioQueue.queue.length === 0) {
+        if (this.speakingReply?.turnId === turnId) this.speakingReply = null;
         this._finishTurnMetrics();
         this._setState(TURN_STATES.IDLE);
         this.onBubbleFade(8000);
