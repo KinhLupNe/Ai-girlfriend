@@ -82,6 +82,8 @@ const DEFAULT_CONFIG = {
   // TTS Provider
   // MiniMax là giọng chính; VieNeu-TTS chạy trên máy (giọng Trúc Ly) là dự phòng
   // khi MiniMax hỏng, chậm hay hết tiền (2.1c). Edge đã bỏ.
+  // 2.2N: giọng tự nhiên (kho hỏi đáp về Lym, kho mẫu, lõi mới). Tắt cho tới khi anh chấm xong.
+  naturalVoice: false,
   ttsProvider: 'minimax',
   ttsAutoFallback: true,
   vieneuDir: '',
@@ -253,6 +255,7 @@ function normalizeConfig(raw = {}) {
   merged.bargeInEnabled = Boolean(merged.bargeInEnabled);
   merged.visionUseSeparateModel = Boolean(merged.visionUseSeparateModel);
   merged.ttsAutoFallback = Boolean(merged.ttsAutoFallback);
+  merged.naturalVoice = merged.naturalVoice === true;
   merged.ttsNormalizeEnabled = merged.ttsNormalizeEnabled !== false;
   merged.ttsPronunciationDict =
     merged.ttsPronunciationDict && typeof merged.ttsPronunciationDict === 'object'

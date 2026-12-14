@@ -7,6 +7,7 @@
 
 const { PERSONALITY_PROMPTS } = require('./configStore.cjs');
 const personaCore = require('./personaCore.cjs');
+const lymQaBank = require('./lymQaBank.cjs');
 const { detectSituations, selectSituations, buildSituationBlock, buildRulesBlock, poutAvailable } = require('./situation.cjs');
 const safety = require('./safety.cjs');
 
@@ -165,7 +166,9 @@ function personaForTurn({
   live = false,
   wellbeing = null,
   // He invited a chat (proactive mode "chat"): she leads with her own stories.
-  chatMode = false
+  chatMode = false,
+  // 2.2N Task 0: kho hỏi đáp về Lym (null = kho mặc định; test truyền kho giả).
+  qaEntries = null
 } = {}) {
   const personality = cfg.personality;
   const preset = presetOf(personality);
@@ -250,8 +253,19 @@ function personaForTurn({
     // a light piece of hers is what he asked for. Never in a crisis.
     const down = chatMode ? lastState === 'khung_hoang' : ['met', 'buon', 'khung_hoang'].includes(lastState);
     const upset = relState === 'hurt' || relState === 'sulking' || Boolean(flags.snapAnger);
+    // 2.2N Task 0 (sau công tắc naturalVoice): anh hỏi về em thì 1 câu trả lời đã duyệt
+    // từ kho hỏi đáp, thay cho mẩu chuyện vu vơ (một mẩu mỗi lượt).
+    const qaItem = cfg.naturalVoice
+      ? lymQaBank.pickQa({
+          ...(qaEntries ? { entries: qaEntries } : {}),
+          userText,
+          closeness: mood?.closeness,
+          recentIds: Array.isArray(mood?.recentSnippets) ? mood.recentSnippets : [],
+          opinions: (Array.isArray(selfItems) ? selfItems : []).filter((i) => i?.kind === 'opinion')
+        })
+      : null;
     const snippet =
-      down || upset
+      qaItem || down || upset
         ? null
         : personaCore.pickSnippet({
             personality: preset,
@@ -261,8 +275,8 @@ function personaForTurn({
             turnIndex: Number(mood?.totalTurns) || 0,
             always: Boolean(chatMode)
           });
-    out.snippetId = snippet ? snippet.id : null;
-    out.situationBlock = [out.situationBlock, personaCore.snippetBlock(snippet), personaCore.TURN_RHYTHM]
+    out.snippetId = qaItem ? qaItem.id : snippet ? snippet.id : null;
+    out.situationBlock = [out.situationBlock, lymQaBank.qaBlock(qaItem), personaCore.snippetBlock(snippet), personaCore.TURN_RHYTHM]
       .filter(Boolean)
       .join('\n\n');
   }
@@ -272,6 +286,7 @@ function personaForTurn({
     basePrompt,
     askedAboutHer: out.situationIds.includes('hoi_ve_em')
   });
+  if (cfg.naturalVoice && !live) out.coreBlock = [out.coreBlock, lymQaBank.whoBlock(name)].filter(Boolean).join('\n\n');
   if (personaCore.hasThickCore(preset)) {
     out.personaCard = buildPersonaCard({
       personality,
