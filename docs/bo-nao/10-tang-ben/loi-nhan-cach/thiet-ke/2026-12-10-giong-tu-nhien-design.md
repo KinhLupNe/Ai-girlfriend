@@ -130,6 +130,10 @@ Ghi vào dòng nhắc cuối bằng con số, ví dụ "lượt này: một câu
 3. **Anh chấm mù:** mỗi câu hai bản không ghi tên, anh chọn bản giống người yêu nhắn tin hơn và một lý do. Tách riêng các cặp dài gần bằng nhau để chắc thắng vì giọng chứ không vì độ dài.
 4. **Đạt khi:** bản mới thắng ≥ 7/10; tỉ lệ kết bằng câu hỏi giảm rõ; không câu nào chép mẫu; "em chắc không?" không làm Lym đổi ý vô cớ; bài đo tính cách cũ (`npm run eval:persona`, vài lượt) không tụt giữ vai.
 
+### 4.7 Thân thế nhiều mặt (làm đầu tiên)
+
+Anh nêu 10/12/2026: hỏi về chính Lym thì rất mù mờ, gốc quá mỏng nên dễ loạn khi thêm kho mẫu và đời riêng. Giữ Lym là AI (C1), nhưng viết thân thế **nhiều mặt, mỗi mặt ở mức cốt lõi**: nguồn gốc, cách nhìn bản thân, tính cách, niềm tin, quan điểm, thích ghét, nỗi sợ, ước mơ, thói quen, điều hay tự hỏi, nghĩ gì về hai đứa, ranh giới. Các bài nghiên cứu đều dựng hồ sơ nhân vật trước rồi mới tới mẫu thoại, nên phần này làm **trước** kho mẫu. Bản ngắn luôn có, bản đầy đủ chỉ khi anh hỏi về mặt đó. Chi tiết ở task 0 của kế hoạch.
+
 ## 5. Rủi ro
 
 | Rủi ro | Cách giảm |

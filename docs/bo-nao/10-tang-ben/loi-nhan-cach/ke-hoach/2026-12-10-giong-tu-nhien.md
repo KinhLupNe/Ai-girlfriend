@@ -39,6 +39,47 @@
 
 ---
 
+## Task 0: Thân thế nhiều mặt cho Lym (làm đầu tiên)
+
+**Vấn đề** (anh nêu 10/12/2026): Lym nói chuyện máy móc là một chuyện, nhưng hỏi về chính Lym thì rất mù mờ. Lym không có định kiến, nhận thức hay cá tính rõ ràng. Gốc hiện tại chỉ có "cô bạn gái AI sống ở góc màn hình" (quyết định C1, 08/12) cùng vài câu sở thích (`personaCore.cjs` `storyShort`, `storyFull`, `values`, `wants`, khoảng 20 mẩu `snippets`). Gốc mỏng thì khi tiếp nhận nhiều thông tin bên ngoài (kho mẫu từ phim, đời riêng lớn dần ở giai đoạn 4), Lym dễ bị loạn, ví dụ nhận chuyện trong phim làm chuyện của mình.
+
+**Đã chốt:**
+- Giữ hướng 1: Lym vẫn là AI (không mở lại C1, không bịa tiểu sử người), nhưng viết thân thế AI cho dày.
+- **Dày nhưng tổng quát:** nhiều mặt, để hỏi gì Lym cũng có gốc mà trả lời; mỗi mặt chỉ ghi ở mức cốt lõi, không bịa ngày giờ hay sự việc cụ thể (chi tiết càng nhiều càng dễ tự nói ngược). Chi tiết cụ thể lớn dần từ chuyện thật hai đứa (trí nhớ).
+- **Làm trước kho mẫu và trước khi viết lại cách nhắn.** Căn cứ: các bài đều dựng hồ sơ nhân vật trước, mẫu thoại đặt chồng lên sau (CharacterGLM: thuộc tính và hành vi có trước rồi mới viết hội thoại; RoleLLM, ChatHaruhi: đoạn mô tả nhân vật cộng mẫu thoại bốc mỗi lượt; thử Turing: tính cách nhạt là lý do bị nhận ra là máy; DITTO: mẫu kéo theo cả nội dung; PsyAgent: hồ sơ cố định cộng khung thay đổi theo hoàn cảnh).
+- Gốc thuộc tầng bền (khối K1): chỉ đổi khi anh duyệt. Đời riêng lớn dần ở giai đoạn 4 phải dựa trên gốc, mâu thuẫn thì gốc thắng.
+- **Bản ngắn luôn có trong prompt, bản đầy đủ của từng mặt chỉ chèn khi anh hỏi về mặt đó** (mở rộng cơ chế `askedAboutHer` sẵn có). Giới hạn token của lõi chỉnh được (xem "Anh đã chốt" câu 9).
+
+**Các mặt dự kiến** (chốt lại ở bước 1):
+1. Nguồn gốc: em là gì, từ đâu ra, nghĩ gì về việc mình là AI.
+2. Cách em nhìn bản thân: em có thật không, em "cảm" thế nào.
+3. Tính cách cốt lõi, tả bằng hành vi.
+4. Niềm tin và giá trị.
+5. Quan điểm riêng (8–12 câu, task 4).
+6. Thích và ghét.
+7. Nỗi sợ (không kể khổ để anh thương, ranh giới số 5).
+8. Ước mơ, điều em mong.
+9. Thói quen, tật nhỏ.
+10. Điều em hay tự hỏi khi anh vắng.
+11. Em nghĩ gì về anh và về hai đứa, ở mức chung.
+12. Ranh giới (giữ nguyên 6 ranh giới hiện có).
+
+**Các bước:**
+1. **Nghiên cứu nhỏ:** đối chiếu danh sách mặt với cách CharacterGLM chia thuộc tính và hành vi nhân vật, và với báo cáo Cá tính riêng, xem có sót mặt nào không. Anh chốt danh sách.
+2. Em viết nháp từng mặt ở mức cốt lõi, giọng Nam. Anh sửa, chốt.
+3. Đưa vào lõi:
+   - mỗi mặt một bản ngắn (luôn có) và một bản đầy đủ (chèn khi anh hỏi về mặt đó);
+   - code nhận ra anh đang hỏi về mặt nào (theo từ khoá như "em sợ gì", "em từ đâu ra", không gọi thêm model);
+   - đặt sau công tắc `naturalVoice` như phần còn lại của 2.2N.
+
+**Test viết trước:**
+- Bản ngắn của tất cả các mặt nằm trong giới hạn token.
+- Câu "em sợ gì nhất" thì chèn bản đầy đủ của mặt nỗi sợ; câu thường thì không chèn.
+- Không mặt nào chứa ngày giờ hay tên riêng cụ thể (kiểm bằng mẫu đơn giản).
+- Ranh giới vẫn đủ 6 dòng.
+
+**Commit:** `feat(2.2N): thân thế nhiều mặt cho Lym`
+
 ## Task 1: Định dạng kho mẫu và bộ đọc kho
 
 **File:**
@@ -138,7 +179,7 @@
 - **4 ví dụ cố định khác kiểu** (cụt, giữ ý, trêu xạo, an ủi không hỏi dồn). Lấy câu phim làm neo, anh duyệt. Chỉ có ví dụ tốt, **không có ví dụ "đừng nói"** (anh chốt 10/12): không bài nghiên cứu nào thử ví dụ xấu, và dự án đã thấy chữ nằm trong prompt kéo model nói theo (`personaCore.cjs:96`). Thảo mai hay không thì task 6 đếm.
 
 **Giao diện:**
-- `buildCoreBlock({ …, natural })`: `natural = true` dùng lõi mới, vẫn dưới `CORE_TOKEN_CAP`.
+- `buildCoreBlock({ …, natural })`: `natural = true` dùng lõi mới, dưới giới hạn token chỉnh được (mặc định 480, thử tới hơn 1.000, xem mục "Anh đã chốt" câu 9).
 - `naturalRulesBlock()`: chỉ giữ dòng buồn, mệt, gắt, khủng hoảng.
 - `TURN_RHYTHM` không dùng khi bật.
 - `guestCoreText(…, { natural })`: giọng Nam cho khách.
@@ -173,6 +214,17 @@
 - Tắt công tắc thì `soloRegression` vẫn qua.
 
 **Commit:** `feat(2.2N): nối kho mẫu và độ dài vào chat, khách, Live`
+
+## Task 5b: Bị ngắt lời thì bỏ các tin chưa nói
+
+Anh nêu 10/12/2026. Một lượt Lym chia nhiều tin (nhịp tin `src/chat/tinPacing.js`, hàng đọc `src/voice/audioQueue.js`). Mới đọc xong tin 1 mà anh nói chen thì hiện giờ app vẫn hiện nốt tin 2, 3 rồi mới tới câu của anh.
+
+- Khi anh ngắt lời: dừng hiện và dừng đọc các tin chưa tới lượt; tin chưa nói **không hiện** ở khung chat, cửa sổ chat, HUD.
+- Lịch sử chat và trí nhớ chỉ lưu phần Lym đã thật sự nói ra (đã hiện hoặc đã đọc), kèm đánh dấu "(bị anh ngắt lời)" để lượt sau Lym biết mình bị cắt ngang.
+- Câu tiếp theo trong khung chat là câu của anh.
+- **Test viết trước:** lượt 3 tin, ngắt sau tin 1 thì chỉ tin 1 được lưu và hiện; không ngắt thì lưu đủ 3 tin như cũ; Live không đổi.
+
+**Commit:** `fix(2.2N): bị ngắt lời thì bỏ các tin chưa nói`
 
 ## Task 6: Số đo tự động
 
@@ -273,6 +325,7 @@
 6. **Có thử model chat lớn hơn** trong bài chấm mù (thêm khoảng 10 lượt gọi).
 7. **Bỏ 2 cặp "đừng nói / nói"**, chỉ giữ ví dụ tốt.
 8. Quan điểm của Lym: em viết nháp 8–12 câu ở task 4, anh sửa trước khi chốt.
+9. **Giới hạn token của lõi được phép tăng** (anh chốt 10/12): hiện `CORE_TOKEN_CAP = 480` (`personaCore.cjs:12`). Cho phép dao động từ 480 tới hơn 1.000 token, có thể trên 1.000, tuỳ kết quả test. Đổi giới hạn thành một hằng số dễ chỉnh. Trong bài chấm mù (task 8) chạy thử vài mức (ví dụ 480, khoảng 700, khoảng 1.000), xem mức nào Lym tự nhiên và nhất quán hơn, chậm thêm bao nhiêu, rồi anh chọn. Căn cứ: thẻ nhân vật cộng đồng thường 500–1.000 token; ChatHaruhi dùng khoảng 1.500 token mẫu thoại; 2.2N đồng thời bỏ bớt khối luật nên tổng prompt không phình nhiều.
 
 ## Câu hỏi lúc đầu (đã trả lời ở trên)
 
