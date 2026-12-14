@@ -201,7 +201,8 @@ Anh chốt 10/12/2026: **làm sau khi xong giai đoạn bộ não hiện tại (
 - [ ] Lấy thẻ: model chat chèn thẻ theo danh sách cho phép + vài ví dụ (giới hạn 1–2 thẻ/câu, lọc thẻ lạ); code gắn `emotion` theo tâm trạng từ bước đánh giá cảm xúc (không tốn thêm lượt gọi)
 - [ ] Tránh ngoặc tròn `( )` dùng việc khác trong câu gửi MiniMax (MiniMax dùng ngoặc cho phát âm pinyin/IPA)
 
-### Chặng 2.2N — Giọng tự nhiên + kho mẫu từ phim ⬜ (làm TRƯỚC giai đoạn 3 phần 2)
+### Chặng 2.2N — Giọng tự nhiên + kho mẫu từ phim 🔨 (làm TRƯỚC giai đoạn 3 phần 2)
+**14/12: Task 0 code xong** — **kho hỏi đáp về Lym kiểu Gunrock** (kho ngoài prompt, hỏi đúng mới lấy 1 câu trả lời đã duyệt), sau công tắc `naturalVoice` (đang tắt). 124 mục nháp 13 mặt **chờ anh duyệt** ở `electron/kho-hoi-dap/lym-qa-duyet.csv` (cách duyệt: README cùng thư mục). 1312/1312 test qua, nhánh `feat/giong-tu-nhien` (worktree `D:\My gf\lym-tu-nhien`). Bước 1: [danh sách 13 mặt chờ anh chốt](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-14-than-the-nhieu-mat.md).
 Anh chốt 10/12/2026: làm 2 việc dưới **trước** 2.2L phần 2 (nhớ riêng từng người). [Thiết kế](bo-nao/10-tang-ben/loi-nhan-cach/thiet-ke/2026-12-10-giong-tu-nhien-design.md) · [kế hoạch](bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-10-giong-tu-nhien.md) (anh chốt 10/12: 300 mẩu trước, cãi vài lượt, chỉ chữ, thử thêm model lớn hơn).
 - **(3) Giọng tự nhiên, chống "thảo mai" và nói nhiều** (bàn trong phiên phụ 09–10/12, dựa trên 7 bài: Turing test Jones & Bergen 2025, RoleLLM, ChatHaruhi, CharacterGLM, XiaoIce, Ditto, Sycophancy):
   - Bớt luật trong prompt: bỏ khuôn nhịp lượt `TURN_RHYTHM` (phản ứng → kể → hỏi khiến lượt nào cũng dài và hỏi lại), gọn các luật tình huống "khi… thì…", giữ luật an toàn.

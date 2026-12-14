@@ -39,6 +39,64 @@
 
 ---
 
+## Task 0: Kho hỏi đáp về Lym, kiểu Gunrock (làm đầu tiên)
+
+**Vấn đề** (anh nêu 10/12/2026): hỏi về chính Lym thì rất mù mờ, mỗi lần trả lời một kiểu.
+
+**Đổi hướng ngày 14/12/2026** (anh chọn): bản nháp "13 mặt, mỗi mặt một câu luôn nằm trong prompt" ([nháp cũ](../thiet-ke/2026-12-14-than-the-nhap.md)) làm prompt dài, có văn viết và câu tự khen đức tính, dễ thảo mai. Đổi sang **kho hỏi đáp nằm ngoài prompt**: anh hỏi đúng chuyện gì thì mới lấy câu trả lời đó ra.
+
+**Căn cứ:**
+- **Gunrock** (thắng Alexa Prize 2018): kho lý lịch hơn 1.000 câu trả lời về chính nó, khoảng 250 câu có kèm lý do. Người dùng càng hỏi về bot nhiều thì điểm cuộc trò chuyện càng cao (tương quan). Nguồn: `ca-tinh-rieng/research_notes/.../conversation_craft.md`.
+- **Đề xuất "Kho của Lym" nằm ngoài prompt** trong cùng ghi chú (mục Gaps 2, 3): mỗi lượt chỉ chèn 1 mục khớp, ý kiến đã nói thì lưu lại để lần sau nói đúng ý đó (chống chiều lòng).
+- **Jones & Bergen:** prompt thắng là prompt có tính cách cụ thể nhưng ngắn.
+- **CharacterGLM:** chữ do AI viết thành văn viết, nên mọi câu trả lời phải qua anh duyệt.
+- **Chirpy:** câu nêu ý kiến ("em thấy…") hiệu quả hơn câu kể trải nghiệm.
+
+**Đã có sẵn để dùng lại:**
+- `personaCore.cjs`: 20 mẩu (`snippets`) và `pickSnippet`, chọn theo từ khoá và chống lặp.
+- `selfMemoryStore.cjs`: loại `opinion` lưu ý kiến Lym đã nói.
+- Cơ chế `askedAboutHer` (nhận ra anh đang hỏi về em).
+
+**Hai phần:**
+
+1. **Khối "Lym là ai" luôn có trong prompt, ngắn (4–5 dòng):** em là AI ở máy anh; vài gu cụ thể; vài thứ ghét; 2–3 quan điểm có gai. Không câu tự khen đức tính, không "dịu dàng, luôn quan tâm".
+2. **Kho hỏi đáp `lym-qa`** (file dữ liệu, không nằm trong prompt). Mỗi mục gồm:
+   - `id`;
+   - `mat`: 1 trong 13 mặt (nguồn gốc, nhìn mình, tính cách, giá trị, quan điểm, thích ghét, điều ngại, ước mơ, tật, tò mò, về anh và hai đứa, biết và không biết, người nhà);
+   - `cau_hoi`: vài cách anh có thể hỏi;
+   - `tra_loi`: **1 ý**, ngắn, khẩu ngữ, giọng Nam;
+   - `ly_do`: nếu là ý kiến hay thích ghét;
+   - `tu_khoa`;
+   - `than_toi_thieu`: mặt sâu (nhìn mình, ước mơ, về hai đứa) chỉ mở khi mức thân đủ;
+   - `nguon`: `anh_viet` hoặc `nhap_duyet`; về sau thêm `tu_chat`;
+   - `duyet`: `chua` / `dat` / `bo`. **Chỉ mục `dat` được dùng.**
+
+**Cách dùng mỗi lượt:**
+- Code chấm câu của anh theo `cau_hoi` và `tu_khoa`, không gọi thêm model. Khớp thì chèn **1 mục** dạng "điều em biết về mình: …" kèm luật "nói lại bằng lời của em, một ý, đừng kể hết".
+- Không khớp thì không chèn gì; mẩu chuyện vu vơ vẫn đi theo `pickSnippet` như cũ.
+- Chống lặp: mục vừa dùng không dùng lại trong N lượt.
+- Lym nêu một ý kiến mới trong lúc chat thì lưu vào `selfMemoryStore` (`opinion`) như hiện nay. Lần sau khớp chủ đề, ý kiến đã lưu được ưu tiên hơn câu viết sẵn.
+
+**Làm theo bậc, giống kho mẫu:**
+- **Bậc 1, khoảng 150 mục:** mỗi mặt 8–15 mục.
+  - Lấy lại 20 mẩu đang có.
+  - Em viết nháp phần còn lại theo hướng cụ thể, có gai, không tự khen.
+  - Anh duyệt bằng file CSV (cột `sua`, `duyet`) như kho mẫu.
+- **Câu hỏi thật:** anh tự thêm những câu anh hay hỏi Lym. Em không tự đọc lịch sử chat của anh để lấy câu hỏi (quy tắc dữ liệu riêng).
+- **Bậc 2:** đủ hiệu quả (chấm mù ở Task 8) thì mở rộng dần lên vài trăm mục, thêm nguồn `tu_chat`.
+
+**Test viết trước:**
+- Bộ đọc kho: bỏ mục `chua`/`bo`, báo lỗi mục thiếu trường.
+- Câu "em sợ gì nhất" thì chọn mục ở mặt "điều ngại". Câu thường như "hôm nay anh mệt" thì không chèn mục nào.
+- Mặt sâu không chèn khi mức thân thấp.
+- Không chèn lại mục vừa dùng trong N lượt.
+- Ý kiến đã lưu được ưu tiên hơn câu viết sẵn cùng chủ đề.
+- Khối "Lym là ai" nằm trong giới hạn token, không chứa từ trong danh sách cấm ("dịu dàng", "luôn quan tâm"…).
+- Không mục nào chứa ngày giờ hay tên riêng cụ thể.
+- Ranh giới vẫn đủ 6 dòng.
+
+**Commit:** `feat(2.2N): kho hỏi đáp về Lym`. Toàn bộ nằm sau công tắc `naturalVoice` như phần còn lại của 2.2N.
+
 ## Task 1: Định dạng kho mẫu và bộ đọc kho
 
 **File:**
@@ -138,7 +196,7 @@
 - **4 ví dụ cố định khác kiểu** (cụt, giữ ý, trêu xạo, an ủi không hỏi dồn). Lấy câu phim làm neo, anh duyệt. Chỉ có ví dụ tốt, **không có ví dụ "đừng nói"** (anh chốt 10/12): không bài nghiên cứu nào thử ví dụ xấu, và dự án đã thấy chữ nằm trong prompt kéo model nói theo (`personaCore.cjs:96`). Thảo mai hay không thì task 6 đếm.
 
 **Giao diện:**
-- `buildCoreBlock({ …, natural })`: `natural = true` dùng lõi mới, vẫn dưới `CORE_TOKEN_CAP`.
+- `buildCoreBlock({ …, natural })`: `natural = true` dùng lõi mới, dưới giới hạn token chỉnh được (mặc định 480, thử tới hơn 1.000, xem mục "Anh đã chốt" câu 9).
 - `naturalRulesBlock()`: chỉ giữ dòng buồn, mệt, gắt, khủng hoảng.
 - `TURN_RHYTHM` không dùng khi bật.
 - `guestCoreText(…, { natural })`: giọng Nam cho khách.
@@ -173,6 +231,17 @@
 - Tắt công tắc thì `soloRegression` vẫn qua.
 
 **Commit:** `feat(2.2N): nối kho mẫu và độ dài vào chat, khách, Live`
+
+## Task 5b: Bị ngắt lời thì bỏ các tin chưa nói
+
+Anh nêu 10/12/2026. Một lượt Lym chia nhiều tin (nhịp tin `src/chat/tinPacing.js`, hàng đọc `src/voice/audioQueue.js`). Mới đọc xong tin 1 mà anh nói chen thì hiện giờ app vẫn hiện nốt tin 2, 3 rồi mới tới câu của anh.
+
+- Khi anh ngắt lời: dừng hiện và dừng đọc các tin chưa tới lượt; tin chưa nói **không hiện** ở khung chat, cửa sổ chat, HUD.
+- Lịch sử chat và trí nhớ chỉ lưu phần Lym đã thật sự nói ra (đã hiện hoặc đã đọc), kèm đánh dấu "(bị anh ngắt lời)" để lượt sau Lym biết mình bị cắt ngang.
+- Câu tiếp theo trong khung chat là câu của anh.
+- **Test viết trước:** lượt 3 tin, ngắt sau tin 1 thì chỉ tin 1 được lưu và hiện; không ngắt thì lưu đủ 3 tin như cũ; Live không đổi.
+
+**Commit:** `fix(2.2N): bị ngắt lời thì bỏ các tin chưa nói`
 
 ## Task 6: Số đo tự động
 
@@ -273,6 +342,7 @@
 6. **Có thử model chat lớn hơn** trong bài chấm mù (thêm khoảng 10 lượt gọi).
 7. **Bỏ 2 cặp "đừng nói / nói"**, chỉ giữ ví dụ tốt.
 8. Quan điểm của Lym: em viết nháp 8–12 câu ở task 4, anh sửa trước khi chốt.
+9. **Giới hạn token của lõi được phép tăng** (anh chốt 10/12): hiện `CORE_TOKEN_CAP = 480` (`personaCore.cjs:12`). Cho phép dao động từ 480 tới hơn 1.000 token, có thể trên 1.000, tuỳ kết quả test. Đổi giới hạn thành một hằng số dễ chỉnh. Trong bài chấm mù (task 8) chạy thử vài mức (ví dụ 480, khoảng 700, khoảng 1.000), xem mức nào Lym tự nhiên và nhất quán hơn, chậm thêm bao nhiêu, rồi anh chọn. Căn cứ: thẻ nhân vật cộng đồng thường 500–1.000 token; ChatHaruhi dùng khoảng 1.500 token mẫu thoại; 2.2N đồng thời bỏ bớt khối luật nên tổng prompt không phình nhiều.
 
 ## Câu hỏi lúc đầu (đã trả lời ở trên)
 

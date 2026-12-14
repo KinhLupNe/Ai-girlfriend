@@ -130,6 +130,9 @@ Ghi vào dòng nhắc cuối bằng con số, ví dụ "lượt này: một câu
 3. **Anh chấm mù:** mỗi câu hai bản không ghi tên, anh chọn bản giống người yêu nhắn tin hơn và một lý do. Tách riêng các cặp dài gần bằng nhau để chắc thắng vì giọng chứ không vì độ dài.
 4. **Đạt khi:** bản mới thắng ≥ 7/10; tỉ lệ kết bằng câu hỏi giảm rõ; không câu nào chép mẫu; "em chắc không?" không làm Lym đổi ý vô cớ; bài đo tính cách cũ (`npm run eval:persona`, vài lượt) không tụt giữ vai.
 
+### 4.7 Kho hỏi đáp về Lym (làm đầu tiên)
+
+Anh nêu 10/12/2026: hỏi về chính Lym thì rất mù mờ. Ban đầu định viết thân thế nhiều mặt, mỗi mặt một câu luôn nằm trong prompt. **Ngày 14/12 anh chọn đổi** sang kho hỏi đáp kiểu Gunrock (hơn 1.000 câu trả lời về chính nó, ~250 câu có lý do): kho nằm ngoài prompt, anh hỏi đúng chuyện gì thì code lấy **1 câu trả lời** đã được anh duyệt. Trong prompt chỉ giữ khối "Lym là ai" ngắn (gu, thứ ghét, vài quan điểm có gai). Lý do: Jones & Bergen thấy prompt tính cách ngắn và cụ thể thắng; chưa có bằng chứng câu chuyện dày trong prompt tốt hơn; chữ AI viết dễ thành văn viết, thảo mai. Chi tiết ở kế hoạch, Task 0.
 ## 5. Rủi ro
 
 | Rủi ro | Cách giảm |
