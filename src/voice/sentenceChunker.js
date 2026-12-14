@@ -1,12 +1,17 @@
 const MIN_SENTENCE_CHARS = 12;
 // A tool call the model wrote out as text, e.g. [vrm_action emotion="happy"]:
 // never shown or spoken. Plain brackets like [2] or [Mướp] stay.
-const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$/i;
+const PSEUDO_TOOL_TAG_RE = /^\[[a-z][a-z0-9_]*(?:\s+[a-z_]+\s*=[^\]]*|\s*\/)\]$|^\[[a-z][a-z0-9]*_[a-z0-9_]*\s*[:{(][^\]]*\]$/i;
 // The model's hidden appraisal of his line, e.g. [anh:buon|bi_che]: never shown or spoken.
 const APPRAISAL_TAG_RE = /^\[\s*anh\s*:[^\]]*\]$/i;
 // The labels his prompt puts on guests' rows (2.2L), if the model copies them:
 // "[em nói với mẹ anh]: …", "[lúc có mẹ anh] mẹ anh: …". Never shown or spoken.
 const GUEST_LABEL_RE = /^\[(?:em nói với|lúc có)[^\]]*\]$/iu;
+// 11/12/2026: chỉ đạo giọng cho Fish, model viết [giọng: thở dài khẽ]. Gửi giọng đọc dạng
+// [thở dài khẽ], không bao giờ hiện lên màn hình.
+const VOICE_TAG_RE = /^\[\s*giọng\s*:\s*([^\]]{1,120})\]$/iu;
+// Cặp thẻ của Fish (<whisper>…</whisper>, <stress>…</stress>): giữ cho giọng đọc, giấu khỏi chữ hiện.
+const SCOPED_TAG_RE = /<\/?[a-z][a-z-]{1,30}>/g;
 const BARE_EMOTION_RE =
   /^\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]$/i;
 
@@ -29,6 +34,8 @@ export class SentenceChunker {
     this.pendingSpeech = '';
     this.labelTail = false;
     this.finished = false;
+    // Cặp thẻ đang mở dở khi một câu bị cắt (vd. <whisper> kéo qua hai câu).
+    this.openScoped = '';
   }
 
   push(delta) {
@@ -66,6 +73,8 @@ export class SentenceChunker {
 
     // Hold back from any trailing '[' in case a [memory:...] or [mood:...] tag is streaming in
     let safePart = '';
+    // Chữ chỉ gửi giọng đọc (thẻ chỉ đạo), không hiện.
+    let speechOnly = [];
     while (this.rawBuffer.length > 0) {
       // After a copied guest label: drop the "<name>:" that follows it.
       if (this.labelTail) {
@@ -108,7 +117,11 @@ export class SentenceChunker {
         fullTag.match(/^\[emotion:([a-zA-Z_-]+)\]$/i) ||
         fullTag.match(BARE_EMOTION_RE);
 
-      if (memMatch) {
+      const voiceMatch = fullTag.match(VOICE_TAG_RE);
+      if (voiceMatch) {
+        speechOnly.push({ at: safePart.length, tag: `[${voiceMatch[1].trim()}] ` });
+        this.rawBuffer = rest.replace(/^ +/, '');
+      } else if (memMatch) {
         this.onMemory(memMatch[1].trim());
         this.rawBuffer = rest;
       } else if (moodMatch) {
@@ -131,10 +144,15 @@ export class SentenceChunker {
       }
     }
 
-    if (!safePart) return;
+    if (!safePart && !speechOnly.length) return;
 
     this.visibleText += safePart;
-    this.pendingSpeech += safePart;
+    let speech = safePart;
+    for (let i = speechOnly.length - 1; i >= 0; i -= 1) {
+      const { at, tag } = speechOnly[i];
+      speech = speech.slice(0, at) + tag + speech.slice(at);
+    }
+    this.pendingSpeech += speech;
     this._drainSentences();
   }
 
@@ -201,6 +219,8 @@ export class SentenceChunker {
         leftover = leftover.replace(moodMatch[0], '');
       }
 
+      const speechLeft = leftover.replace(/\[\s*giọng\s*:\s*([^\]]{1,120})\]/giu, '[$1]');
+      leftover = leftover.replace(/\[\s*giọng\s*:[^\]]*\]/giu, '');
       leftover = leftover
         .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
         .replace(/\[\s*anh\s*:[^\]]*\]/gi, '')
@@ -208,7 +228,12 @@ export class SentenceChunker {
         .trim();
       if (leftover) {
         this.visibleText = (this.visibleText + ' ' + leftover).trim();
-        this.pendingSpeech = (this.pendingSpeech + ' ' + leftover).trim();
+        const spoken = speechLeft
+          .replace(/\[(?:emotion|memory|mood):[^\]]*\]/gi, '')
+          .replace(/\[\s*anh\s*:[^\]]*\]/gi, '')
+          .replace(/\[(tsundere|teasing|excited|happy|angry|sad|shy|neutral)\]/gi, '')
+          .trim();
+        this.pendingSpeech = (this.pendingSpeech + ' ' + spoken).trim();
       }
     }
 
@@ -221,7 +246,22 @@ export class SentenceChunker {
     }
   }
 
-  _emitSentence(sentence) {
+  _emitSentence(raw) {
+    // Cặp thẻ bị cắt ngang câu: mở lại ở đầu câu sau, đóng ở cuối câu này.
+    let sentence = this.openScoped ? `<${this.openScoped}>${raw}` : raw;
+    const stack = [];
+    for (const m of sentence.matchAll(/<(\/?)([a-z][a-z-]{1,30})>/g)) {
+      if (!m[1]) stack.push(m[2]);
+      else {
+        const idx = stack.lastIndexOf(m[2]);
+        if (idx >= 0) stack.splice(idx, 1);
+      }
+    }
+    this.openScoped = stack.at(-1) || '';
+    if (stack.length) sentence += stack.reverse().map((t) => `</${t}>`).join('');
+    // Câu chỉ toàn thẻ (không có chữ để đọc) thì bỏ.
+    const words = sentence.replace(SCOPED_TAG_RE, '').replace(/\[[^\]]*\]/g, '').trim();
+    if (!words) return;
     if (this.pendingBreak && this.emittedAny) this.onTinBreak();
     this.pendingBreak = false;
     this.emittedAny = true;
@@ -229,6 +269,12 @@ export class SentenceChunker {
   }
 
   getVisibleText() {
-    return this.visibleText.trim();
+    // Giấu cặp thẻ của Fish, kể cả mẩu "<whis" còn đang stream tới.
+    return this.visibleText
+      .replace(SCOPED_TAG_RE, '')
+      .replace(/<\/?[a-z-]*$/, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/ +([,.!?…])/g, '$1')
+      .trim();
   }
 }

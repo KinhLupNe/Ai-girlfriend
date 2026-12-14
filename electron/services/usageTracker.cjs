@@ -13,6 +13,8 @@ const BUCKET_KEYS = [
   'ttsCalls',
   'ttsMinimaxChars',
   'ttsEdgeChars',
+  'ttsFishBytes',
+  'ttsFishUsd',
   'visionCalls',
   'fallbackCount'
 ];
@@ -27,6 +29,8 @@ function emptyBucket() {
     ttsCalls: 0,
     ttsMinimaxChars: 0,
     ttsEdgeChars: 0,
+    ttsFishBytes: 0,
+    ttsFishUsd: 0,
     visionCalls: 0,
     fallbackCount: 0
   };
@@ -87,12 +91,22 @@ function addIntoBucket(target, src = {}) {
   return target;
 }
 
+// 2.1f: giá Fish Audio (USD / 1 triệu byte UTF-8) theo trang giá Fish ngày 11/12/2026.
+// Mỗi câu tính tiền ngay lúc ghi (ttsFishUsd) vì một ngày có thể dùng nhiều model.
+const FISH_PRICES = { 's3-pro-free': 0, 's3-pro': 15, 's2.1-pro': 15, 's2-pro': 15, s1: 15, 'drama-3': 50 };
+
+function fishPricePer1MBytes(model) {
+  const m = String(model || '').trim() || 's3-pro-free';
+  return Object.prototype.hasOwnProperty.call(FISH_PRICES, m) ? FISH_PRICES[m] : 15;
+}
+
 function computeCostUsd(bucket = {}, pricing = DEFAULT_USAGE_PRICING) {
   const p = { ...DEFAULT_USAGE_PRICING, ...(pricing || {}) };
   const cost =
     ((Number(bucket.llmInputTokens) || 0) / 1_000_000) * (Number(p.llmInputPer1M) || 0) +
     ((Number(bucket.llmOutputTokens) || 0) / 1_000_000) * (Number(p.llmOutputPer1M) || 0) +
     ((Number(bucket.ttsMinimaxChars) || 0) / 1_000_000) * (Number(p.minimaxPer1MChars) || 0) +
+    (Number(bucket.ttsFishUsd) || 0) +
     ((Number(bucket.sttAudioSec) || 0) / 3600) * (Number(p.sttPerHour) || 0) +
     (Number(bucket.visionCalls) || 0) * (Number(p.visionPerImage) || 0);
   return Math.round(cost * 1_000_000) / 1_000_000;
@@ -192,12 +206,15 @@ function createUsageTracker(storagePath = path.join(DATA_DIR, 'usage.json')) {
     });
   }
 
-  function recordTtsUsage({ provider = 'minimax', chars = 0 } = {}) {
+  function recordTtsUsage({ provider = 'minimax', chars = 0, bytes = 0, model = '' } = {}) {
     const count = Math.max(0, Math.round(Number(chars) || 0));
+    const fishBytes = provider === 'fish' ? Math.max(0, Math.round(Number(bytes) || 0)) : 0;
     bump({
       ttsCalls: 1,
       ttsMinimaxChars: provider === 'minimax' ? count : 0,
-      ttsEdgeChars: provider === 'edge' ? count : 0
+      ttsEdgeChars: provider === 'edge' ? count : 0,
+      ttsFishBytes: fishBytes,
+      ttsFishUsd: (fishBytes / 1_000_000) * fishPricePer1MBytes(model)
     });
   }
 
@@ -265,6 +282,7 @@ module.exports = {
   estimateTokens,
   estimateMessagesTokens,
   computeCostUsd,
+  fishPricePer1MBytes,
   localDateKey,
   localMonthKey
 };

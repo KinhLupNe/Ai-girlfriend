@@ -61,6 +61,14 @@ const MINIMAX_MODELS = [
   { id: 'speech-02-turbo', name: 'Speech 02 Turbo', tag: '', desc: 'Nhanh, tiết kiệm chi phí' }
 ];
 
+// 2.1f (11/12/2026): giá theo trang giá Fish, USD cho 1 triệu byte UTF-8.
+const FISH_MODELS = [
+  { id: 's3-pro-free', name: 'S3 Pro Free', tag: '★ Miễn phí', desc: '0 USD, có giới hạn dùng hợp lý' },
+  { id: 's3-pro', name: 'S3 Pro', tag: '', desc: '15 USD / 1 triệu byte, mới nhất' },
+  { id: 'drama-3', name: 'Drama 3', tag: 'Diễn xuất', desc: '50 USD / 1 triệu byte, chỉ đạo cảm xúc sâu nhất' },
+  { id: 's2.1-pro', name: 'S2.1 Pro', tag: '', desc: '15 USD / 1 triệu byte' }
+];
+
 const MINIMAX_VOICES_DEFAULT = [
   { id: 'Vietnamese_kindhearted_girl', name: 'Cô gái dịu dàng (Tiếng Việt)', tag: 'Tiếng Việt', desc: 'Giọng nữ tiếng Việt tự nhiên' },
   { id: 'Sweet_Girl_2', name: 'Cô gái ngọt ngào (Sweet Girl 2)', tag: '★ Khuyên dùng', desc: 'Trẻ trung, ngọt ngào dễ thương' },
@@ -72,6 +80,7 @@ const MINIMAX_VOICES_DEFAULT = [
 let config = {};
 let fetchedLlmModels = [];
 let fetchedMinimaxVoices = [];
+let fetchedFishVoices = [];
 let isDirty = false;
 let currentUsagePeriod = 'today';
 let lastUsageSummary = null;
@@ -342,6 +351,11 @@ function getLlmModelItems() {
   return mergeCatalogItems(LLM_RECOMMENDED[preset] || LLM_RECOMMENDED.custom, fetchedLlmModels);
 }
 
+function getFishVoiceItems() {
+  const aliases = config.fishVoiceAliases || {};
+  return fetchedFishVoices.map((it) => (aliases[it.id] ? { ...it, name: aliases[it.id] } : it));
+}
+
 function getMinimaxVoiceItems() {
   const aliases = config.minimaxVoiceAliases || {};
   return mergeCatalogItems(fetchedMinimaxVoices, MINIMAX_VOICES_DEFAULT).map((it) =>
@@ -453,6 +467,54 @@ const mmVoiceCombo = createSearchableCombo({
   }
 });
 
+const fishModelCombo = createSearchableCombo({
+  inputEl: $('cfg-fish-model'),
+  arrowBtn: $('btn-fish-model-drop'),
+  listEl: $('list-fish-model'),
+  getItems: () => FISH_MODELS,
+  onSelect: (item) => {
+    $('cfg-fish-model').value = item.id;
+  }
+});
+
+function selectFishVoice(id, name) {
+  $('cfg-fish-voice').value = id;
+  $('cfg-fish-voice-search').value = name || id;
+  $('cfg-fish-voice-id-preview').textContent = id || '(chưa chọn)';
+  $('cfg-fish-voice-alias').value = config.fishVoiceAliases?.[id] || '';
+}
+
+const fishVoiceCombo = createSearchableCombo({
+  inputEl: $('cfg-fish-voice-search'),
+  arrowBtn: $('btn-fish-voice-drop'),
+  listEl: $('list-fish-voice'),
+  getItems: getFishVoiceItems,
+  showNameInInput: true,
+  getSelectedId: () => $('cfg-fish-voice').value.trim(),
+  onSelect: (item) => selectFishVoice(item.id, item.name),
+  onPreview: async (item, playBtn) => {
+    playBtn.textContent = '…';
+    setStatus($('fish-voices-status'), null, `Đang nghe thử: ${item.name || item.id}...`);
+    try {
+      const res = await api.previewMinimaxVoice({
+        provider: 'fish',
+        fishApiKey: $('cfg-fish-key').value.trim(),
+        fishModel: $('cfg-fish-model').value.trim(),
+        fishSpeed: Number($('cfg-fish-speed').value) || 1.0,
+        voiceId: item.id
+      });
+      if (res?.ok && res.base64) {
+        setStatus($('fish-voices-status'), true, `Đang phát: ${item.name || item.id}`);
+        await playPreviewBase64(res.base64);
+      } else {
+        setStatus($('fish-voices-status'), false, `Lỗi: ${res?.error || 'Không rõ'}`);
+      }
+    } finally {
+      playBtn.textContent = '▶';
+    }
+  }
+});
+
 // Populate form from config
 function populateForm(cfg) {
   config = cfg || {};
@@ -481,6 +543,7 @@ function populateForm(cfg) {
   $('cfg-mm-url').value = config.minimaxBaseUrl || 'https://api.minimax.io/v1/t2a_v2';
   $('cfg-mm-group').value = config.minimaxGroupId || '';
   $('cfg-mm-key').value = config.minimaxApiKey || '';
+  $('cfg-fish-key').value = config.fishApiKey || '';
 
   // Operations, Resilience & Pricing
   $('cfg-resilience-retries').value = config.resilienceMaxRetries ?? 1;
@@ -542,6 +605,10 @@ function populateForm(cfg) {
     savedVoiceId;
   $('cfg-mm-voice-id-preview').textContent = savedVoiceId;
   $('cfg-mm-voice-alias').value = config.minimaxVoiceAliases?.[savedVoiceId] || '';
+  $('cfg-fish-model').value = config.fishModel || 's3-pro-free';
+  $('cfg-fish-speed').value = config.fishSpeed ?? 1.0;
+  const fishId = config.fishVoiceId || '';
+  selectFishVoice(fishId, config.fishVoiceAliases?.[fishId] || config.fishVoiceName || fishId);
   $('cfg-vieneu-voice').value = config.vieneuVoice || 'Trúc Ly';
   $('cfg-tts-normalize').checked = config.ttsNormalizeEnabled !== false;
   $('cfg-tts-dict').value = formatPronunciationDict(config.ttsPronunciationDict);
@@ -679,6 +746,7 @@ function populateCharacterEditor(charObj) {
   $('cfg-char-tts-provider').value = charObj.ttsProvider || config.ttsProvider || 'minimax';
   $('cfg-char-mm-speed').value = charObj.minimaxSpeed ?? config.minimaxSpeed ?? 1.0;
   $('cfg-char-mm-voice').value = charObj.minimaxVoiceId || config.minimaxVoiceId || '';
+  $('cfg-char-fish-voice').value = charObj.fishVoiceId || '';
   $('cfg-char-vieneu-voice').value = charObj.vieneuVoice || config.vieneuVoice || 'Trúc Ly';
 
   const delBtn = $('btn-char-delete');
@@ -699,6 +767,7 @@ function gatherCharacterForm() {
     ttsProvider: $('cfg-char-tts-provider').value,
     minimaxSpeed: Number($('cfg-char-mm-speed').value) || 1.0,
     minimaxVoiceId: $('cfg-char-mm-voice').value.trim(),
+    fishVoiceId: $('cfg-char-fish-voice').value.trim(),
     vieneuVoice: $('cfg-char-vieneu-voice').value,
     expressionOpenness: Number($('cfg-char-openness').value),
     expressionTeasing: Number($('cfg-char-teasing').value)
@@ -904,7 +973,25 @@ function syncModuleProviderBadges() {
   }
 }
 
+// Ô giọng Fish: chọn từ danh sách, gõ đúng tên, hoặc dán thẳng mã giọng.
+function resolveFishVoice() {
+  const typed = $('cfg-fish-voice-search').value.trim();
+  const known = getFishVoiceItems().find(
+    (v) => v.id.toLowerCase() === typed.toLowerCase() || (v.name || '').toLowerCase() === typed.toLowerCase()
+  );
+  if (known) return { id: known.id, name: known.name || known.id };
+  if (!typed) return { id: '', name: '' };
+  const selected = $('cfg-fish-voice').value.trim();
+  const selectedName = config.fishVoiceAliases?.[selected] || (selected === config.fishVoiceId ? config.fishVoiceName : '');
+  // Ô vẫn hiện tên của giọng đang chọn: giữ giọng đó.
+  if (selected && (typed === selected || typed === selectedName)) return { id: selected, name: typed };
+  // Gõ hay dán một chuỗi liền (mã giọng Fish là chuỗi chữ số, không có dấu cách): coi là mã giọng.
+  if (!/\s/.test(typed)) return { id: typed, name: typed };
+  return { id: selected, name: typed };
+}
+
 function gatherForm() {
+  const fishVoice = resolveFishVoice();
   const typedVoice = $('cfg-mm-voice-search').value.trim();
   const knownVoice = getMinimaxVoiceItems().find(
     (v) =>
@@ -955,6 +1042,11 @@ function gatherForm() {
     minimaxVoiceId: resolvedVoiceId,
     minimaxVoiceName: resolvedVoiceName,
     minimaxSpeed: Number($('cfg-mm-speed').value) || 1.0,
+    fishApiKey: $('cfg-fish-key').value.trim(),
+    fishModel: $('cfg-fish-model').value.trim() || 's3-pro-free',
+    fishVoiceId: fishVoice.id,
+    fishVoiceName: fishVoice.name,
+    fishSpeed: Number($('cfg-fish-speed').value) || 1.0,
     vieneuVoice: $('cfg-vieneu-voice').value,
     ttsNormalizeEnabled: $('cfg-tts-normalize').checked,
     ttsPronunciationDict: parsePronunciationDict($('cfg-tts-dict').value),
@@ -1139,6 +1231,7 @@ $('cfg-stt-preset').addEventListener('change', () => {
 function syncTtsProviderVisibility() {
   const ttsProv = $('cfg-tts-provider')?.value || 'minimax';
   $('minimax-section')?.classList.toggle('hidden', ttsProv !== 'minimax');
+  $('fish-section')?.classList.toggle('hidden', ttsProv !== 'fish');
 }
 
 $('cfg-tts-provider').addEventListener('change', syncTtsProviderVisibility);
@@ -1361,9 +1454,9 @@ async function cloneVoice(overwrite = false) {
   $('btn-clone-voice').addEventListener('click', () => cloneVoice(false));
 })();
 
-async function runTtsTest(statusEl) {
+async function runTtsTest(statusEl, override = {}) {
   setStatus(statusEl, null, 'Đang tạo giọng thử...');
-  const res = await api.testTts(gatherForm());
+  const res = await api.testTts({ ...gatherForm(), ...override });
   if (res?.ok && res.base64) {
     setStatus(statusEl, true, `OK (${res.provider})`);
     await playPreviewBase64(res.base64);
@@ -1373,8 +1466,9 @@ async function runTtsTest(statusEl) {
 }
 
 $('btn-test-tts-provider').addEventListener('click', () =>
-  runTtsTest($('status-test-tts-provider'))
+  runTtsTest($('status-test-tts-provider'), { ttsProvider: 'minimax' })
 );
+$('btn-test-fish').addEventListener('click', () => runTtsTest($('status-test-fish'), { ttsProvider: 'fish' }));
 $('btn-test-tts').addEventListener('click', () => runTtsTest($('tts-test-status')));
 
 $('cfg-live-model')?.addEventListener('change', () => {
@@ -1480,6 +1574,43 @@ $('btn-fetch-mm-voices').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
   }
+});
+
+$('btn-fetch-fish-voices').addEventListener('click', async () => {
+  const btn = $('btn-fetch-fish-voices');
+  const st = $('fish-voices-status');
+  btn.disabled = true;
+  setStatus(st, null, 'Đang tải giọng Fish...');
+  try {
+    const res = await api.fetchFishVoices({ apiKey: $('cfg-fish-key').value.trim() });
+    if (res?.ok && Array.isArray(res.voices)) {
+      fetchedFishVoices = res.voices;
+      const mine = res.voices.filter((v) => v.tag === 'Của bạn').length;
+      setStatus(st, true, `Đã tải ${res.voices.length} giọng (${mine} giọng của anh).`);
+      const curId = $('cfg-fish-voice').value.trim();
+      const matched = getFishVoiceItems().find((v) => v.id === curId);
+      if (matched) $('cfg-fish-voice-search').value = matched.name;
+      fishVoiceCombo.openAll();
+    } else {
+      setStatus(st, false, res?.error || 'Không tải được.');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btn-save-fish-alias').addEventListener('click', async () => {
+  const voiceId = $('cfg-fish-voice').value.trim();
+  if (!voiceId) {
+    setStatus($('fish-voices-status'), false, 'Chọn một giọng trước rồi mới đặt tên.');
+    return;
+  }
+  const alias = $('cfg-fish-voice-alias').value.trim();
+  const aliases = await api.saveVoiceAlias({ provider: 'fish', voiceId, alias });
+  config.fishVoiceAliases = aliases || {};
+  const matched = getFishVoiceItems().find((v) => v.id === voiceId);
+  $('cfg-fish-voice-search').value = alias || matched?.name || voiceId;
+  setStatus($('fish-voices-status'), true, alias ? `Đã lưu tên "${alias}".` : 'Đã xóa tên gợi nhớ.');
 });
 
 $('btn-save-voice-alias').addEventListener('click', async () => {
@@ -1683,17 +1814,28 @@ function renderOverviewCards(cfg) {
     {
       tab: 'speech',
       title: 'Giọng đọc',
-      ready: cfg.ttsProvider === 'minimax' ? Boolean((cfg.minimaxApiKey || '').trim()) : true,
+      ready:
+        cfg.ttsProvider === 'minimax'
+          ? Boolean((cfg.minimaxApiKey || '').trim())
+          : cfg.ttsProvider === 'fish'
+            ? Boolean((cfg.fishApiKey || '').trim())
+            : true,
       label:
-        cfg.ttsProvider !== 'minimax'
-          ? 'VieNeu trên máy'
-          : (cfg.minimaxApiKey || '').trim()
-            ? 'MiniMax · Sẵn sàng'
-            : 'Thiếu MiniMax Key',
+        cfg.ttsProvider === 'fish'
+          ? (cfg.fishApiKey || '').trim()
+            ? 'Fish Audio · Sẵn sàng'
+            : 'Thiếu Fish Key'
+          : cfg.ttsProvider !== 'minimax'
+            ? 'VieNeu trên máy'
+            : (cfg.minimaxApiKey || '').trim()
+              ? 'MiniMax · Sẵn sàng'
+              : 'Thiếu MiniMax Key',
       sub:
-        cfg.ttsProvider !== 'minimax'
-          ? cfg.vieneuVoice || 'Trúc Ly'
-          : cfg.minimaxVoiceName || cfg.minimaxVoiceId || 'Chưa chọn giọng'
+        cfg.ttsProvider === 'fish'
+          ? `${cfg.fishVoiceName || cfg.fishVoiceId || 'Chưa chọn giọng'} · ${cfg.fishModel || 's3-pro-free'}`
+          : cfg.ttsProvider !== 'minimax'
+            ? cfg.vieneuVoice || 'Trúc Ly'
+            : cfg.minimaxVoiceName || cfg.minimaxVoiceId || 'Chưa chọn giọng'
     },
     {
       tab: 'vision',
@@ -1722,7 +1864,7 @@ function renderOverviewCards(cfg) {
         ((cfg.llmBaseUrl || '').includes('generativelanguage.googleapis.com') && (cfg.llmApiKey || '').trim())
           ? 'Sẵn sàng (Bấm LIVE)'
           : 'Thiếu Gemini Key',
-      sub: `${cfg.liveModel || 'gemini-3.8-live'} · ${cfg.liveOutputVoiceMode === 'minimax' ? 'Giọng clone MiniMax' : cfg.liveVoice || 'Aoede'}`
+      sub: `${cfg.liveModel || 'gemini-3.8-live'} · ${cfg.liveOutputVoiceMode === 'fish' ? 'Giọng Fish Audio' : cfg.liveOutputVoiceMode === 'minimax' ? 'Giọng clone MiniMax' : cfg.liveVoice || 'Aoede'}`
     }
   ];
 
@@ -1772,7 +1914,7 @@ function renderUsageGrid(summary) {
     <div class="metric-box">
       <div class="metric-label">TTS (${bucket.ttsCalls || 0} câu)</div>
       <div class="metric-value">${formatCompactNum(bucket.ttsMinimaxChars)} ký tự</div>
-      <div class="metric-sub">MiniMax · Edge ${formatCompactNum(bucket.ttsEdgeChars)} ký tự</div>
+      <div class="metric-sub">MiniMax · Fish ${formatCompactNum(bucket.ttsFishBytes)} byte</div>
     </div>
     <div class="metric-box">
       <div class="metric-label">STT &amp; Vision</div>

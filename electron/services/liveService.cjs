@@ -321,8 +321,21 @@ async function appraiseLiveTurn({
 // One spoken Live turn in the "luồng xử lý" window (2.3c, 09/12/2026):
 // his speech → the Live model (first sound after he stops) → its voice →
 // appraisal → mood/proactive. Emits { op: start|stage|finish, key, … }.
-function createLiveTraceTracker({ emit = () => {}, now = () => Date.now(), model = '', voiceLabel = () => 'giọng Live' } = {}) {
+function createLiveTraceTracker({
+  emit = () => {},
+  now = () => Date.now(),
+  model = '',
+  voiceLabel = () => 'giọng Live',
+  // 11/12/2026: ghi rõ giọng nào đọc. voiceMode: 'native' | 'fish' | 'minimax'.
+  voiceMode = null,
+  liveVoice = () => 'Aoede'
+} = {}) {
   let key = null;
+  // Câu do app đọc lại (Fish/MiniMax) có thể xong sau khi Live đã hết lượt: ghi vào lượt vừa xong.
+  let lastKey = null;
+  let lastStartedAt = 0;
+  let turnEnded = false;
+  let voice = { count: 0, fallbacks: 0, failed: 0, mainText: '', lastText: '', lastAt: 0 };
   let seq = 0;
   let startedAt = 0;
   let lastInputAt = 0;
@@ -342,10 +355,36 @@ function createLiveTraceTracker({ emit = () => {}, now = () => Date.now(), model
     }
   };
   const stage = (stageId, patch) => send({ op: 'stage', key, stageId, patch });
+  const modeNow = () => (typeof voiceMode === 'function' ? voiceMode() : voiceMode);
+  const isHybrid = () => ['fish', 'minimax'].includes(modeNow());
+  const liveVoiceName = () => String((typeof liveVoice === 'function' ? liveVoice() : liveVoice) || 'Aoede');
+  const baseLabel = () => {
+    if (voiceMode == null) return voiceLabel();
+    return isHybrid() ? 'giọng app đọc lại chữ của Live' : `giọng gốc Gemini Live (${liveVoiceName()})`;
+  };
+  const voiceModel = () => (voiceMode != null && !isHybrid() ? { model: `Gemini Live · ${liveVoiceName()}` } : {});
+  // Tóm tắt bước giọng khi app đọc lại: ai đọc, mấy câu, mấy câu dự phòng, câu cuối xong lúc nào.
+  const hybridPatch = (startAt) => {
+    const parts = [baseLabel()];
+    const who = voice.mainText || voice.lastText;
+    if (who) parts.push(who);
+    if (voice.count) parts.push(`${voice.count} câu${voice.fallbacks ? ` (${voice.fallbacks} câu dự phòng)` : ''}`);
+    if (voice.failed) parts.push(`${voice.failed} câu lỗi`);
+    if (voice.lastAt) parts.push(`câu cuối xong sau ${sec(voice.lastAt - startAt)}`);
+    if (!voice.count && voice.failed) {
+      return { state: 'error', error: 'không câu nào đọc được', summary: parts.join(' · ') };
+    }
+    if (!voice.count) return { state: 'running', summary: `${parts.join(' · ')} · đang đọc` };
+    return { state: 'done', summary: parts.join(' · ') };
+  };
   const ensure = () => {
     if (key) return;
     startedAt = now();
     key = `live-${startedAt}-${++seq}`;
+    lastKey = key;
+    lastStartedAt = startedAt;
+    turnEnded = false;
+    voice = { count: 0, fallbacks: 0, failed: 0, mainText: '', lastText: '', lastAt: 0 };
     lastInputAt = 0;
     inputLen = 0;
     firstOutAt = 0;
@@ -357,10 +396,28 @@ function createLiveTraceTracker({ emit = () => {}, now = () => Date.now(), model
   const startVoice = () => {
     if (audioOn) return;
     audioOn = true;
-    stage('voice', { state: 'running', summary: voiceLabel() });
+    stage('voice', { state: 'running', summary: baseLabel(), ...voiceModel() });
   };
   return {
     currentKey: () => key,
+    // Một câu app vừa đọc (giọng lai): ghi một dòng diễn biến, cập nhật tóm tắt.
+    noteVoice(info = {}) {
+      const k = key || lastKey;
+      if (!k) return;
+      const n = voice.count + voice.failed + 1;
+      if (info.ok) {
+        voice.count += 1;
+        if (info.fallback) voice.fallbacks += 1;
+        else if (!voice.mainText) voice.mainText = String(info.text || '');
+        voice.lastText = String(info.text || '');
+        voice.lastAt = now();
+      } else {
+        voice.failed += 1;
+      }
+      const line = info.ok ? `câu ${n}: ${info.text || info.provider || ''}` : `câu ${n}: lỗi — ${info.error || 'không rõ'}`;
+      send({ op: 'note', key: k, stageId: 'voice', text: line });
+      if (turnEnded && isHybrid()) send({ op: 'stage', key: k, stageId: 'voice', patch: hybridPatch(lastStartedAt) });
+    },
     onInput(len) {
       ensure();
       if (gotOutput) return;
@@ -395,13 +452,16 @@ function createLiveTraceTracker({ emit = () => {}, now = () => Date.now(), model
         stage(
           'voice',
           interrupted
-            ? { state: 'error', error: 'anh nói chen, Lym dừng', summary: voiceLabel() }
-            : { state: 'done', summary: `${voiceLabel()} · nói xong sau ${sec(now() - startedAt)}` }
+            ? { state: 'error', error: 'anh nói chen, Lym dừng', summary: baseLabel() }
+            : isHybrid()
+              ? hybridPatch(startedAt)
+              : { state: 'done', summary: `${baseLabel()} · nói xong sau ${sec(now() - startedAt)}`, ...voiceModel() }
         );
       }
       stage('appraisal', hasUserText ? { state: 'running' } : { state: 'done', summary: 'không có câu của anh để chấm' });
       if (!hasUserText) stage('mood_proactive', { state: 'done', summary: 'không đổi' });
       const done = key;
+      turnEnded = true;
       key = null;
       send({ op: 'finish', key: done, opts: {} });
     }
@@ -689,13 +749,22 @@ class LiveSessionManager {
     }
   }
 
+  // Câu app vừa đọc lại bằng Fish/MiniMax/VieNeu: ghi vào cửa sổ luồng của lượt Live.
+  noteVoice(info = {}) {
+    try {
+      this._liveTracer().noteVoice(info);
+    } catch {
+      // trace only
+    }
+  }
+
   _liveTracer() {
     if (!this.liveTrace) {
       this.liveTrace = createLiveTraceTracker({
         emit: (e) => this.callbacks.onTrace?.(e),
         model: () => this.activeModel,
-        voiceLabel: () =>
-          this.activeCfg?.liveOutputVoiceMode === 'minimax' ? 'giọng app đọc lại chữ của Live' : 'giọng Live'
+        voiceMode: () => this.activeCfg?.liveOutputVoiceMode || 'native',
+        liveVoice: () => this.activeCfg?.liveVoice || 'Aoede'
       });
     }
     return this.liveTrace;
@@ -1080,5 +1149,6 @@ module.exports = {
   sendText: (txt) => liveSession.sendText(txt),
   sendVideoFrame: (b64) => liveSession.sendVideoFrame(b64),
   getStatus: () => liveSession.getStatus(),
+  noteVoice: (info) => liveSession.noteVoice(info),
   testConfig: (cfg) => liveSession.testConfig(cfg)
 };
