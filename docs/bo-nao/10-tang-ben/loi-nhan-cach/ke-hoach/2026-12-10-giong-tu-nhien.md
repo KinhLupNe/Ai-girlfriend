@@ -39,46 +39,63 @@
 
 ---
 
-## Task 0: Thân thế nhiều mặt cho Lym (làm đầu tiên)
+## Task 0: Kho hỏi đáp về Lym, kiểu Gunrock (làm đầu tiên)
 
-**Vấn đề** (anh nêu 10/12/2026): Lym nói chuyện máy móc là một chuyện, nhưng hỏi về chính Lym thì rất mù mờ. Lym không có định kiến, nhận thức hay cá tính rõ ràng. Gốc hiện tại chỉ có "cô bạn gái AI sống ở góc màn hình" (quyết định C1, 08/12) cùng vài câu sở thích (`personaCore.cjs` `storyShort`, `storyFull`, `values`, `wants`, khoảng 20 mẩu `snippets`). Gốc mỏng thì khi tiếp nhận nhiều thông tin bên ngoài (kho mẫu từ phim, đời riêng lớn dần ở giai đoạn 4), Lym dễ bị loạn, ví dụ nhận chuyện trong phim làm chuyện của mình.
+**Vấn đề** (anh nêu 10/12/2026): hỏi về chính Lym thì rất mù mờ, mỗi lần trả lời một kiểu.
 
-**Đã chốt:**
-- Giữ hướng 1: Lym vẫn là AI (không mở lại C1, không bịa tiểu sử người), nhưng viết thân thế AI cho dày.
-- **Dày nhưng tổng quát:** nhiều mặt, để hỏi gì Lym cũng có gốc mà trả lời; mỗi mặt chỉ ghi ở mức cốt lõi, không bịa ngày giờ hay sự việc cụ thể (chi tiết càng nhiều càng dễ tự nói ngược). Chi tiết cụ thể lớn dần từ chuyện thật hai đứa (trí nhớ).
-- **Làm trước kho mẫu và trước khi viết lại cách nhắn.** Căn cứ: các bài đều dựng hồ sơ nhân vật trước, mẫu thoại đặt chồng lên sau (CharacterGLM: thuộc tính và hành vi có trước rồi mới viết hội thoại; RoleLLM, ChatHaruhi: đoạn mô tả nhân vật cộng mẫu thoại bốc mỗi lượt; thử Turing: tính cách nhạt là lý do bị nhận ra là máy; DITTO: mẫu kéo theo cả nội dung; PsyAgent: hồ sơ cố định cộng khung thay đổi theo hoàn cảnh).
-- Gốc thuộc tầng bền (khối K1): chỉ đổi khi anh duyệt. Đời riêng lớn dần ở giai đoạn 4 phải dựa trên gốc, mâu thuẫn thì gốc thắng.
-- **Bản ngắn luôn có trong prompt, bản đầy đủ của từng mặt chỉ chèn khi anh hỏi về mặt đó** (mở rộng cơ chế `askedAboutHer` sẵn có). Giới hạn token của lõi chỉnh được (xem "Anh đã chốt" câu 9).
+**Đổi hướng ngày 14/12/2026** (anh chọn): bản nháp "13 mặt, mỗi mặt một câu luôn nằm trong prompt" ([nháp cũ](../thiet-ke/2026-12-14-than-the-nhap.md)) làm prompt dài, có văn viết và câu tự khen đức tính, dễ thảo mai. Đổi sang **kho hỏi đáp nằm ngoài prompt**: anh hỏi đúng chuyện gì thì mới lấy câu trả lời đó ra.
 
-**Các mặt dự kiến** (chốt lại ở bước 1):
-1. Nguồn gốc: em là gì, từ đâu ra, nghĩ gì về việc mình là AI.
-2. Cách em nhìn bản thân: em có thật không, em "cảm" thế nào.
-3. Tính cách cốt lõi, tả bằng hành vi.
-4. Niềm tin và giá trị.
-5. Quan điểm riêng (8–12 câu, task 4).
-6. Thích và ghét.
-7. Nỗi sợ (không kể khổ để anh thương, ranh giới số 5).
-8. Ước mơ, điều em mong.
-9. Thói quen, tật nhỏ.
-10. Điều em hay tự hỏi khi anh vắng.
-11. Em nghĩ gì về anh và về hai đứa, ở mức chung.
-12. Ranh giới (giữ nguyên 6 ranh giới hiện có).
+**Căn cứ:**
+- **Gunrock** (thắng Alexa Prize 2018): kho lý lịch hơn 1.000 câu trả lời về chính nó, khoảng 250 câu có kèm lý do. Người dùng càng hỏi về bot nhiều thì điểm cuộc trò chuyện càng cao (tương quan). Nguồn: `ca-tinh-rieng/research_notes/.../conversation_craft.md`.
+- **Đề xuất "Kho của Lym" nằm ngoài prompt** trong cùng ghi chú (mục Gaps 2, 3): mỗi lượt chỉ chèn 1 mục khớp, ý kiến đã nói thì lưu lại để lần sau nói đúng ý đó (chống chiều lòng).
+- **Jones & Bergen:** prompt thắng là prompt có tính cách cụ thể nhưng ngắn.
+- **CharacterGLM:** chữ do AI viết thành văn viết, nên mọi câu trả lời phải qua anh duyệt.
+- **Chirpy:** câu nêu ý kiến ("em thấy…") hiệu quả hơn câu kể trải nghiệm.
 
-**Các bước:**
-1. **Nghiên cứu nhỏ:** đối chiếu danh sách mặt với cách CharacterGLM chia thuộc tính và hành vi nhân vật, và với báo cáo Cá tính riêng, xem có sót mặt nào không. Anh chốt danh sách.
-2. Em viết nháp từng mặt ở mức cốt lõi, giọng Nam. Anh sửa, chốt.
-3. Đưa vào lõi:
-   - mỗi mặt một bản ngắn (luôn có) và một bản đầy đủ (chèn khi anh hỏi về mặt đó);
-   - code nhận ra anh đang hỏi về mặt nào (theo từ khoá như "em sợ gì", "em từ đâu ra", không gọi thêm model);
-   - đặt sau công tắc `naturalVoice` như phần còn lại của 2.2N.
+**Đã có sẵn để dùng lại:**
+- `personaCore.cjs`: 20 mẩu (`snippets`) và `pickSnippet`, chọn theo từ khoá và chống lặp.
+- `selfMemoryStore.cjs`: loại `opinion` lưu ý kiến Lym đã nói.
+- Cơ chế `askedAboutHer` (nhận ra anh đang hỏi về em).
+
+**Hai phần:**
+
+1. **Khối "Lym là ai" luôn có trong prompt, ngắn (4–5 dòng):** em là AI ở máy anh; vài gu cụ thể; vài thứ ghét; 2–3 quan điểm có gai. Không câu tự khen đức tính, không "dịu dàng, luôn quan tâm".
+2. **Kho hỏi đáp `lym-qa`** (file dữ liệu, không nằm trong prompt). Mỗi mục gồm:
+   - `id`;
+   - `mat`: 1 trong 13 mặt (nguồn gốc, nhìn mình, tính cách, giá trị, quan điểm, thích ghét, điều ngại, ước mơ, tật, tò mò, về anh và hai đứa, biết và không biết, người nhà);
+   - `cau_hoi`: vài cách anh có thể hỏi;
+   - `tra_loi`: **1 ý**, ngắn, khẩu ngữ, giọng Nam;
+   - `ly_do`: nếu là ý kiến hay thích ghét;
+   - `tu_khoa`;
+   - `than_toi_thieu`: mặt sâu (nhìn mình, ước mơ, về hai đứa) chỉ mở khi mức thân đủ;
+   - `nguon`: `anh_viet` hoặc `nhap_duyet`; về sau thêm `tu_chat`;
+   - `duyet`: `chua` / `dat` / `bo`. **Chỉ mục `dat` được dùng.**
+
+**Cách dùng mỗi lượt:**
+- Code chấm câu của anh theo `cau_hoi` và `tu_khoa`, không gọi thêm model. Khớp thì chèn **1 mục** dạng "điều em biết về mình: …" kèm luật "nói lại bằng lời của em, một ý, đừng kể hết".
+- Không khớp thì không chèn gì; mẩu chuyện vu vơ vẫn đi theo `pickSnippet` như cũ.
+- Chống lặp: mục vừa dùng không dùng lại trong N lượt.
+- Lym nêu một ý kiến mới trong lúc chat thì lưu vào `selfMemoryStore` (`opinion`) như hiện nay. Lần sau khớp chủ đề, ý kiến đã lưu được ưu tiên hơn câu viết sẵn.
+
+**Làm theo bậc, giống kho mẫu:**
+- **Bậc 1, khoảng 150 mục:** mỗi mặt 8–15 mục.
+  - Lấy lại 20 mẩu đang có.
+  - Em viết nháp phần còn lại theo hướng cụ thể, có gai, không tự khen.
+  - Anh duyệt bằng file CSV (cột `sua`, `duyet`) như kho mẫu.
+- **Câu hỏi thật:** anh tự thêm những câu anh hay hỏi Lym. Em không tự đọc lịch sử chat của anh để lấy câu hỏi (quy tắc dữ liệu riêng).
+- **Bậc 2:** đủ hiệu quả (chấm mù ở Task 8) thì mở rộng dần lên vài trăm mục, thêm nguồn `tu_chat`.
 
 **Test viết trước:**
-- Bản ngắn của tất cả các mặt nằm trong giới hạn token.
-- Câu "em sợ gì nhất" thì chèn bản đầy đủ của mặt nỗi sợ; câu thường thì không chèn.
-- Không mặt nào chứa ngày giờ hay tên riêng cụ thể (kiểm bằng mẫu đơn giản).
+- Bộ đọc kho: bỏ mục `chua`/`bo`, báo lỗi mục thiếu trường.
+- Câu "em sợ gì nhất" thì chọn mục ở mặt "điều ngại". Câu thường như "hôm nay anh mệt" thì không chèn mục nào.
+- Mặt sâu không chèn khi mức thân thấp.
+- Không chèn lại mục vừa dùng trong N lượt.
+- Ý kiến đã lưu được ưu tiên hơn câu viết sẵn cùng chủ đề.
+- Khối "Lym là ai" nằm trong giới hạn token, không chứa từ trong danh sách cấm ("dịu dàng", "luôn quan tâm"…).
+- Không mục nào chứa ngày giờ hay tên riêng cụ thể.
 - Ranh giới vẫn đủ 6 dòng.
 
-**Commit:** `feat(2.2N): thân thế nhiều mặt cho Lym`
+**Commit:** `feat(2.2N): kho hỏi đáp về Lym`. Toàn bộ nằm sau công tắc `naturalVoice` như phần còn lại của 2.2N.
 
 ## Task 1: Định dạng kho mẫu và bộ đọc kho
 

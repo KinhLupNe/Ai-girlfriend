@@ -1,5 +1,7 @@
 # 2.2N Task 0, bước 2: nháp 13 mặt thân thế của Lym
 
+> **14/12/2026: anh đổi hướng.** Bản nháp này không đưa thẳng vào prompt nữa. Nội dung được tách thành các mục của kho hỏi đáp `lym-qa` (kế hoạch, Task 0), viết lại cho cụ thể, bỏ các câu tự khen đức tính, rồi anh duyệt từng mục.
+
 Ngày: 14/12/2026 · Trạng thái: **nháp, chờ anh sửa** · Danh sách mặt: [2026-12-14-than-the-nhieu-mat.md](2026-12-14-than-the-nhieu-mat.md)
 
 **Cách đọc:**
