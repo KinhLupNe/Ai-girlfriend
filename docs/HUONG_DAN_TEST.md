@@ -468,6 +468,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Lym không làm động tác ở mọi câu: hai phản ứng tự phát cách nhau ít nhất 2,5 phút.
 - **Đặt lại vị trí:** Cài đặt → Cửa sổ và hiển thị → **Đặt lại vị trí nhân vật**: nhân vật về giữa khung và lưu luôn. Menu → Chỉnh vị trí → **Mặc định** cũng lưu ngay, không cần bấm Xong.
 - **Nhìn quanh và cử động đầu (theo AIRI):** để chuột đứng yên vài giây: mắt Lym lúc nhìn anh, lúc đưa sang chỗ khác (đổi mỗi 0,8–4,8 giây), đầu xoay theo một phần. Lúc Lym nói thì nhìn anh, đầu gật và nghiêng nhẹ theo câu; im thì đầu chỉ động rất khẽ. **Sai khi:** đầu lắc liên tục như giật, hoặc lúc nói mà đầu đứng im như tượng.
+- **Dáng lắng nghe:** lúc Lym đang làm động tác rảnh (ví dụ uống nước), anh bật mic nói một câu hoặc gõ vào ô chat. **Đúng khi:** Lym dừng động tác, chuyển mượt về dáng đứng trong khoảng nửa giây, quay sang nhìn anh, đầu hơi nghiêng và cúi nhẹ như đang nghe. Anh ngừng gõ khoảng 2,5 giây hoặc Lym bắt đầu trả lời thì đầu thẳng lại. **Sai khi:** Lym vẫn làm tiếp động tác lúc anh đang nói, hoặc giật cục khi dừng.
 - **Muốn thêm động tác rảnh** (ví dụ lắc lư, đổi chân): thả file `.vrma` vào `data\dong-tac\dung-cho\`, mở lại app là tự có trong danh sách.
 - **Sai khi:** động tác cắt ngang giật cục; tay bật về chữ T; nhân vật trôi khỏi khung và không về; câu nào cũng làm động tác; có khách mà vẫn nhảy.
 - **Lưu ý:**

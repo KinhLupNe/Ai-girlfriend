@@ -211,3 +211,15 @@ test('độ "đang nói": lên nhanh (khoảng 0,15 s), xuống chậm (khoảng
   st = m.stepMicroMotion(st, 0.15, false, () => 0.5);
   assert.ok(st.energy > 0.75, `xuống chậm ${st.energy}`);
 });
+
+test('dáng lắng nghe: anh đang nói thì Lym nhìn anh, đầu hơi nghiêng và cúi nhẹ, có giới hạn', async () => {
+  const m = await load();
+  const glance = { yaw: 0.3, pitch: 0.1 };
+  assert.deepEqual(m.lookGoal({ x: 0, y: 0 }, 10, true, { glance, listening: true }), { yaw: 0, pitch: 0 });
+  assert.deepEqual(m.listenOffset(0), { x: 0, y: 0, z: 0 });
+  const full = m.listenOffset(1);
+  assert.ok(full.z > 0.04 && full.z <= 0.1, `nghiêng ${full.z}`);
+  assert.ok(full.x > 0 && full.x <= 0.06, `cúi ${full.x}`);
+  const half = m.listenOffset(0.5);
+  assert.ok(half.z < full.z && half.z > 0);
+});

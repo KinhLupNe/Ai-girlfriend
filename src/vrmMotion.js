@@ -81,7 +81,9 @@ export function lookAngles(nx, ny) {
 
 // Chuột vừa động: theo chuột. Đứng yên quá 3 giây: nhìn quanh (glance), trừ lúc đang nói
 // chuyện thì nhìn anh (camera). Tắt "nhìn theo chuột": luôn nhìn anh.
-export function lookGoal(cursor, secondsSinceMove, enabled, { glance = null, talking = false } = {}) {
+export function lookGoal(cursor, secondsSinceMove, enabled, { glance = null, talking = false, listening = false } = {}) {
+  // Anh đang nói với Lym: Lym nhìn anh (anh chốt 18/12).
+  if (listening) return { yaw: 0, pitch: 0 };
   // enabled: công tắc "nhìn theo chuột". Tắt thì không theo chuột, nhưng vẫn nhìn quanh.
   if (enabled && secondsSinceMove <= LOOK_IDLE_RETURN_S) return lookAngles(cursor?.x, cursor?.y);
   if (talking || !glance) return { yaw: 0, pitch: 0 };
@@ -164,6 +166,13 @@ export function microOffset(state) {
     y: clamp(state.cur.y, -MICRO_MAX, MICRO_MAX),
     z: clamp(state.cur.z, -MICRO_MAX, MICRO_MAX)
   };
+}
+
+// ---- Dáng lắng nghe (anh chốt 18/12): anh nói thì Lym dừng động tác, nhìn anh, đầu hơi
+// nghiêng và cúi nhẹ về phía anh. f: 0..1, tăng giảm mượt ở vrmStage.
+export function listenOffset(f) {
+  const k = clamp(Number(f) || 0, 0, 1);
+  return { x: 0.035 * k, y: 0, z: 0.07 * k };
 }
 
 // ---- Cảm xúc ----

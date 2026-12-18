@@ -20,6 +20,7 @@ import {
   mouthTarget,
   nextBlinkDelay,
   nextGlance,
+  listenOffset,
   nextSaccade,
   normalizeGesture,
   reanchorPositionValues,
@@ -120,6 +121,9 @@ export class VrmStage {
     this.glance = { yaw: 0, pitch: 0, nextAt: 3 };
     this.micro = createMicroMotion();
     this._lastVoiceAt = -Infinity;
+    // Dáng lắng nghe khi anh đang nói hoặc đang gõ.
+    this.listening = false;
+    this._listenF = 0;
     this._tmpEuler = new THREE.Euler();
     this._tmpQuat = new THREE.Quaternion();
 
@@ -457,6 +461,33 @@ export class VrmStage {
     if (this.lipSyncLevel > 0.05) this._lastVoiceAt = this.elapsed;
   }
 
+  setListening(on) {
+    this.listening = Boolean(on);
+  }
+
+  // Anh bắt đầu nói: dừng động tác đang làm, chuyển mượt về dáng đứng chờ.
+  stopMotion(fadeSeconds = 0.4) {
+    const action = this.activeAction;
+    if (!action || !this.vrmaOverrideActive || !this.mixer) return false;
+    const mixer = this.mixer;
+    if (this._activeFinishHandler) mixer.removeEventListener('finished', this._activeFinishHandler);
+    this._activeFinishHandler = null;
+    this.vrmaOverrideActive = false;
+    this.activeAction = null;
+    this.motionLookOff = false;
+    this._applyShrink(1);
+    this.onMotionEnd?.();
+    if (this.idleAction) {
+      this.idleAction.enabled = true;
+      this.idleAction.reset().play();
+      action.crossFadeTo(this.idleAction, fadeSeconds, false);
+      this._stopLater(action, mixer, fadeSeconds);
+    } else {
+      action.stop();
+    }
+    return true;
+  }
+
   // Lym đang nói (có tiếng trong 1,5 giây gần nhất).
   get _talking() {
     return this.elapsed - this._lastVoiceAt < 1.5;
@@ -483,7 +514,8 @@ export class VrmStage {
     }
     const goal = lookGoal(this.cursor, this.elapsed - this.lastCursorMoveAt, this.lookAtEnabled, {
       glance: this.glance,
-      talking: this._talking
+      talking: this._talking,
+      listening: this.listening
     });
     this.look = stepLook(this.look, goal, dt);
     if (this.elapsed >= this.saccade.nextAt) {
@@ -555,9 +587,10 @@ export class VrmStage {
     // Đầu cử động nhẹ: lúc đang làm động tác chỉ giữ 30% để không lệch động tác.
     const micro = microOffset(this.micro);
     const microScale = 0.3 + 0.7 * this._lookShareFactor;
-    let x = this.look.pitch * lookShare + micro.x * microScale;
-    let y = this.look.yaw * lookShare + micro.y * microScale;
-    let z = micro.z * microScale;
+    const listen = listenOffset(this._listenF);
+    let x = this.look.pitch * lookShare + micro.x * microScale + listen.x;
+    let y = this.look.yaw * lookShare + micro.y * microScale + listen.y;
+    let z = micro.z * microScale + listen.z;
     if (this.gesture) {
       const progress = (this.elapsed - this.gesture.start) / this.gesture.duration;
       if (progress >= 1) {
@@ -647,6 +680,7 @@ export class VrmStage {
       }
       this._lookShareFactor += ((this.motionLookOff ? 0 : 1) - this._lookShareFactor) * (1 - Math.exp(-5 * dt));
       this.micro = stepMicroMotion(this.micro, dt, this._talking);
+      this._listenF += ((this.listening ? 1 : 0) - this._listenF) * (1 - Math.exp(-4 * dt));
       this._applyHeadLayer();
       this._updateExpressions(dt);
       this.currentVrm.update(dt);

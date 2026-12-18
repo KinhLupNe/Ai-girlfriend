@@ -81,6 +81,9 @@ const btnExpandBars = document.getElementById('btn-expand-bars');
 const btnAttachScreen = document.getElementById('btn-attach-screen');
 const btnToggleDrawer = document.getElementById('btn-toggle-drawer');
 const chatInput = document.getElementById('chat-input');
+// 2.3k: hẹn tắt dáng lắng nghe (Live, và lúc anh gõ chat).
+let liveListenTimer = null;
+let typingListenTimer = null;
 const btnStopTurn = document.getElementById('btn-stop-turn');
 const btnSend = document.getElementById('btn-send');
 
@@ -244,6 +247,10 @@ const turnManager = new TurnManager({
   api,
   stage,
   onStateChange: (state, meta = {}) => {
+    // 2.3k (anh chốt 18/12): anh đang nói thì Lym dừng động tác, nhìn anh, nghiêng đầu lắng nghe.
+    const heard = state === TURN_STATES.LISTENING || state === TURN_STATES.TRANSCRIBING;
+    if (heard) motionDirector.onUserSpeaking();
+    stage.setListening(heard);
     const busy = state === TURN_STATES.THINKING || state === TURN_STATES.SPEAKING;
     btnStopTurn.classList.toggle('hidden', !busy);
     btnMic.classList.toggle('listening', state === TURN_STATES.LISTENING);
@@ -697,6 +704,11 @@ function handleLiveEvent(evt = {}) {
     return;
   }
   if (evt.type === 'input_transcript' && evt.text) {
+    // Live: anh đang nói thì Lym dừng động tác và lắng nghe.
+    motionDirector.onUserSpeaking();
+    stage.setListening(true);
+    clearTimeout(liveListenTimer);
+    liveListenTimer = setTimeout(() => stage.setListening(false), 1500);
     api.pushHudEvent({ type: 'user', text: evt.text });
     // Mắt bật, hoặc anh bảo "nhìn màn hình", "em nhìn đây"…: gửi ảnh cho câu này.
     // 2.3h: Duplex có luồng màn hình riêng, chỉ Live gửi ảnh theo câu.
@@ -1011,6 +1023,15 @@ async function sendUserMessage() {
 }
 
 btnSend.addEventListener('click', sendUserMessage);
+// 2.3k: anh đang gõ chat thì Lym cũng dừng động tác và lắng nghe (tắt sau 2,5 giây không gõ).
+chatInput.addEventListener('input', () => {
+  if (!chatInput.value.trim()) return;
+  motionDirector.onUserSpeaking();
+  stage.setListening(true);
+  clearTimeout(typingListenTimer);
+  typingListenTimer = setTimeout(() => stage.setListening(false), 2500);
+});
+
 chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();

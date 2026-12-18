@@ -55,6 +55,7 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     const src = source ? { slot, repeat: 1, ...source } : slotSource(slot, slotsOf(), Math.random(), localFiles);
     if (!src || !stage.currentVrm || state.loading) return false;
     const key = src.path || (src.local ? `local:${src.local}` : src.builtin);
+    const token = state.playToken || 0;
     state.loading = true;
     try {
       // Clip đã dựng cho model này thì khỏi đọc lại file (bài nhảy vài MB).
@@ -63,6 +64,8 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
         : await api.readMotion(
             src.path ? { slot, path: src.path } : src.local ? { slot, local: src.local } : { slot, builtin: src.builtin }
           );
+      // Anh bắt đầu nói trong lúc đang đọc file: bỏ động tác này.
+      if (!preview && (state.playToken || 0) !== token) return false;
       const def = SLOTS[slot] || {};
       const seconds = await stage.playMotion(bytes, { key, repeat: src.repeat, fadeOut: def.fadeOut, shrink: def.shrink });
       if (!preview) markPlayed(state, slot, now(), seconds * 1000);
@@ -108,6 +111,15 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     state.lastActivityAt = now();
   }
 
+  // Anh bắt đầu nói hoặc gõ (anh chốt 18/12): dừng động tác đang làm (kể cả đang đọc file),
+  // về dáng đứng, và vòng rảnh đếm lại từ đầu.
+  function onUserSpeaking() {
+    state.lastActivityAt = now();
+    state.stillSince = null;
+    state.playToken = (state.playToken || 0) + 1;
+    stage.stopMotion?.(0.4);
+  }
+
   // Vòng rảnh: gọi mỗi giây. Đứng yên 5–10 giây rồi làm một động tác rảnh ngẫu nhiên.
   function tickIdle() {
     if (!enabled() || !stage.currentVrm || state.loading) return false;
@@ -124,5 +136,5 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     await refreshLocal();
     return play(slot, { preview: true });
   };
-  return { onTurn, onLiveMotion, noteActivity, tickIdle, play, preview, state };
+  return { onTurn, onLiveMotion, noteActivity, onUserSpeaking, tickIdle, play, preview, state };
 }
