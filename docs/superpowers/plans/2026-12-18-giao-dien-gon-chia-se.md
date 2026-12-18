@@ -1,6 +1,6 @@
 # 2.3i: Giao diện gọn, Cài đặt phân cấp lại, chia sẻ cấu hình
 
-> Trạng thái: 🔄 **anh đã duyệt 18/12** (giữ LIVE và DUPLEX là hai nút riêng vì hai chế độ xử lý khác nhau), đang làm. Anh đề xuất ngày 18/12/2026. Bản này gộp thiết kế và kế hoạch vào một file cho gọn, để tiết kiệm lượt Claude.
+> Trạng thái: ✅ **code xong 18/12**, chờ anh thử ([báo cáo](../../bao-cao/2026-12-18-2.3i-giao-dien-gon.md)). Anh duyệt 18/12, giữ LIVE và DUPLEX là hai nút riêng vì hai chế độ xử lý khác nhau. Anh đề xuất ngày 18/12/2026. Bản này gộp thiết kế và kế hoạch vào một file cho gọn, để tiết kiệm lượt Claude.
 > Nền: `main` sau khi merge `feat/live-duplex` (18/12, chưa push). Nhánh làm: `feat/giao-dien-gon`.
 
 ## Vì sao

@@ -367,6 +367,26 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** nhân vật bị game che mãi; game bị mất tiêu điểm mỗi lúc.
 - **Lưu ý:** game chạy **toàn màn hình độc quyền** (Minecraft bấm F11) thì Windows giao hẳn màn hình cho game, không cửa sổ thường nào nổi lên được (Steam, Discord hiện được là vì chèn thẳng vào game). Muốn nhân vật hiện thì chơi ở chế độ cửa sổ, hoặc dùng mod cửa sổ không viền (borderless) cho Minecraft.
 
+### 2.17 Giao diện gọn, Cài đặt mới, chia sẻ cấu hình (2.3i)
+
+- **Để làm gì:** thanh nổi gọn hơn, Cài đặt dễ tìm hơn, và anh xuất được một file cấu hình (có API key, có tính cách Lym, không có ký ức) để đưa người khác.
+- **Làm:** tắt hẳn app rồi mở lại.
+  1. Nhìn thanh nổi trên đầu nhân vật. Bấm nút ba gạch (menu).
+  2. Trong menu, bật rồi tắt **Ghim trên cùng**, **Nhìn theo chuột**, **Mờ khi rê chuột**. Bấm **Xem game cùng nhau**, rồi mở menu bấm lần nữa để tắt.
+  3. Bấm **Chỉnh vị trí và kích thước**, rồi bấm Xong. Mở menu, bấm **Cài đặt…**.
+  4. Trong Cài đặt, bấm lần lượt từng mục ở thanh bên. Bấm thẻ **Nghe (micro)** ở Tổng quan.
+  5. Vào **Sao lưu và chia sẻ**, bấm **Xuất file cấu hình**, lưu ra Desktop.
+  6. Bấm **Nhập file cấu hình**, chọn đúng file vừa xuất. Đọc hộp xác nhận rồi bấm **Nhập**.
+- **Đúng khi:**
+  - Bước 1: thanh trên chỉ còn 7 nút: chấm xanh kéo, LIVE, DUPLEX, loa, menu, thu gọn, đóng. Menu có hai nhóm Nhân vật và Cửa sổ, không còn emoji, đầu menu ghi tên nhân vật (Lym), không ghi tên file VRM.
+  - Bước 2: công tắc gạt đổi màu theo đúng trạng thái; ghim và nhìn chuột có tác dụng thật. Lúc đang xem game, **nút menu sáng màu**, và Lym bình luận màn hình như cũ.
+  - Bước 3: khung chỉnh model hiện ra như cũ; Cài đặt mở được.
+  - Bước 4: thanh bên chia 5 nhóm: Kết nối, Lym, Trò chuyện, Khả năng, Hệ thống. Key Gemini, key nhận giọng nói, tài khoản Fish và MiniMax đều nằm ở **Key và dịch vụ AI**. **Chủ động bắt chuyện** và **Cửa sổ và hiển thị** có mục riêng. Đổi một ô bất kỳ rồi Lưu, đóng mở lại Cài đặt thì ô vẫn giữ giá trị mới.
+  - Bước 5: có file `lym-cau-hinh.json`.
+  - Bước 6: hộp xác nhận ghi tên nhân vật, model chat, tên các dịch vụ có key (không hiện key). Nếu anh dùng địa chỉ dịch vụ khác mặc định (ví dụ không phải OpenRouter), hộp ghi thêm dòng "Chú ý…" kèm địa chỉ đó. Nhập xong có thêm một nhân vật **Lym mới** đang được dùng, và Cài đặt → Nhân vật hiện đúng nhân vật này; nhân vật cũ, ký ức và chat của anh còn nguyên; mic, model VRM, phím tắt mic, ghim trên cùng và công tắc lệnh máy tính trên máy vẫn như trước.
+- **Sai khi:** bấm một mục trong menu mà không có tác dụng; một ô Cài đặt trống hoặc mất giá trị sau khi Lưu; file xuất có đoạn chat hay ký ức; nhập xong mất nhân vật cũ hoặc đổi mic, đổi model VRM.
+- **Lưu ý:** file xuất **có API key thật** của anh. Thử xong thì xoá file trên Desktop. Nhân vật "Lym" vừa nhập để thử có thể xoá trong Cài đặt → Nhân vật.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
