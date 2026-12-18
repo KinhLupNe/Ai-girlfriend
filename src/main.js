@@ -10,6 +10,7 @@ import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
 import { showsOnHud } from './hud/hudPolicy.js';
 import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
+import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED } from './voice/duplexUi.js';
 
 const api = window.lymAPI;
 
@@ -21,6 +22,8 @@ const stage = new VrmStage(canvas);
 const topBar = document.getElementById('top-bar');
 const dragHandle = document.getElementById('drag-handle');
 const btnLiveMode = document.getElementById('btn-live-mode');
+// 2.3h: nút DUPLEX riêng (Live Duplex, song công).
+const btnDuplexMode = document.getElementById('btn-duplex-mode');
 const btnGameWatch = document.getElementById('btn-game-watch');
 const btnTts = document.getElementById('btn-tts');
 const iconTtsOn = document.getElementById('icon-tts-on');
@@ -95,6 +98,9 @@ let vadMutedTemporarily = true;
 let isChatWindowOpen = false;
 let isLiveModeActive = false;
 let isLiveConnecting = false;
+// 2.3h: phiên đang bật là Live thường hay Live Duplex. isLiveModeActive đúng cho cả hai.
+let liveKind = 'live';
+const duplexDropped = new Set();
 let liveMicMuted = false;
 let liveVadSpeaking = false;
 let liveTurnSeq = 0;
@@ -294,7 +300,8 @@ const turnManager = new TurnManager({
 });
 
 function isLiveHybridVoice() {
-  return isHybridMode(config.liveOutputVoiceMode);
+  // Duplex dùng giọng gốc của model (song công), không đọc lại bằng giọng khác.
+  return liveKind !== 'duplex' && isHybridMode(config.liveOutputVoiceMode);
 }
 
 const liveTtsQueue = new AudioQueue({
@@ -342,7 +349,7 @@ const liveAudioClient = new LiveAudioClient({
     liveVadSpeaking = Boolean(speaking);
     if (isLiveModeActive) {
       syncMicUi();
-      if (speaking && liveScreenGate.onSpeechStart({ eyeOn })) sendLiveScreenFrame();
+      if (liveKind === 'live' && speaking && liveScreenGate.onSpeechStart({ eyeOn })) sendLiveScreenFrame();
     }
   },
   onError: (msg) => {
@@ -352,9 +359,20 @@ const liveAudioClient = new LiveAudioClient({
 });
 
 function syncLiveButtonUi() {
+  if (btnDuplexMode) {
+    const on = liveKind === 'duplex';
+    btnDuplexMode.classList.toggle('live-active', on && isLiveModeActive);
+    btnDuplexMode.classList.toggle('live-connecting', on && isLiveConnecting);
+    btnDuplexMode.title = on && isLiveConnecting
+      ? 'Đang kết nối Live Duplex...'
+      : on && isLiveModeActive
+        ? 'Đang bật Live Duplex — bấm để tắt'
+        : 'Bật Live Duplex: em vừa nghe, vừa xem, vừa nói (gói miễn phí 5 phiên/ngày)';
+  }
   if (!btnLiveMode) return;
-  btnLiveMode.classList.toggle('live-active', isLiveModeActive);
-  btnLiveMode.classList.toggle('live-connecting', isLiveConnecting);
+  const liveOn = liveKind === 'live';
+  btnLiveMode.classList.toggle('live-active', liveOn && isLiveModeActive);
+  btnLiveMode.classList.toggle('live-connecting', liveOn && isLiveConnecting);
   btnLiveMode.title = isLiveConnecting
     ? 'Đang kết nối Gemini 3.8 Live...'
     : isLiveModeActive
@@ -378,6 +396,12 @@ async function sendLiveScreenFrame() {
 }
 
 async function sendToLiveSession(text, attachScreen = false) {
+  // 2.3h: Duplex không nhận chữ gõ (Google không nhận chữ giữa phiên song công).
+  if (liveKind === 'duplex') {
+    showBubble(DUPLEX_TYPED_BLOCKED, 'Live Duplex');
+    scheduleBubbleFade(5000);
+    return;
+  }
   const promptText = String(text || '').trim() || 'Nhìn màn hình giúp anh xem sao.';
   const withScreen = shouldAttachScreen({ eyeOn, text: promptText, attachScreen });
   api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen: withScreen } });
@@ -392,13 +416,20 @@ async function sendToLiveSession(text, attachScreen = false) {
   }
 }
 
-async function enterLiveMode() {
-  if (isLiveConnecting || isLiveModeActive) return;
-  if (typeof api.liveConnect !== 'function') {
+async function enterLiveMode(kind = 'live') {
+  if (isLiveConnecting) return;
+  // Chỉ một phiên một lúc: đang bật cái kia thì tắt trước.
+  if (isLiveModeActive) {
+    if (liveKind === kind) return;
+    await exitLiveMode('');
+  }
+  const duplex = kind === 'duplex';
+  if (typeof (duplex ? api.duplexConnect : api.liveConnect) !== 'function') {
     showBubble('Cần đóng và mở lại app Lym Companion để nạp backend Live Mode mới.', 'Live');
     scheduleBubbleFade(6000);
     return;
   }
+  liveKind = duplex ? 'duplex' : 'live';
   isLiveConnecting = true;
   syncLiveButtonUi();
 
@@ -407,7 +438,7 @@ async function enterLiveMode() {
 
   let res;
   try {
-    res = await api.liveConnect();
+    res = await (duplex ? api.duplexConnect() : api.liveConnect());
   } catch (err) {
     res = { ok: false, error: err?.message || 'Không kết nối được Gemini 3.8 Live.' };
   }
@@ -415,6 +446,7 @@ async function enterLiveMode() {
     isLiveConnecting = false;
     isLiveModeActive = false;
     syncLiveButtonUi();
+    liveKind = 'live';
     await applyRuntimeConfig(config, false);
     showBubble(res?.error || 'Không kết nối được Gemini 3.8 Live.', 'Live');
     scheduleBubbleFade(7000);
@@ -426,17 +458,29 @@ async function enterLiveMode() {
   resetLiveTtsTurn();
   liveTtsQueue.setTtsEnabled(config.ttsEnabled !== false);
   liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? config.liveOutputVoiceMode : '');
-  await liveAudioClient.startMic(config.micDeviceId || '', {
-    vadGateEnabled: config.liveVadGateEnabled !== false,
-    vadSensitivity: config.vadSensitivity ?? 0.55,
-    vadSilenceMs: config.vadSilenceMs ?? 750
-  });
+  // Duplex: mic gửi mọi khung qua kênh riêng (không cổng VAD), hàng chờ phát nông.
+  liveAudioClient.setPlaybackMode(duplex ? 'duplex' : 'live');
+  duplexDropped.clear();
+  await liveAudioClient.startMic(
+    config.micDeviceId || '',
+    duplex
+      ? { vadGateEnabled: false, sendAudio: (b64) => api.duplexSendAudio(b64) }
+      : {
+          vadGateEnabled: config.liveVadGateEnabled !== false,
+          vadSensitivity: config.vadSensitivity ?? 0.55,
+          vadSilenceMs: config.vadSilenceMs ?? 750
+        }
+  );
   isLiveConnecting = false;
   isLiveModeActive = true;
   syncLiveButtonUi();
   syncMicUi();
-  const voiceNotice = liveVoiceNotice(config.liveOutputVoiceMode);
-  showBubble(voiceNotice, 'Live Mode');
+  if (duplex) {
+    api.duplexScreen?.(eyeOn);
+    showBubble(duplexNotice(eyeOn), 'Live Duplex');
+  } else {
+    showBubble(liveVoiceNotice(config.liveOutputVoiceMode), 'Live Mode');
+  }
   scheduleBubbleFade(4500);
 }
 
@@ -447,7 +491,14 @@ async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình
   liveVadSpeaking = false;
   stopLiveOutputPlayback();
   liveAudioClient.destroy();
-  await api.liveDisconnect().catch(() => {});
+  liveAudioClient.setPlaybackMode('live');
+  const wasDuplex = liveKind === 'duplex';
+  liveKind = 'live';
+  try {
+    await (wasDuplex ? api.duplexDisconnect?.() : api.liveDisconnect());
+  } catch {
+    // đã ngắt hoặc chưa nối
+  }
   btnStopTurn.classList.add('hidden');
   syncLiveButtonUi();
   await applyRuntimeConfig(config, false);
@@ -458,15 +509,38 @@ async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình
 }
 
 btnLiveMode?.addEventListener('click', () => {
-  if (isLiveModeActive || isLiveConnecting) {
+  if ((isLiveModeActive || isLiveConnecting) && liveKind === 'live') {
     exitLiveMode();
   } else {
-    enterLiveMode();
+    enterLiveMode('live');
   }
 });
 
+btnDuplexMode?.addEventListener('click', () => {
+  if ((isLiveModeActive || isLiveConnecting) && liveKind === 'duplex') {
+    exitLiveMode();
+  } else {
+    enterLiveMode('duplex');
+  }
+});
+
+// Sự kiện của Live và Duplex đi cùng một đường; chỉ nhận của phiên đang bật.
 api.onLiveEvent?.((evt = {}) => {
+  if (liveKind === 'live') handleLiveEvent(evt);
+});
+api.onDuplexEvent?.((evt = {}) => {
+  if (liveKind === 'duplex') handleLiveEvent(evt);
+});
+
+function handleLiveEvent(evt = {}) {
   if (!evt || typeof evt !== 'object') return;
+  // 2.3h: anh chen thật (từ 3 từ) lúc Lym đang phát: bỏ phần tiếng còn chờ.
+  if (evt.type === 'duplex_user_words') {
+    if (shouldDropForBargeIn({ playing: liveAudioClient.isSpeaking, words: evt.words, id: evt.id, dropped: duplexDropped })) {
+      liveAudioClient.dropPending();
+    }
+    return;
+  }
   if (evt.type === 'audio' && evt.base64) {
     if (isLiveModeActive && config.ttsEnabled !== false && !isLiveHybridVoice()) {
       liveAudioClient.enqueuePcm24k(evt.base64);
@@ -485,11 +559,11 @@ api.onLiveEvent?.((evt = {}) => {
   if (evt.type === 'input_transcript' && evt.text) {
     api.pushHudEvent({ type: 'user', text: evt.text });
     // Mắt bật, hoặc anh bảo "nhìn màn hình", "em nhìn đây"…: gửi ảnh cho câu này.
-    if (isLiveModeActive && liveScreenGate.onTranscript(evt.text, { eyeOn })) sendLiveScreenFrame();
+    if (isLiveModeActive && liveKind === 'live' && liveScreenGate.onTranscript(evt.text, { eyeOn })) sendLiveScreenFrame();
     return;
   }
   if (evt.type === 'output_transcript' && evt.text) {
-    const badge = `${config.badgePrefix || 'Gatebox'} · Live`;
+    const badge = `${config.badgePrefix || 'Gatebox'} · ${liveKind === 'duplex' ? 'Duplex' : 'Live'}`;
     api.pushHudEvent({ type: 'reply', text: evt.text });
     api.pushChatLive({
       type: 'stream',
@@ -561,6 +635,9 @@ api.onLiveEvent?.((evt = {}) => {
     } else if (evt.status === 'connected') {
       isLiveConnecting = false;
       syncLiveButtonUi();
+    } else if (evt.status === 'error' && isLiveModeActive && liveKind === 'duplex') {
+      // Phiên Duplex lỗi thì đã đóng: tắt hẳn, báo lời dễ hiểu (vd. hết 5 phiên/ngày).
+      exitLiveMode(evt.error || 'Live Duplex mất kết nối.');
     } else if (evt.status === 'error' && isLiveModeActive) {
       showBubble(`Lỗi Live Mode: ${evt.error || 'Mất kết nối'}`, 'Live');
       scheduleBubbleFade(6000);
@@ -568,7 +645,7 @@ api.onLiveEvent?.((evt = {}) => {
       exitLiveMode(evt.reason ? `Live đã ngắt (${evt.reason}), quay về Standard.` : '');
     }
   }
-});
+}
 
 api.onChatExternalSend(async (payload = {}) => {
   // 2.2L: Live saw him hand Lym to someone; main ended Live and sends the line back here.
@@ -805,6 +882,8 @@ btnAttachScreen.addEventListener('click', () => {
   eyeOn = !eyeOn;
   turnManager.setAlwaysAttachScreen(eyeOn);
   syncEyeUi();
+  // 2.3h: đang Duplex thì con mắt bật/tắt luồng hình liên tục.
+  if (isLiveModeActive && liveKind === 'duplex') api.duplexScreen?.(eyeOn);
   showBubble(
     eyeOn
       ? 'Bật xem màn hình rồi nha, anh nói gì em cũng nhìn màn hình cùng anh.'

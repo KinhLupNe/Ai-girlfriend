@@ -170,6 +170,14 @@ contextBridge.exposeInMainWorld('lymAPI', {
   liveSendAudio: (base64Pcm16k) => ipcRenderer.send('live:send-audio', base64Pcm16k),
   liveSendAudioStreamEnd: () => ipcRenderer.send('live:audio-stream-end'),
   onLiveEvent: (handler) => subscribe('live:event', handler),
+  // 2.3h Live Duplex (nút DUPLEX riêng).
+  duplexConnect: () => ipcRenderer.invoke('duplex:connect'),
+  duplexDisconnect: () => ipcRenderer.invoke('duplex:disconnect'),
+  duplexStatus: () => ipcRenderer.invoke('duplex:status'),
+  duplexSendAudio: (base64Pcm16k) => ipcRenderer.send('duplex:send-audio', base64Pcm16k),
+  duplexScreen: (on) => ipcRenderer.invoke('duplex:screen', Boolean(on)),
+  duplexVoices: () => ipcRenderer.invoke('duplex:voices'),
+  onDuplexEvent: (handler) => subscribe('duplex:event', handler),
 
   // Who is listening and "Người thân" (2.2L)
   audienceGet: () => ipcRenderer.invoke('audience:get'),

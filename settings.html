@@ -921,6 +921,44 @@
                 </div>
               </details>
             </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Live Duplex (nút DUPLEX)</h2>
+              </div>
+              <p class="hint">Song công: em vừa nghe, vừa xem màn hình (khi bật con mắt), vừa nói. Anh "ừ, ờ" thì em nói tiếp, anh chen thật thì em dừng. Gói miễn phí: 5 phiên/ngày, 1 phiên cùng lúc. Chưa làm được việc trên máy (nhạc, web, tin nhắn): việc đó anh dùng nút LIVE.</p>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Giọng Duplex (tiếng Việt)</span>
+                  <input id="cfg-duplex-voice" list="duplex-voice-list" placeholder="vi-vn-assistant-8" />
+                  <datalist id="duplex-voice-list">
+                    <option value="vi-vn-assistant-8">Nữ 24 tuổi, giọng trò chuyện (mặc định)</option>
+                    <option value="vi-vn-csagent-4">Nữ 24 tuổi</option>
+                    <option value="vi-vn-tutor-5">Nữ 22 tuổi</option>
+                    <option value="vi-vn-tutor-8">Nữ 22 tuổi</option>
+                  </datalist>
+                </label>
+                <label class="field">
+                  <span>Mức suy nghĩ</span>
+                  <select id="cfg-duplex-thinking">
+                    <option value="low">Thấp (nhanh — khuyên dùng)</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="high">Cao</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                <span>Nhịp gửi màn hình khi bật con mắt</span>
+                <select id="cfg-duplex-frame">
+                  <option value="1000">1 khung/giây (thấy nhanh hơn)</option>
+                  <option value="2000">1 khung/2 giây (đỡ tốn hơn nếu dùng gói trả phí)</option>
+                </select>
+              </label>
+              <div class="action-row">
+                <button type="button" id="btn-duplex-voices" class="btn-secondary">↻ Tải danh sách giọng tiếng Việt</button>
+                <span id="status-duplex-voices" class="status-text"></span>
+              </div>
+            </div>
           </section>
 
           <!-- NHÂN VẬT -->

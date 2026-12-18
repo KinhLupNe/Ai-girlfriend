@@ -616,6 +616,10 @@ function populateForm(cfg) {
   // Live Mode
   $('cfg-live-model').value = config.liveModel || 'gemini-3.8-live';
   $('cfg-live-voice').value = config.liveVoice || 'Aoede';
+  // 2.3h Live Duplex
+  $('cfg-duplex-voice').value = config.liveDuplexVoice || 'vi-vn-assistant-8';
+  $('cfg-duplex-thinking').value = config.liveDuplexThinking || 'low';
+  $('cfg-duplex-frame').value = String(config.liveDuplexFrameMs || 1000);
   $('cfg-live-output-voice-mode').value = config.liveOutputVoiceMode || 'native';
   $('cfg-live-thinking-level').value = config.liveThinkingLevel || 'low';
   $('cfg-live-api-key').value = config.liveApiKey || '';
@@ -1053,6 +1057,9 @@ function gatherForm() {
 
     liveModel: $('cfg-live-model').value || 'gemini-3.8-live',
     liveVoice: $('cfg-live-voice').value || 'Aoede',
+    liveDuplexVoice: $('cfg-duplex-voice').value.trim() || 'vi-vn-assistant-8',
+    liveDuplexThinking: $('cfg-duplex-thinking').value || 'low',
+    liveDuplexFrameMs: Number($('cfg-duplex-frame').value) || 1000,
     liveOutputVoiceMode: $('cfg-live-output-voice-mode').value || 'native',
     liveThinkingLevel: $('cfg-live-thinking-level').value || 'low',
     liveApiKey: $('cfg-live-api-key').value.trim(),
@@ -1470,6 +1477,27 @@ $('btn-test-tts-provider').addEventListener('click', () =>
 );
 $('btn-test-fish').addEventListener('click', () => runTtsTest($('status-test-fish'), { ttsProvider: 'fish' }));
 $('btn-test-tts').addEventListener('click', () => runTtsTest($('tts-test-status')));
+
+// 2.3h: tải 40 giọng tiếng Việt từ Google (gọi REST thường, không mở phiên Duplex).
+$('btn-duplex-voices')?.addEventListener('click', async () => {
+  const status = $('status-duplex-voices');
+  status.textContent = 'Đang tải…';
+  try {
+    const res = await api.duplexVoices?.();
+    if (!res?.ok) throw new Error(res?.error || 'Không tải được');
+    const list = $('duplex-voice-list');
+    list.innerHTML = '';
+    for (const v of res.voices) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.label;
+      list.appendChild(opt);
+    }
+    status.textContent = `${res.voices.length} giọng. Bấm vào ô giọng để chọn.`;
+  } catch (err) {
+    status.textContent = `Lỗi: ${err?.message || err}`;
+  }
+});
 
 $('cfg-live-model')?.addEventListener('change', () => {
   $('live-thinking-row')?.classList.toggle(

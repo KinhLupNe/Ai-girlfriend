@@ -48,6 +48,19 @@ const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
 const liveService = require('./services/liveService.cjs');
+// 2.3h Live Duplex (nút DUPLEX riêng): cùng giao diện với liveService.
+const duplexService = require('./services/liveDuplexService.cjs');
+
+// Ngắt cả Live lẫn Duplex (chỉ một cái chạy một lúc).
+function disconnectAnyLive(opts) {
+  const a = liveService.disconnect(opts).catch(() => {});
+  const b = duplexService.disconnect(opts).catch(() => {});
+  return Promise.all([a, b]);
+}
+
+function anyLiveConnected() {
+  return liveService.getStatus().status !== 'disconnected' || duplexService.getStatus().status !== 'disconnected';
+}
 const voiceDirection = require('./services/voiceDirection.cjs');
 const operaBridgeService = require('./services/operaBridgeService.cjs');
 const toolRegistry = require('./services/toolRegistry.cjs');
@@ -558,8 +571,8 @@ function noteAudience(prev, next) {
     if (next.mode !== 'solo' && (!hudWindow || hudWindow.isDestroyed())) createHudWindow();
     broadcastToWindows('audience:changed', next);
     telemetry.recordEvent('audience', `người nghe: ${prev?.mode || '?'} → ${next.mode}`, 'info');
-    if (next.mode !== 'solo' && liveService.getStatus().status !== 'disconnected') {
-      liveService.disconnect({ keepResume: false }).catch(() => {});
+    if (next.mode !== 'solo' && anyLiveConnected()) {
+      disconnectAnyLive({ keepResume: false });
     }
   }
   if (next.mode === 'solo' && pendingOwnerNotice) {
@@ -683,7 +696,7 @@ function guestTurnContext(aud) {
 // switch, and send the same line through the guarded chat path.
 async function handleLiveAudienceSwitch(evt = {}) {
   try {
-    await liveService.disconnect({ keepResume: false });
+    await disconnectAnyLive({ keepResume: false });
     const store = getAudienceStore();
     const prev = store.get();
     noteAudience(prev, store.apply({ type: 'switch', personId: evt.personId || null }, { ownerLikePresent: true }));
@@ -1636,7 +1649,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('characters:switch', (_event, id) => {
     abortTurn();
-    liveService.disconnect().catch(() => {});
+    disconnectAnyLive();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('chat:external-interrupt');
     }
@@ -1654,7 +1667,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('conversations:create', (_event, payload = {}) => {
     abortTurn();
-    liveService.disconnect().catch(() => {});
+    disconnectAnyLive();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('chat:external-interrupt');
     }
@@ -1667,7 +1680,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('conversations:select', (_event, payload = {}) => {
     abortTurn();
-    liveService.disconnect().catch(() => {});
+    disconnectAnyLive();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('chat:external-interrupt');
     }
@@ -2775,10 +2788,10 @@ function registerIpcHandlers() {
     return usageTracker.getSummary(loadConfig());
   });
 
-  // Live Mode (Gemini 3.8 Live)
-  liveService.configureCallbacks({
+  // Live Mode (Gemini 3.8 Live) và Live Duplex (2.3h): cùng callback, khác kênh sự kiện.
+  const makeLiveCallbacks = (channel) => ({
     onEvent: (evt) => {
-      broadcastToWindows('live:event', evt);
+      broadcastToWindows(channel, evt);
       if (evt?.type === 'support_card') showSupportCard();
       // He spoke in Live: it counts as answering Lym's proactive message.
       if (evt?.type === 'user_turn') noteUserTurn();
@@ -2827,13 +2840,67 @@ function registerIpcHandlers() {
       maybeRunBackgroundConsolidation(charId, convId);
     }
   });
+  liveService.configureCallbacks(makeLiveCallbacks('live:event'));
+  duplexService.configureCallbacks({
+    ...makeLiveCallbacks('duplex:event'),
+    // Luồng màn hình khi bật con mắt (cạnh dài 1280 px, JPEG 80).
+    captureFrame: () => screenService.captureForStream(loadConfig().visionSourceId || '')
+  });
 
   ipcMain.handle('live:connect', async () => {
     const cfg = loadEffectiveConfig();
     // 2.2L (design 14): Live says things before any check, so not with guests.
     const blocked = audienceState.liveConnectBlock(tickAudience(cfg));
     if (blocked) return blocked;
+    await duplexService.disconnect({ silent: true }).catch(() => {});
     return liveService.connect(cfg);
+  });
+
+  // ---- 2.3h Live Duplex ----
+  ipcMain.handle('duplex:connect', async () => {
+    const cfg = loadEffectiveConfig();
+    // Như Live: không mở khi có khách (2.2L).
+    const blocked = audienceState.liveConnectBlock(tickAudience(cfg));
+    if (blocked) return blocked;
+    await liveService.disconnect({ silent: true }).catch(() => {});
+    return duplexService.connect(cfg);
+  });
+  ipcMain.handle('duplex:disconnect', async () => duplexService.disconnect());
+  ipcMain.handle('duplex:status', () => duplexService.getStatus());
+  ipcMain.on('duplex:send-audio', (_event, base64Pcm16k) => {
+    duplexService.sendAudio(base64Pcm16k);
+  });
+  // Con mắt bật/tắt: bật/tắt luồng hình. Có khách thì không gửi màn hình (màn hình là của anh).
+  ipcMain.handle('duplex:screen', (_event, on) => {
+    const restricted = tickAudience(loadEffectiveConfig()).mode !== 'solo';
+    return duplexService.setScreenStreaming(Boolean(on) && !restricted);
+  });
+  // 40 giọng tiếng Việt cho Cài đặt (gọi REST thường, không mở phiên).
+  ipcMain.handle('duplex:voices', async () => {
+    try {
+      const key = liveService.resolveLiveApiKey(loadEffectiveConfig());
+      if (!key) return { ok: false, error: 'Chưa có key Gemini' };
+      const voices = [];
+      let token = '';
+      for (let i = 0; i < 5; i += 1) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/voices?type=prebuilt&pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`;
+        const res = await fetch(url, { headers: { 'x-goog-api-key': key } });
+        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+        const json = await res.json();
+        voices.push(...(json.voices || []));
+        token = json.next_page_token;
+        if (!token) break;
+      }
+      const vi = voices
+        .filter((v) => /^vi/i.test(v.language_code || ''))
+        .map((v) => ({
+          id: v.id,
+          label: `${v.gender === 'female' ? 'Nữ' : v.gender === 'male' ? 'Nam' : ''} · giọng ${v.pitch || '?'} · ${String(v.description || '').slice(0, 60)}`
+        }));
+      return { ok: true, voices: vi };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
   });
 
   // ---- Listener state and "Người thân" (2.2L) ----
@@ -3010,7 +3077,7 @@ if (!gotLock) {
 }
 
 app.on('before-quit', () => {
-  liveService.disconnect({ silent: true }).catch(() => {});
+  disconnectAnyLive({ silent: true });
   operaBridgeService.stopBridge();
   vieneuService.stop();
   // 2.3f: memory jobs still waiting for her voice start now (review finding 5).
