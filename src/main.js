@@ -9,7 +9,7 @@ import { ScreenWatcher } from './vision/screenWatcher.js';
 import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
 import { showsOnHud } from './hud/hudPolicy.js';
-import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
+import { createLiveScreenGate, decideTypedScreen } from './vision/screenAttachPolicy.js';
 
 const api = window.lymAPI;
 
@@ -87,10 +87,13 @@ let isBubbleHovered = false;
 let isTransformMode = false;
 let canvasDragMode = null;
 let canvasLastMouse = { x: 0, y: 0 };
-// Con mắt (10/12/2026): bật thì câu nào anh nói hay gõ cũng kèm ảnh màn hình,
-// cả chế độ thường lẫn Live, tới khi anh bấm tắt.
+// Con mắt (2.3g, 18/12/2026): bật thì Lym tự quyết câu nào nói về thứ trên màn
+// hình mới xem (Decision 1), cả chế độ thường lẫn Live, tới khi anh bấm tắt.
 let eyeOn = false;
-const liveScreenGate = createLiveScreenGate();
+const screenDecisionOn = () => config?.screenDecisionEnabled !== false;
+const liveScreenGate = createLiveScreenGate({ selfDecide: screenDecisionOn });
+// Ảnh chụp sẵn lúc anh bắt đầu nói (Live, mắt bật): gửi nếu Decision nói có.
+let livePrefetch = null;
 let vadMutedTemporarily = true;
 let isChatWindowOpen = false;
 let isLiveModeActive = false;
@@ -343,6 +346,7 @@ const liveAudioClient = new LiveAudioClient({
     if (isLiveModeActive) {
       syncMicUi();
       if (speaking && liveScreenGate.onSpeechStart({ eyeOn })) sendLiveScreenFrame();
+      else if (speaking && liveScreenGate.wantsPrefetch({ eyeOn })) prefetchLiveScreen();
     }
   },
   onError: (msg) => {
@@ -362,11 +366,30 @@ function syncLiveButtonUi() {
       : 'Bật chế độ Live Mode (Gemini 3.8 Live thời gian thực)';
 }
 
+// 2.3g: chụp sẵn khi anh bắt đầu nói, để lúc Decision nói có thì gửi ngay.
+async function prefetchLiveScreen() {
+  if (!isLiveModeActive || !api.captureScreenOnce) return;
+  const seq = liveScreenGate.seq();
+  try {
+    const shot = await api.captureScreenOnce(config.visionSourceId || '');
+    if (shot?.ok && shot.base64) livePrefetch = { seq, at: Date.now(), shot };
+  } catch {
+    livePrefetch = null;
+  }
+}
+
+function takePrefetch() {
+  const p = livePrefetch;
+  livePrefetch = null;
+  if (p && p.seq === liveScreenGate.seq() && Date.now() - p.at < 8000) return p.shot;
+  return null;
+}
+
 // Chụp một ảnh màn hình gửi vào phiên Live (Lym thấy nó cùng câu anh đang nói).
 async function sendLiveScreenFrame() {
   if (!isLiveModeActive || !api.captureScreenOnce || !api.liveSendVideo) return false;
   try {
-    const shot = await api.captureScreenOnce(config.visionSourceId || '');
+    const shot = takePrefetch() || (await api.captureScreenOnce(config.visionSourceId || ''));
     if (shot?.ok && shot.base64 && isLiveModeActive) {
       await api.liveSendVideo(shot.base64);
       return true;
@@ -379,7 +402,14 @@ async function sendLiveScreenFrame() {
 
 async function sendToLiveSession(text, attachScreen = false) {
   const promptText = String(text || '').trim() || 'Nhìn màn hình giúp anh xem sao.';
-  const withScreen = shouldAttachScreen({ eyeOn, text: promptText, attachScreen });
+  // 2.3g: mắt bật thì hỏi Decision (tối đa 1,2 giây) trước khi gửi câu.
+  const withScreen = await decideTypedScreen({
+    eyeOn,
+    text: promptText,
+    attachScreen,
+    decisionEnabled: screenDecisionOn(),
+    decide: (t) => api.decideScreen?.(t)
+  });
   api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen: withScreen } });
   if (withScreen) {
     liveScreenGate.noteSent();
@@ -486,6 +516,16 @@ api.onLiveEvent?.((evt = {}) => {
     api.pushHudEvent({ type: 'user', text: evt.text });
     // Mắt bật, hoặc anh bảo "nhìn màn hình", "em nhìn đây"…: gửi ảnh cho câu này.
     if (isLiveModeActive && liveScreenGate.onTranscript(evt.text, { eyeOn })) sendLiveScreenFrame();
+    else if (isLiveModeActive && liveScreenGate.shouldAsk(evt.text, { eyeOn }) && api.decideScreen) {
+      // 2.3g: mắt bật, đủ 4 từ: hỏi Decision một lần cho câu này.
+      const seq = liveScreenGate.seq();
+      api
+        .decideScreen(evt.text)
+        .then((r) => {
+          if (isLiveModeActive && liveScreenGate.onDecision(r, seq)) sendLiveScreenFrame();
+        })
+        .catch(() => {});
+    }
     return;
   }
   if (evt.type === 'output_transcript' && evt.text) {
@@ -797,8 +837,8 @@ btnStopTurn.addEventListener('click', () => {
 function syncEyeUi() {
   btnAttachScreen.classList.toggle('screen-attached', eyeOn);
   btnAttachScreen.title = eyeOn
-    ? 'Đang bật: câu nào anh nói hay gõ em cũng xem màn hình. Bấm để tắt'
-    : 'Bật để câu nào anh nói hay gõ em cũng xem màn hình (tắt thì anh bảo "nhìn màn hình" em mới xem)';
+    ? 'Đang bật: anh nói về thứ trên màn hình là em tự nhìn, tâm sự thì em không nhìn. Bấm để tắt'
+    : 'Bật để em tự nhìn khi anh nói về thứ trên màn hình (tắt thì anh bảo "nhìn màn hình" em mới xem)';
 }
 
 btnAttachScreen.addEventListener('click', () => {
@@ -807,7 +847,7 @@ btnAttachScreen.addEventListener('click', () => {
   syncEyeUi();
   showBubble(
     eyeOn
-      ? 'Bật xem màn hình rồi nha, anh nói gì em cũng nhìn màn hình cùng anh.'
+      ? 'Bật mắt rồi nha. Anh nói về cái gì trên màn hình là em nhìn cùng anh.'
       : 'Tắt xem màn hình rồi. Cần thì anh bảo "em nhìn màn hình" nhé.',
     `${config.badgePrefix || 'Gatebox'} · màn hình`
   );

@@ -2442,6 +2442,26 @@ function registerIpcHandlers() {
     }
   });
 
+  // 2.3g: Live, mắt bật: chỉ hỏi "câu này có nói về màn hình không" (1 lượt Decision 1).
+  ipcMain.handle('vision:decide-screen', async (_event, { text = '' } = {}) => {
+    try {
+      const cfg = loadEffectiveConfig();
+      if (cfg.screenDecisionEnabled === false || !String(text || '').trim()) return null;
+      const d = await require('./services/decisionService.cjs').decideAction({
+        cfg,
+        history: memoryStore.loadMemory().recentMessages || [],
+        userText: String(text),
+        askScreen: true,
+        onlyScreen: true
+      });
+      const s = d && d.screen;
+      telemetry.recordEvent('vision', `Live tự quyết xem màn hình: ${s ? `${s.look ? 'xem' : 'không xem'} (${Math.round(s.p * 100)}%)` : 'Decision không trả lời'}`, 'info');
+      return s ? { look: s.look, p: s.p } : null;
+    } catch {
+      return null;
+    }
+  });
+
   ipcMain.handle('screen:capture-once', async (_event, sourceId) => {
     const cfg = loadConfig();
     try {

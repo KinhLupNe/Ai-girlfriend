@@ -88,6 +88,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
   // Smart Screen Watch
   listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),
   captureScreenOnce: (sourceId) => ipcRenderer.invoke('screen:capture-once', sourceId),
+  // 2.3g: Live, mắt bật: Decision 1 đoán câu này có nói về màn hình không → { look, p } hoặc null.
+  decideScreen: (text) => ipcRenderer.invoke('vision:decide-screen', { text }),
   evaluateScreenWatch: (payload) => ipcRenderer.invoke('screen:evaluate-watch', payload),
 
   // Telemetry & Usage

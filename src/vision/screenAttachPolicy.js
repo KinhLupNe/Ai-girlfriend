@@ -83,8 +83,15 @@ export function shouldAttachScreen({ eyeOn = false, text = '', attachScreen = fa
 
 // Live: lời anh tới dần (bắt đầu nói, rồi chữ ghi lại). Quyết định lúc nào gửi một
 // ảnh vào phiên: mỗi câu tối đa một ảnh, hai ảnh cách nhau ít nhất 1,5 giây.
-export function createLiveScreenGate({ now = () => Date.now(), minGapMs = 1500 } = {}) {
+// 2.3g: selfDecide() true (mặc định trong app) thì mắt bật không gửi ảnh mỗi câu:
+// lúc anh bắt đầu nói chỉ chụp sẵn (wantsPrefetch), chữ ghi lại khớp luật dự phòng
+// hoặc bảo rõ thì gửi ngay, đủ 4 từ thì hỏi Decision một lần (shouldAsk → onDecision).
+const MIN_ASK_WORDS = 4;
+
+export function createLiveScreenGate({ now = () => Date.now(), minGapMs = 1500, selfDecide = () => false } = {}) {
   let sentThisTurn = false;
+  let askedThisTurn = false;
+  let turnSeq = 0;
   let lastSentAt = -Infinity;
 
   const take = () => {
@@ -93,14 +100,35 @@ export function createLiveScreenGate({ now = () => Date.now(), minGapMs = 1500 }
     lastSentAt = now();
     return true;
   };
+  const deciding = () => Boolean(selfDecide());
 
   return {
     onSpeechStart({ eyeOn = false } = {}) {
-      return eyeOn ? take() : false;
+      return eyeOn && !deciding() ? take() : false;
+    },
+    wantsPrefetch({ eyeOn = false } = {}) {
+      return Boolean(eyeOn && deciding() && !sentThisTurn);
     },
     onTranscript(text, { eyeOn = false } = {}) {
-      if (eyeOn || wantsScreen(text)) return take();
-      return false;
+      if (wantsScreen(text)) return take();
+      if (!eyeOn) return false;
+      if (!deciding()) return take();
+      return looksAboutScreen(text) ? take() : false;
+    },
+    shouldAsk(text, { eyeOn = false } = {}) {
+      if (!eyeOn || !deciding() || sentThisTurn || askedThisTurn) return false;
+      const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+      if (words < MIN_ASK_WORDS) return false;
+      askedThisTurn = true;
+      return true;
+    },
+    seq() {
+      return turnSeq;
+    },
+    // Kết quả Decision ({ look }) của câu số seq; câu đã qua thì bỏ.
+    onDecision(result, seq) {
+      if (seq !== turnSeq || !result || result.look !== true) return false;
+      return take();
     },
     // Câu gõ đã tự gửi ảnh kèm: chữ ghi lại của câu đó không gửi thêm.
     noteSent() {
@@ -109,6 +137,33 @@ export function createLiveScreenGate({ now = () => Date.now(), minGapMs = 1500 }
     },
     onTurnEnd() {
       sentThisTurn = false;
+      askedThisTurn = false;
+      turnSeq += 1;
     }
   };
+}
+
+// 2.3g, câu gõ trong Live: bảo rõ thì gửi; mắt bật thì hỏi Decision (tối đa
+// timeoutMs), Decision lỗi thì luật dự phòng, hết giờ thì không gửi.
+export async function decideTypedScreen({ eyeOn = false, text = '', attachScreen = false, decisionEnabled = true, decide = null, timeoutMs = 1200 } = {}) {
+  if (attachScreen || wantsScreen(text)) return true;
+  if (!eyeOn) return false;
+  if (decisionEnabled === false || typeof decide !== 'function') return decisionEnabled === false ? true : looksAboutScreen(text);
+  let timer = null;
+  const TIMEOUT = Symbol('timeout');
+  try {
+    const res = await Promise.race([
+      Promise.resolve()
+        .then(() => decide(text))
+        .catch(() => null),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(TIMEOUT), Math.max(0, timeoutMs));
+      })
+    ]);
+    if (res === TIMEOUT) return looksAboutScreen(text);
+    if (!res || typeof res.look !== 'boolean') return looksAboutScreen(text);
+    return res.look;
+  } finally {
+    clearTimeout(timer);
+  }
 }
