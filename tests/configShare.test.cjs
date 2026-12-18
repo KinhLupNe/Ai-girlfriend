@@ -41,7 +41,7 @@ const profile = {
 
 test('file xuất có API key, bỏ khoá chỉ đúng trên máy anh', () => {
   const f = buildShareFile(cfg, profile, 1000);
-  assert.equal(f.format, 'lym-share');
+  assert.equal(f.format, 'yuiism-share');
   assert.equal(f.version, 1);
   assert.equal(f.config.llmApiKey, 'KEY-CHAT');
   assert.deepEqual(f.config.llmApiKeys, ['KEY-A', 'KEY-B']);
@@ -88,8 +88,8 @@ test('nhập vào thì giữ khoá máy của người nhận, nhận phần cò
 test('file lạ, sai phiên bản hay hỏng thì báo lỗi dễ hiểu', () => {
   assert.throws(() => applyShareFile({}, null), /không phải file cấu hình Lym/);
   assert.throws(() => applyShareFile({}, { format: 'khac', version: 1, config: {} }), /không phải file cấu hình Lym/);
-  assert.throws(() => applyShareFile({}, { format: 'lym-share', version: 99, config: {} }), /phiên bản/);
-  assert.throws(() => applyShareFile({}, { format: 'lym-share', version: 1, config: 'x' }), /hỏng/);
+  assert.throws(() => applyShareFile({}, { format: 'yuiism-share', version: 99, config: {} }), /phiên bản/);
+  assert.throws(() => applyShareFile({}, { format: 'yuiism-share', version: 1, config: 'x' }), /hỏng/);
 });
 
 test('file config.json kiểu cũ vẫn nhập được, bỏ khoá máy', () => {
@@ -115,7 +115,7 @@ test('characterFromShare trả hồ sơ để tạo nhân vật mới, file khô
   assert.equal(c.name, 'Lym');
   assert.equal(c.systemPrompt, 'em là Lym');
   assert.equal('id' in c, false);
-  assert.equal(characterFromShare({ format: 'lym-share', version: 1, config: {} }), null);
+  assert.equal(characterFromShare({ format: 'yuiism-share', version: 1, config: {} }), null);
 });
 
 test('rà soát: công tắc an toàn, giờ ghim, phím tắt, thành phố luôn giữ của người nhận', () => {
@@ -151,4 +151,11 @@ test('rà soát: tóm tắt nêu địa chỉ dịch vụ khác mặc định đ
   const s = summarizeShareFile(f, defaults);
   assert.deepEqual(s.endpoints, ['Model chat: https://may-la.example/v1']);
   assert.deepEqual(summarizeShareFile(buildShareFile(cfg, profile, 1000), defaults).endpoints, []);
+});
+
+test('đổi tên Yuiism: file chia sẻ xuất trước khi đổi tên (lym-share) vẫn nhập được, kể cả nhân vật', () => {
+  const old = { format: 'lym-share', version: 1, config: { llmApiKey: 'KEY-CU', llmModel: 'm' }, character: { name: 'Lym', systemPrompt: 'em là Lym' } };
+  assert.equal(applyShareFile({}, old).llmApiKey, 'KEY-CU');
+  assert.equal(characterFromShare(old).name, 'Lym');
+  assert.equal(summarizeShareFile(old).characterName, 'Lym');
 });

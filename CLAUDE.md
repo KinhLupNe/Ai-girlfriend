@@ -53,5 +53,5 @@ Khi bắt đầu, xong hoặc đổi hướng một tính năng thì cập nhậ
   - `gemini-3.5-flash-lite` (chat chính) và `gemini-3.1-flash-lite` (dự phòng và trí nhớ): mỗi model 15 lượt/phút, 500 lượt/ngày, reset lúc 0h giờ Mỹ.
   - Gemma 4 nhiều lượt hơn nhưng hay báo 503.
   - 3.1 Flash Lite phải gửi `reasoning_effort: 'none'`, nếu không sẽ treo.
-- **Kiểm tra giao diện không cần mở app:** dùng bản giả lập phục vụ `dist/`, giả `window.lymAPI` (xem báo cáo 2.3b).
+- **Kiểm tra giao diện không cần mở app:** dùng bản giả lập phục vụ `dist/`, giả `window.yuiismAPI` (xem báo cáo 2.3b).
 - **File Windows dùng CRLF.** Script vá file phải giữ nguyên kiểu xuống dòng. Sửa regex thì dùng công cụ Edit, vì heredoc làm lệch dấu `\`.

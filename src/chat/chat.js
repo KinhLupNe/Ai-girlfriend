@@ -4,7 +4,7 @@ import { isHiddenHistoryRow } from './historyFilter.js';
 import { toolNoteText } from './toolNotes.js';
 import { audienceLabelText } from './audienceLabel.js';
 
-const api = window.lymAPI;
+const api = window.yuiismAPI;
 
 // Views
 const viewChat = document.getElementById('view-chat');
@@ -635,7 +635,7 @@ chatInput.addEventListener('input', () => {
   const now = Date.now();
   if (now - lastTypingNotice < 5000) return;
   lastTypingNotice = now;
-  window.lymAPI?.notifyTyping?.();
+  window.yuiismAPI?.notifyTyping?.();
 });
 chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {

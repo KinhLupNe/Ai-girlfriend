@@ -16,7 +16,7 @@ import {
   relationNote
 } from './peopleView.js';
 
-const api = window.lymAPI;
+const api = window.yuiismAPI;
 
 const PRESET_PROMPTS = {
   tsundere:

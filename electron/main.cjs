@@ -1593,7 +1593,7 @@ function registerIpcHandlers() {
     const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
     const res = await dialog.showSaveDialog(owner, {
       title: 'Xuất cấu hình Yuiism',
-      defaultPath: 'lym-cau-hinh.json',
+      defaultPath: 'yuiism-cau-hinh.json',
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };

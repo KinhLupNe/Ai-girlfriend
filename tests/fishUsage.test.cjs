@@ -8,7 +8,7 @@ const { createUsageTracker, fishPricePer1MBytes } = require('../electron/service
 const { makeTempDir } = require('./helpers.cjs');
 
 function tracker() {
-  const dir = makeTempDir('lym-usage-');
+  const dir = makeTempDir('yuiism-usage-');
   return { t: createUsageTracker(path.join(dir, 'usage.json')), dir };
 }
 

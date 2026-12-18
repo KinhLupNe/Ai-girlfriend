@@ -166,7 +166,7 @@ let sharedStore = null;
 function defaultStore() {
   if (!sharedStore) {
     const dataDir = process.env.NODE_TEST_CONTEXT
-      ? fs.mkdtempSync(path.join(require('os').tmpdir(), 'lym-wellbeing-'))
+      ? fs.mkdtempSync(path.join(require('os').tmpdir(), 'yuiism-wellbeing-'))
       : require('./configStore.cjs').DATA_DIR;
     sharedStore = createWellbeingStore({ dataDir });
   }

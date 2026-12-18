@@ -6,7 +6,7 @@ function subscribe(channel, handler) {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
-contextBridge.exposeInMainWorld('lymAPI', {
+contextBridge.exposeInMainWorld('yuiismAPI', {
   // Window controls
   setIgnoreMouseEvents: (ignore) => ipcRenderer.send('window:set-ignore-mouse', Boolean(ignore)),
   startDrag: () => ipcRenderer.send('window:drag-start'),

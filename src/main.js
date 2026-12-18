@@ -15,7 +15,7 @@ import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED, voiceModeFor 
 import { isMicOff } from './voice/micState.js';
 import { ScreenStreamer } from './vision/screenStream.js';
 
-const api = window.lymAPI;
+const api = window.yuiismAPI;
 
 const appEl = document.getElementById('app');
 const canvas = document.getElementById('vrm-canvas');

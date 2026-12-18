@@ -1,6 +1,8 @@
 importScripts('adapters/youtube.js', 'adapters/facebook.js', 'adapters/zalo.js');
 
-const STORAGE_KEY = 'lymBridgeConfig';
+const STORAGE_KEY = 'yuiismBridgeConfig';
+// Khoá cũ trước khi đổi tên dự án thành Yuiism: đọc lại để không mất mã khoá đã dán.
+const LEGACY_STORAGE_KEY = 'lymBridgeConfig';
 const DEFAULT_PORT = 17325;
 
 let bridgeConfig = {
@@ -50,8 +52,8 @@ function sanitizeConfig(raw = {}, fallback = bridgeConfig) {
 }
 
 async function loadStoredConfig() {
-  const res = await chrome.storage.local.get(STORAGE_KEY);
-  bridgeConfig = sanitizeConfig(res?.[STORAGE_KEY] || {}, bridgeConfig);
+  const res = await chrome.storage.local.get([STORAGE_KEY, LEGACY_STORAGE_KEY]);
+  bridgeConfig = sanitizeConfig(res?.[STORAGE_KEY] || res?.[LEGACY_STORAGE_KEY] || {}, bridgeConfig);
   return bridgeConfig;
 }
 
@@ -520,7 +522,7 @@ async function runSnapshotInTab(tab, maxElements, mode = 'interactive') {
     args: [maxElements, mode],
     func: (limit, readMode) => {
       const refs = new Map();
-      window.__lymRefs = refs;
+      window.__yuiismRefs = refs;
 
       const vh = window.innerHeight || 800;
       const vw = window.innerWidth || 1200;
@@ -746,11 +748,11 @@ const adapterCtx = {
 
 // ---------- Hàm chạy TRONG trang cho click/type (tự chứa, không dùng biến bên ngoài) ----------
 
-// Tìm phần tử cần bấm theo ref -> selector -> chữ trên nút, ghi nhớ vào window.__lymLastTarget.
+// Tìm phần tử cần bấm theo ref -> selector -> chữ trên nút, ghi nhớ vào window.__yuiismLastTarget.
 function pageLocateTarget(rArg, sArg, tArg) {
   let el = null;
   if (rArg) {
-    el = window.__lymRefs instanceof Map ? window.__lymRefs.get(rArg) || null : null;
+    el = window.__yuiismRefs instanceof Map ? window.__yuiismRefs.get(rArg) || null : null;
     if (!el || !el.isConnected) {
       return { ok: false, error: `Không còn phần tử ${rArg} (trang đã thay đổi). Hãy gọi snapshot_page lấy ref mới.` };
     }
@@ -782,7 +784,7 @@ function pageLocateTarget(rArg, sArg, tArg) {
   if (!el || !el.isConnected) {
     return { ok: false, error: 'Không tìm thấy phần tử phù hợp (hãy gọi snapshot_page để lấy ref mới nhất).' };
   }
-  window.__lymLastTarget = el;
+  window.__yuiismLastTarget = el;
   el.scrollIntoView({ block: 'center', inline: 'center' });
   const rect = el.getBoundingClientRect();
   return {
@@ -795,7 +797,7 @@ function pageLocateTarget(rArg, sArg, tArg) {
 }
 
 function pageDomClickTarget() {
-  const el = window.__lymLastTarget;
+  const el = window.__yuiismLastTarget;
   if (!el || !el.isConnected) return { clicked: false };
   el.click();
   return { clicked: true };
@@ -816,7 +818,7 @@ function pageLocateInput(rArg, sArg) {
   };
   let el = null;
   if (rArg) {
-    el = window.__lymRefs instanceof Map ? window.__lymRefs.get(rArg) || null : null;
+    el = window.__yuiismRefs instanceof Map ? window.__yuiismRefs.get(rArg) || null : null;
     if (!el || !el.isConnected) {
       return { ok: false, error: `Không còn phần tử ${rArg} (trang đã thay đổi). Hãy gọi snapshot_page lấy ref mới.` };
     }
@@ -846,7 +848,7 @@ function pageLocateInput(rArg, sArg) {
       };
     }
   }
-  window.__lymLastTarget = el;
+  window.__yuiismLastTarget = el;
   el.scrollIntoView({ block: 'center', inline: 'center' });
   el.focus();
   const rect = el.getBoundingClientRect();
@@ -860,7 +862,7 @@ function pageLocateInput(rArg, sArg) {
 }
 
 function pageDomTypeTarget(vArg, enterArg, clearArg) {
-  const el = window.__lymLastTarget;
+  const el = window.__yuiismLastTarget;
   if (!el || !el.isConnected) return { typed: false, error: 'Ô nhập liệu đã biến mất khỏi trang.' };
   el.focus();
   if (el.isContentEditable) {
@@ -1355,9 +1357,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return true;
 });
 
-chrome.alarms.create('lym_bridge_keepalive', { periodInMinutes: 0.5 });
+chrome.alarms.create('yuiism_bridge_keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'lym_bridge_keepalive') {
+  if (alarm.name === 'yuiism_bridge_keepalive') {
     connectWebSocket(false);
   }
 });

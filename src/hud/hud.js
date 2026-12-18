@@ -1,7 +1,7 @@
 import './hud.css';
 import { audienceLabelText } from '../chat/audienceLabel.js';
 
-const api = window.lymAPI;
+const api = window.yuiismAPI;
 
 const hudCard = document.getElementById('hud-card');
 const hudUserBox = document.getElementById('hud-user-box');

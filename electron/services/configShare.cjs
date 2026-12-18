@@ -3,7 +3,10 @@
 // (chúng ở file khác trong data/, module này không đọc tới).
 // Hàm thuần: không đọc/ghi file, để test được.
 
-const FORMAT = 'lym-share';
+const FORMAT = 'yuiism-share';
+// File xuất trước khi đổi tên dự án thành Yuiism (18/12/2026) vẫn nhập được.
+const LEGACY_FORMATS = ['lym-share'];
+const isShareFormat = (f) => f === FORMAT || LEGACY_FORMATS.includes(f);
 const VERSION = 1;
 
 // Khoá chỉ đúng trên máy người xuất: không đưa vào file, và khi nhập thì giữ của người nhận.
@@ -127,7 +130,7 @@ function readShareConfig(file) {
     if ('llmModel' in file || 'llmApiKey' in file || 'ttsProvider' in file) return file;
     throw new Error('Đây không phải file cấu hình Lym.');
   }
-  if (file.format !== FORMAT) throw new Error('Đây không phải file cấu hình Lym.');
+  if (!isShareFormat(file.format)) throw new Error('Đây không phải file cấu hình Lym.');
   if (file.version !== VERSION) {
     throw new Error(`File cấu hình phiên bản ${file.version}, bản app này chỉ đọc được phiên bản ${VERSION}.`);
   }
@@ -145,7 +148,7 @@ function applyShareFile(currentConfig, file) {
 }
 
 function characterFromShare(file) {
-  if (!isPlainObject(file) || file.format !== FORMAT) return null;
+  if (!isPlainObject(file) || !isShareFormat(file.format)) return null;
   const c = pickCharacter(file.character);
   return c && c.name ? c : null;
 }

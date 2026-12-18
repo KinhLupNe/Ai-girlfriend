@@ -18,7 +18,7 @@ import {
   worstState
 } from './traceView.js';
 
-const api = window.lymAPI;
+const api = window.yuiismAPI;
 const HIDE_KEY = 'lym.trace.hideContent';
 
 const flowEl = document.getElementById('flow');

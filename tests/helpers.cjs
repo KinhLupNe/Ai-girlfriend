@@ -3,7 +3,7 @@ const os = require('os');
 const path = require('path');
 const { createCharacterStore } = require('../electron/services/characterStore.cjs');
 
-function makeTempDir(prefix = 'lym-test-') {
+function makeTempDir(prefix = 'yuiism-test-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 

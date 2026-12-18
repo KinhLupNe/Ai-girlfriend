@@ -134,7 +134,7 @@
             break;
           }
         }
-        window.__lymFbResults = out;
+        window.__yuiismFbResults = out;
         return { url: location.href || '', title: document.title || '', results: out };
       }
     });
@@ -1116,7 +1116,7 @@
               .toLowerCase()
               .trim();
           }
-          const list = Array.isArray(window.__lymFbResults) ? window.__lymFbResults : [];
+          const list = Array.isArray(window.__yuiismFbResults) ? window.__yuiismFbResults : [];
           if (list.length === 0) {
             return { ok: false, error: 'Chưa có danh sách kết quả tìm kiếm Facebook.' };
           }
