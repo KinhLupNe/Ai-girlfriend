@@ -367,7 +367,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** nhân vật bị game che mãi; game bị mất tiêu điểm mỗi lúc.
 - **Lưu ý:** game chạy **toàn màn hình độc quyền** (Minecraft bấm F11) thì Windows giao hẳn màn hình cho game, không cửa sổ thường nào nổi lên được (Steam, Discord hiện được là vì chèn thẳng vào game). Muốn nhân vật hiện thì chơi ở chế độ cửa sổ, hoặc dùng mod cửa sổ không viền (borderless) cho Minecraft.
 
-### 2.17 Giao diện gọn, Cài đặt mới, chia sẻ cấu hình (2.3i)
+### 2.18 Giao diện gọn, Cài đặt mới, chia sẻ cấu hình (2.3i)
 
 - **Để làm gì:** thanh nổi gọn hơn, Cài đặt dễ tìm hơn, và anh xuất được một file cấu hình (có API key, có tính cách Lym, không có ký ức) để đưa người khác.
 - **Làm:** tắt hẳn app rồi mở lại.
