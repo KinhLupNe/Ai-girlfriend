@@ -1646,3 +1646,32 @@ button.status-card:hover {
 .hint.warn {
   color: var(--warn);
 }
+
+/* 2.3i: icon nét ở thanh bên, tiêu đề nhóm trong một mục */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.nav-ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+.nav-item.active .nav-ico {
+  opacity: 1;
+}
+.group-title {
+  margin: 22px 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
