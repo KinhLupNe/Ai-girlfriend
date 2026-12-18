@@ -76,6 +76,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
   readMotion: (payload) => ipcRenderer.invoke('motion:read', payload),
   previewMotion: (payload) => ipcRenderer.invoke('motion:preview', payload),
   listLocalMotions: () => ipcRenderer.invoke('motion:list-local'),
+  resetModelTransform: () => ipcRenderer.invoke('model:reset-transform'),
+  onModelResetTransform: (handler) => subscribe('model:reset-transform', handler),
   onMotionPlay: (handler) => subscribe('motion:play', handler),
   onGlobalMicHotkey: (handler) => subscribe('mic:global-hotkey', handler),
 

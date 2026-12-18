@@ -3052,7 +3052,14 @@ $('btn-refresh-bridge-status').addEventListener('click', async () => {
 api.onMemoryUpdated((mem) => renderMemoryWhenIdle(mem));
 api.onMoodUpdated?.((mood) => renderMoodPanel(mood));
 api.onConfigUpdated((nextCfg) => {
+  // Vị trí nhân vật lưu từ cửa sổ nhân vật: luôn lấy bản mới, để bấm Lưu không ghi đè bản cũ.
+  if (nextCfg && nextCfg.modelTransform) config.modelTransform = nextCfg.modelTransform;
   if (!isDirty) populateForm(nextCfg);
+});
+
+$('btn-reset-model-transform')?.addEventListener('click', async () => {
+  const res = await api.resetModelTransform?.();
+  setStatus($('reset-model-status'), res?.ok !== false, res?.ok === false ? res.error || 'Không đặt lại được' : 'Đã đặt lại vị trí nhân vật.');
 });
 api.onCharactersUpdated?.((state) => {
   if (state?.characters) {

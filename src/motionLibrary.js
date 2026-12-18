@@ -12,7 +12,7 @@ const MIN = 60 * SEC;
 export const SLOTS = {
   dung_cho_phu: {
     group: 'A',
-    label: 'Đứng chờ đổi dáng',
+    label: 'Động tác lúc rảnh (thêm một file)',
     defaults: [{ file: 'cc0/005_smartphone.vrma' }, { file: 'cc0/006_drinkwater.vrma' }]
   },
   vui: { group: 'B', label: 'Vui, được khen (chữ V)', local: 'vroid/03-chu-V.vrma', defaults: [] },
@@ -35,9 +35,24 @@ export const PERFORM_SLOTS = Object.keys(SLOTS).filter((id) => SLOTS[id].group =
 // Luật thưa: phản ứng nhóm B cách nhau ít nhất 2,5 phút; mỗi ô không lặp trong 10 phút.
 export const REACTION_GAP_MS = 2.5 * MIN;
 export const SLOT_REPEAT_MS = 10 * MIN;
-// Đứng chờ phụ: anh im ít nhất 2 phút, cách lần trước ít nhất 4 phút.
-export const IDLE_QUIET_MS = 2 * MIN;
-export const IDLE_GAP_MS = 4 * MIN;
+// Vòng rảnh (anh chốt 18/12): lúc không trò chuyện, đứng yên chỉ 5–10 giây rồi làm một
+// động tác ngẫu nhiên (đi lại tạo dáng, nghịch điện thoại, uống nước…), xong lại đứng yên.
+// Vừa nói chuyện xong thì chờ 20 giây yên mới bắt đầu.
+export const IDLE_STILL_MIN_MS = 5 * SEC;
+export const IDLE_STILL_MAX_MS = 10 * SEC;
+export const IDLE_QUIET_AFTER_CHAT_MS = 20 * SEC;
+
+// Động tác rảnh. Đã đo: các file này không quay lưng lâu (001 và 01 quay một lúc rồi quay lại).
+// Không dùng 004 (kết thúc quay lưng), xoay và chào (để dành cho lúc khác).
+// Anh thả thêm file vào data/dong-tac/dung-cho/ thì tự vào danh sách.
+const IDLE_BASE = [
+  { builtin: 'cc0/005_smartphone.vrma', w: 2 },
+  { builtin: 'cc0/006_drinkwater.vrma', w: 1 },
+  { local: 'cc0/001_motion_pose.vrma', w: 2 },
+  { local: 'vroid/06-tao-dang.vrma', w: 2 },
+  { local: 'vroid/01-khoe-toan-than.vrma', w: 1 }
+];
+const IDLE_FOLDER = 'dung-cho/';
 
 // Thứ tự: file anh chọn → file trên máy trong data/dong-tac (localFiles: danh sách đường
 // dẫn tương đối đang có) → file CC0 đi kèm app.
@@ -54,7 +69,7 @@ export function slotSource(slot, motionSlots = {}, rand = Math.random(), localFi
 }
 
 export function createDirectorState() {
-  return { lastAt: -Infinity, lastBySlot: {}, performingUntil: 0, greeted: false, lastActivityAt: 0 };
+  return { lastAt: -Infinity, lastBySlot: {}, performingUntil: 0, greeted: false, lastActivityAt: 0, stillSince: null, stillFor: 0, lastIdleKey: '' };
 }
 
 export function markPlayed(state, slot, now, durationMs = 0) {
@@ -131,8 +146,44 @@ export function resolvePerform(decisionPerform, userText) {
   return matchPerformRequest(userText);
 }
 
-export function shouldIdleVariant({ now = Date.now(), state, busy = false } = {}) {
-  if (!state || busy || now < state.performingUntil) return false;
-  if (now - state.lastActivityAt < IDLE_QUIET_MS) return false;
-  return now - (state.lastBySlot.dung_cho_phu ?? -Infinity) >= IDLE_GAP_MS;
+export function idlePool(localFiles = [], motionSlots = {}) {
+  const local = Array.isArray(localFiles) ? localFiles : [];
+  const pool = IDLE_BASE.filter((e) => e.builtin || local.includes(e.local)).map((e) => ({ ...e }));
+  for (const f of local) if (f.startsWith(IDLE_FOLDER)) pool.push({ local: f, w: 2 });
+  const custom = String((motionSlots && motionSlots.dung_cho_phu) || '').trim();
+  if (custom) pool.push({ path: custom, w: 2 });
+  return pool;
+}
+
+const keyOf = (e) => e.path || e.local || e.builtin;
+
+// Chọn ngẫu nhiên theo trọng số, tránh đúng động tác vừa làm (trừ khi chỉ có một).
+export function pickIdle(pool, lastKey = '', rand = Math.random()) {
+  if (!Array.isArray(pool) || !pool.length) return null;
+  const choices = pool.length > 1 ? pool.filter((e) => keyOf(e) !== lastKey) : pool;
+  const total = choices.reduce((sum, e) => sum + (e.w || 1), 0);
+  let x = Math.max(0, Math.min(0.999999, Number(rand) || 0)) * total;
+  for (const e of choices) {
+    x -= e.w || 1;
+    if (x < 0) return e;
+  }
+  return choices[choices.length - 1];
+}
+
+// Gọi đều đặn (mỗi giây). Trả true khi tới lúc làm một động tác rảnh.
+// playing: đang làm động tác; busy: đang trò chuyện (Lym đang nghĩ, nói, hay đang Live).
+export function idleTick(state, { now = Date.now(), playing = false, busy = false, rand = Math.random() } = {}) {
+  if (!state) return false;
+  if (playing || busy || now < state.performingUntil || now - state.lastActivityAt < IDLE_QUIET_AFTER_CHAT_MS) {
+    state.stillSince = null;
+    return false;
+  }
+  if (state.stillSince == null) {
+    state.stillSince = now;
+    state.stillFor = IDLE_STILL_MIN_MS + Math.max(0, Math.min(1, Number(rand) || 0)) * (IDLE_STILL_MAX_MS - IDLE_STILL_MIN_MS);
+    return false;
+  }
+  if (now - state.stillSince < state.stillFor) return false;
+  state.stillSince = null;
+  return true;
 }

@@ -92,18 +92,54 @@ test('lời anh bảo biểu diễn (luật dự phòng khi không có Decision)
   assert.equal(m.matchPerformRequest(''), null);
 });
 
-test('đứng chờ phụ: anh im ít nhất 2 phút, cách lần trước ít nhất 4 phút, không lúc đang bận', async () => {
+test('vòng rảnh: đứng yên 5–10 giây rồi làm một động tác, chỉ khi anh không trò chuyện', async () => {
   const m = await load();
   const st = m.createDirectorState();
   st.lastActivityAt = 0;
-  assert.equal(m.shouldIdleVariant({ now: 1 * MIN, state: st, busy: false }), false);
-  assert.equal(m.shouldIdleVariant({ now: 3 * MIN, state: st, busy: true }), false);
-  assert.equal(m.shouldIdleVariant({ now: 3 * MIN, state: st, busy: false }), true);
-  m.markPlayed(st, 'dung_cho_phu', 3 * MIN);
-  assert.equal(m.shouldIdleVariant({ now: 5 * MIN, state: st, busy: false }), false);
-  assert.equal(m.shouldIdleVariant({ now: 7.5 * MIN, state: st, busy: false }), true);
+  const S = 1000;
+  // Vừa nói chuyện xong: chờ đủ 20 giây yên mới bắt đầu.
+  assert.equal(m.idleTick(st, { now: 10 * S, playing: false, busy: false, rand: 0 }), false);
+  // Bắt đầu đứng yên lúc 20 s, rand 0 → đứng 5 giây.
+  assert.equal(m.idleTick(st, { now: 20 * S, playing: false, busy: false, rand: 0 }), false);
+  assert.equal(m.idleTick(st, { now: 24 * S, playing: false, busy: false, rand: 0 }), false);
+  assert.equal(m.idleTick(st, { now: 25 * S, playing: false, busy: false, rand: 0 }), true);
+  // Đang làm động tác: không đếm; xong thì đứng yên lại 5–10 giây (rand 1 → 10 giây).
+  assert.equal(m.idleTick(st, { now: 30 * S, playing: true, busy: false, rand: 1 }), false);
+  assert.equal(m.idleTick(st, { now: 40 * S, playing: false, busy: false, rand: 1 }), false);
+  assert.equal(m.idleTick(st, { now: 49 * S, playing: false, busy: false, rand: 1 }), false);
+  assert.equal(m.idleTick(st, { now: 50 * S, playing: false, busy: false, rand: 1 }), true);
+  // Anh đang nói chuyện (bận): không làm, đếm lại từ đầu.
+  assert.equal(m.idleTick(st, { now: 70 * S, playing: false, busy: true, rand: 0 }), false);
+  assert.equal(m.idleTick(st, { now: 71 * S, playing: false, busy: false, rand: 0 }), false);
+  assert.equal(m.idleTick(st, { now: 76 * S, playing: false, busy: false, rand: 0 }), true);
 });
 
+test('vòng rảnh: danh sách động tác rảnh gồm file có sẵn, file trên máy, và thư mục dung-cho', async () => {
+  const m = await load();
+  const pool = m.idlePool(['cc0/001_motion_pose.vrma', 'vroid/06-tao-dang.vrma', 'dung-cho/lac-lu.vrma', 'vroid/02-chao-hoi.vrma'], {});
+  const keys = pool.map((p) => p.builtin || p.local || p.path);
+  assert.ok(keys.includes('cc0/005_smartphone.vrma'));
+  assert.ok(keys.includes('cc0/006_drinkwater.vrma'));
+  assert.ok(keys.includes('cc0/001_motion_pose.vrma'));
+  assert.ok(keys.includes('vroid/06-tao-dang.vrma'));
+  assert.ok(keys.includes('dung-cho/lac-lu.vrma'));
+  assert.ok(!keys.includes('vroid/02-chao-hoi.vrma'), 'chào không phải động tác rảnh');
+  assert.ok(!keys.includes('vroid/01-khoe-toan-than.vrma'), 'file chưa có thì không vào');
+  const withCustom = m.idlePool([], { dung_cho_phu: 'D:\\x.vrma' });
+  assert.ok(withCustom.some((p) => p.path === 'D:\\x.vrma'));
+});
+
+test('vòng rảnh: chọn ngẫu nhiên có trọng số, không lặp lại động tác vừa làm', async () => {
+  const m = await load();
+  const pool = m.idlePool(['cc0/001_motion_pose.vrma'], {});
+  for (let r = 0; r < 1; r += 0.05) {
+    const pick = m.pickIdle(pool, 'cc0/005_smartphone.vrma', r);
+    assert.notEqual(pick.builtin || pick.local, 'cc0/005_smartphone.vrma');
+  }
+  assert.equal(m.pickIdle([], '', 0.5), null);
+  const one = m.pickIdle([{ builtin: 'cc0/005_smartphone.vrma', w: 1 }], 'cc0/005_smartphone.vrma', 0.5);
+  assert.equal(one.builtin, 'cc0/005_smartphone.vrma', 'chỉ có một thì vẫn làm');
+});
 test('Live: tên ô hợp lệ cho công cụ vrm_action', async () => {
   const m = await load();
   assert.ok(m.LIVE_MOTION_SLOTS.includes('nhay'));

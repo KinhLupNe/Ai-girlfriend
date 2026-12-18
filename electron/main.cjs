@@ -2350,6 +2350,13 @@ function registerIpcHandlers() {
   // 2.3k: các file .vrma đang có trong data/dong-tac (đường dẫn tương đối, dấu /).
   ipcMain.handle('motion:list-local', async () => listLocalMotions());
 
+  // Cài đặt bấm "Đặt lại vị trí nhân vật": cửa sổ nhân vật đặt lại và lưu.
+  ipcMain.handle('model:reset-transform', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Cửa sổ nhân vật chưa mở.' };
+    mainWindow.webContents.send('model:reset-transform');
+    return { ok: true };
+  });
+
   // 2.3k: Cài đặt bấm "Xem thử" một ô động tác: cửa sổ nhân vật làm động tác đó ngay.
   ipcMain.handle('motion:preview', (_event, { slot = '' } = {}) => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Cửa sổ nhân vật chưa mở.' };

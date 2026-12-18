@@ -1328,8 +1328,21 @@ menuTransform.addEventListener('click', () => setTransformMode(true));
   inputEl.addEventListener('input', () => applyTransform({ [key]: Number(inputEl.value) }));
 });
 
+// Đặt lại là lưu ngay (trước đây phải bấm thêm Xong, thoát cách khác thì mất).
+async function resetModelTransform() {
+  const t = stage.resetTransform();
+  syncTransformSliders(t);
+  config.modelTransform = t;
+  await api.saveConfig(config);
+}
+
 btnTransformReset.addEventListener('click', () => {
-  syncTransformSliders(stage.resetTransform());
+  resetModelTransform().catch(() => {});
+});
+
+// Cài đặt → Cửa sổ và hiển thị → "Đặt lại vị trí nhân vật".
+api.onModelResetTransform?.(() => {
+  resetModelTransform().catch(() => {});
 });
 
 btnTransformDone.addEventListener('click', () => setTransformMode(false, true));
@@ -1576,8 +1589,9 @@ async function init() {
     isWatchOn: () => screenWatcher.active
   });
   idleLoop.start();
-  // 2.3k: anh im lâu thì thỉnh thoảng đổi dáng đứng chờ (nghịch điện thoại, uống nước).
-  setInterval(() => motionDirector.tickIdle(), 15000);
+  // 2.3k (anh chốt 18/12): lúc không trò chuyện, đứng yên 5–10 giây rồi làm một động tác
+  // rảnh ngẫu nhiên (đi lại tạo dáng, nghịch điện thoại, uống nước…).
+  setInterval(() => motionDirector.tickIdle(), 1000);
   // Main says when to ask next (he invited a chat, set a time, asked for company).
   api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0, data.mode));
 }

@@ -11,7 +11,9 @@ import {
   chooseReaction,
   choosePerform,
   resolvePerform,
-  shouldIdleVariant
+  idlePool,
+  pickIdle,
+  idleTick
 } from './motionLibrary.js';
 
 export function createMotionDirector({ api, stage, getConfig, isBusy = () => false, now = () => Date.now() }) {
@@ -48,8 +50,9 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
   }
 
   // preview: nút "Xem thử" trong Cài đặt, không tính vào luật thưa.
-  async function play(slot, { preview = false } = {}) {
-    const src = slotSource(slot, slotsOf(), Math.random(), localFiles);
+  // source: chỉ định sẵn file (vòng rảnh chọn từ danh sách động tác rảnh).
+  async function play(slot, { preview = false, source = null } = {}) {
+    const src = source ? { slot, repeat: 1, ...source } : slotSource(slot, slotsOf(), Math.random(), localFiles);
     if (!src || !stage.currentVrm || state.loading) return false;
     const key = src.path || (src.local ? `local:${src.local}` : src.builtin);
     state.loading = true;
@@ -105,10 +108,15 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     state.lastActivityAt = now();
   }
 
+  // Vòng rảnh: gọi mỗi giây. Đứng yên 5–10 giây rồi làm một động tác rảnh ngẫu nhiên.
   function tickIdle() {
-    if (!enabled() || !available('dung_cho_phu')) return false;
-    if (!shouldIdleVariant({ now: now(), state, busy: isBusy() || stage.isPlayingMotion })) return false;
-    play('dung_cho_phu');
+    if (!enabled() || !stage.currentVrm || state.loading) return false;
+    const go = idleTick(state, { now: now(), playing: stage.isPlayingMotion, busy: isBusy() });
+    if (!go) return false;
+    const pick = pickIdle(idlePool(localFiles, slotsOf()), state.lastIdleKey);
+    if (!pick) return false;
+    state.lastIdleKey = pick.path || pick.local || pick.builtin;
+    play('dung_cho_phu', { source: { path: pick.path, local: pick.local, builtin: pick.builtin } });
     return true;
   }
 
