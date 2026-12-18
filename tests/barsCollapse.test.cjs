@@ -16,7 +16,9 @@ test('có nút thu gọn trên thanh công cụ và ô bung lại (ẩn sẵn)',
 
 test('CSS: thu gọn thì ẩn thanh trên và mọi nút thanh chat trừ mic', () => {
   const css = read('src/style.css');
-  assert.match(css, /#app\.bars-collapsed #top-bar\b/);
+  // Anh muốn thêm 18/12: thu gọn vẫn giữ nút Kéo cạnh ô tròn.
+  assert.match(css, /#app\.bars-collapsed #top-bar > :not\(#drag-handle\)/);
+  assert.match(css, /#app\.bars-collapsed #top-bar-zone\s*\{[^}]*flex-direction:\s*row/);
   assert.match(css, /#app\.bars-collapsed #chat-bar > :not\(#btn-mic\)/);
   assert.match(css, /\.mic-btn\.mic-off \.mic-slash/);
   // Anh muốn thêm 18/12: thu gọn thì ẩn luôn bong bóng lời nói của nhân vật.

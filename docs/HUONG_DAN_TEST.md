@@ -352,7 +352,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   3. Tắt hẳn app rồi mở lại.
   4. Bấm ô tròn nhỏ ở trên.
 - **Đúng khi:**
-  - Bước 1: thanh công cụ trên, ô gõ chữ, nút con mắt, nút lịch sử, nút Gửi và bong bóng lời nói của nhân vật đều ẩn; chỉ còn ô tròn (trên) và nút mic (dưới). Nhân vật vẫn nói và nhép miệng bình thường.
+  - Bước 1: thanh công cụ trên (trừ nút Kéo), ô gõ chữ, nút con mắt, nút lịch sử, nút Gửi và bong bóng lời nói của nhân vật đều ẩn; chỉ còn nút Kéo và ô tròn cạnh nhau (trên) và nút mic (dưới). Kéo nút Kéo vẫn di chuyển được nhân vật. Nhân vật vẫn nói và nhép miệng bình thường.
   - Bước 2: mic tắt thì có gạch chéo đỏ; mic bật thì nút xanh, không gạch.
   - Bước 3: mở lại vẫn đang thu gọn.
   - Bước 4: mọi thanh hiện lại như cũ.

@@ -460,11 +460,21 @@ body,
   color: #fecaca;
 }
 
-/* Thu gọn: chỉ còn ô mở lại (trên) và nút mic (dưới); bong bóng lời nói cũng ẩn. */
-#app.bars-collapsed #top-bar,
+/* Thu gọn: chỉ còn nút Kéo + ô mở lại (trên) và nút mic (dưới); bong bóng lời nói cũng ẩn. */
+#app.bars-collapsed #top-bar > :not(#drag-handle),
 #app.bars-collapsed #dropdown-menu,
 #app.bars-collapsed #speech-bubble {
   display: none !important;
+}
+
+#app.bars-collapsed #top-bar-zone {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+#app.bars-collapsed #top-bar {
+  padding: 3px 5px;
 }
 
 #app.bars-collapsed #chat-bar > :not(#btn-mic) {
