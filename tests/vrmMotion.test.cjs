@@ -138,13 +138,16 @@ test('tư thế dự phòng: cẳng tay gập ra trước (không bẻ ngược)
   assert.ok(pose.leftUpperArm[2] < -1 && pose.rightUpperArm[2] > 1, 'tay buông xuống');
 });
 
-test('neo lại vị trí hông của file hoạt họa về đúng chỗ hông model', async () => {
+test('neo hông: chỉ dời ngang và trước sau về chỗ model đứng; độ cao giữ nguyên (thư viện đã quy đổi)', async () => {
   const m = await load();
-  const values = [0, 1.0, 0, 0.1, 1.02, 0.05];
-  const out = m.reanchorPositionValues(values, { x: 0, y: 0.8, z: 0 });
-  assert.deepEqual(out.slice(0, 3), [0, 0.8, 0]);
-  assert.ok(Math.abs(out[4] - 0.82) < 1e-9);
-  assert.ok(Math.abs(out[3] - 0.1) < 1e-9);
+  // Động tác bắt đầu lệch ngang 0,15 và đang ngồi xổm (hông thấp 0,5), rồi đứng lên 0,9.
+  const values = [-0.15, 0.5, 0.02, -0.1, 0.9, 0.05];
+  const out = m.reanchorPositionValues(values, { x: 0, y: 0.9, z: 0 });
+  assert.ok(Math.abs(out[0]) < 1e-9 && Math.abs(out[2]) < 1e-9, 'khung đầu về đúng chỗ model đứng');
+  assert.ok(Math.abs(out[1] - 0.5) < 1e-9, 'đang ngồi thì vẫn thấp, không bị nhấc lên giữa khung');
+  assert.ok(Math.abs(out[4] - 0.9) < 1e-9, 'đứng lên thì đúng chiều cao hông model, không vượt khỏi khung');
+  assert.ok(Math.abs(out[3] - 0.05) < 1e-9);
+  assert.ok(Math.abs(out[5] - 0.03) < 1e-9);
 });
 
 test('rà soát: mô tả công cụ cử chỉ không còn hứa vẫy tay hay nhún người', () => {

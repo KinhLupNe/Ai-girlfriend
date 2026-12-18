@@ -242,17 +242,18 @@ export function fallbackArmPose(breath = 0) {
 }
 
 // ---- File hoạt họa ----
-// Dời rãnh vị trí hông của clip để khung đầu trùng vị trí hông của model (như AIRI),
-// tránh nhân vật bị nhấc lên hay lún xuống khi model cao thấp khác người quay mẫu.
+// Neo hông của clip vào chỗ model đứng, tránh nhân vật trôi sang ngang khi file quay lệch tâm.
+// Chỉ dời ngang (x) và trước sau (z) theo khung đầu, như AIRI. KHÔNG dời độ cao: thư viện đã quy
+// độ cao hông của clip về đúng model, và nhiều động tác bắt đầu lúc đang ngồi (chào của VRoid).
+// Trước 18/12 dời cả độ cao theo khung đầu, nên động tác bắt đầu ngồi xổm bị nhấc lên giữa
+// khung, đứng dậy thì đầu vượt khỏi khung.
 export function reanchorPositionValues(values, rest) {
   const out = Array.from(values);
   if (out.length < 3 || !rest) return out;
   const dx = rest.x - out[0];
-  const dy = rest.y - out[1];
   const dz = rest.z - out[2];
   for (let i = 0; i + 2 < out.length; i += 3) {
     out[i] += dx;
-    out[i + 1] += dy;
     out[i + 2] += dz;
   }
   return out;
