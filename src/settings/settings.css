@@ -1642,3 +1642,7 @@ button.status-card:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.hint.warn {
+  color: var(--warn);
+}

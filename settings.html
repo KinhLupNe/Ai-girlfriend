@@ -1449,14 +1449,16 @@
           <!-- SAO LƯU -->
           <section class="tab-panel" id="tab-backup">
             <div class="panel-header">
-              <h1>Sao lưu</h1>
+              <h1>Sao lưu và chia sẻ</h1>
             </div>
             <div class="card">
-              <h2>Sao lưu và khôi phục cấu hình</h2>
-              <p class="hint">File config.json chứa API key của anh. Đừng gửi file này cho người khác.</p>
+              <h2>Xuất và nhập cấu hình</h2>
+              <p class="hint">File xuất gồm mọi cài đặt, <b>có cả API key</b>, và tính cách nhân vật đang dùng. Không có ký ức, đoạn chat, người thân hay tâm trạng. Không kèm file VRM và giọng clone.</p>
+              <p class="hint warn">Ai có file này là dùng được hạn mức API của anh. Chỉ đưa cho người anh tin.</p>
+              <p class="hint">Nhập file: cài đặt được thay, riêng đường dẫn và thiết bị trên máy này giữ nguyên; nhân vật trong file được tạo thành nhân vật mới.</p>
               <div class="action-row">
-                <button type="button" id="btn-export-config" class="btn-secondary">⬇ Xuất file config.json</button>
-                <button type="button" id="btn-import-config" class="btn-secondary">⬆ Nhập file config.json</button>
+                <button type="button" id="btn-export-config" class="btn-secondary">⬇ Xuất file cấu hình</button>
+                <button type="button" id="btn-import-config" class="btn-secondary">⬆ Nhập file cấu hình</button>
                 <span id="data-io-status" class="status-text"></span>
               </div>
             </div>

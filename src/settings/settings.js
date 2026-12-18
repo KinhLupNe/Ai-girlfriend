@@ -2948,7 +2948,7 @@ $('btn-import-config').addEventListener('click', async () => {
   const res = await api.importConfig();
   if (res?.ok && res.config) {
     populateForm(res.config);
-    setStatus($('data-io-status'), true, 'Đã nhập cấu hình thành công!');
+    setStatus($('data-io-status'), true, res.characterName ? `Đã nhập cấu hình và nhân vật ${res.characterName}.` : 'Đã nhập cấu hình.');
   } else if (!res?.canceled) {
     setStatus($('data-io-status'), false, res?.error || 'Lỗi nhập file');
   }

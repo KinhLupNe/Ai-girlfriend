@@ -33,6 +33,7 @@ const {
 } = require('./services/configStore.cjs');
 const memoryStore = require('./services/memoryStore.cjs');
 const characterStore = require('./services/characterStore.cjs');
+const configShare = require('./services/configShare.cjs');
 const memoryConsolidator = require('./services/memoryConsolidator.cjs');
 const factExtractor = require('./services/factExtractor.cjs');
 const selfMemoryStore = require('./services/selfMemoryStore.cjs');
@@ -1558,13 +1559,18 @@ function registerIpcHandlers() {
     const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
     const res = await dialog.showSaveDialog(owner, {
       title: 'Xuất cấu hình Lym Companion',
-      defaultPath: 'lym-config.json',
+      defaultPath: 'lym-cau-hinh.json',
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
-    const cfg = loadConfig();
-    await fs.promises.writeFile(res.filePath, JSON.stringify(cfg, null, 2), 'utf-8');
-    return { ok: true, filePath: res.filePath };
+    try {
+      const cfg = loadConfig();
+      const shareFile = configShare.buildShareFile(cfg, characterStore.getActiveCharacter(cfg));
+      await fs.promises.writeFile(res.filePath, JSON.stringify(shareFile, null, 2), 'utf-8');
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.handle('config:import', async (event) => {
@@ -1576,10 +1582,34 @@ function registerIpcHandlers() {
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     try {
-      const raw = JSON.parse(await fs.promises.readFile(res.filePaths[0], 'utf-8'));
-      const saved = saveConfigFile(raw);
-      broadcastToWindows('config:updated', saved);
-      return { ok: true, config: saved };
+      let raw;
+      try {
+        raw = JSON.parse(await fs.promises.readFile(res.filePaths[0], 'utf-8'));
+      } catch {
+        throw new Error('Không đọc được file: file không phải JSON hoặc bị hỏng.');
+      }
+      const summary = configShare.summarizeShareFile(raw);
+      const lines = [
+        summary.characterName ? `Nhân vật: ${summary.characterName} (tạo thành nhân vật mới)` : 'Không kèm nhân vật',
+        summary.chatModel ? `Model chat: ${summary.chatModel}` : '',
+        `API key: ${summary.keys.length ? summary.keys.join(', ') : 'không có'}`,
+        'Ký ức, chat, người thân của anh trên máy này giữ nguyên.'
+      ].filter(Boolean);
+      const ask = await dialog.showMessageBox(owner, {
+        type: 'question',
+        buttons: ['Nhập', 'Huỷ'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'Nhập cấu hình',
+        message: 'Nhập cấu hình này? Cài đặt hiện tại sẽ được thay (trừ đường dẫn và thiết bị trên máy này).',
+        detail: lines.join('\n')
+      });
+      if (ask.response !== 0) return { ok: false, canceled: true };
+      const saved = saveConfigFile(configShare.applyShareFile(loadConfig(), raw));
+      const character = configShare.characterFromShare(raw);
+      if (character) characterStore.createCharacter(character, saved);
+      broadcastCharacterState();
+      return { ok: true, config: loadEffectiveConfig(), characterName: character ? character.name : '' };
     } catch (err) {
       return { ok: false, error: err.message };
     }
