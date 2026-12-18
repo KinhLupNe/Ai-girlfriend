@@ -117,6 +117,7 @@ class DuplexSessionManager extends LiveSessionManager {
     this.currentOutputTranscript = '';
     this.reader = createEventReader();
     this.assembler = createTurnAssembler({ now: this.now });
+    this.userSegWords = new Map();
 
     let ctx;
     let speakerName = null;
@@ -219,6 +220,12 @@ class DuplexSessionManager extends LiveSessionManager {
         case 'transcript': {
           this.assembler.onTranscript(e);
           if (!e.final) break;
+          if (e.source !== 'model') {
+            // Giao diện bỏ hàng chờ tiếng khi anh chen thật (từ 3 từ lúc Lym đang phát).
+            const seg = `${this.userSegWords.get(e.id) || ''} ${e.text}`.trim();
+            this.userSegWords.set(e.id, seg);
+            this._emit({ type: 'duplex_user_words', id: e.id, words: seg.split(/\s+/).filter(Boolean).length });
+          }
           const cur = this.assembler.current();
           if (e.source === 'model') {
             this._liveTracer().onOutput('text');
@@ -230,6 +237,7 @@ class DuplexSessionManager extends LiveSessionManager {
           break;
         }
         case 'transcript_end':
+          this.userSegWords.delete(e.id);
           this._persistTurns(this.assembler.onTranscriptEnd(e));
           break;
         case 'speaking':

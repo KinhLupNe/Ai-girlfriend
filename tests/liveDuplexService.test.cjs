@@ -293,3 +293,18 @@ test('luồng màn hình: một khung chụp lâu hơn nhịp thì không chụp
   assert.equal(calls, 1);
   await m.disconnect();
 });
+
+test('Task 5: lời anh tới thì báo số từ của đoạn đang nói (giao diện dùng để bỏ hàng chờ khi anh chen thật)', async () => {
+  const sdk = fakeSdk();
+  const { m, events } = make(sdk);
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  s.push({ event_type: 'output.transcript.start', transcript_id: 'tr_5', source: 'user' });
+  s.push({ event_type: 'output.transcript.delta', transcript_id: 'tr_5', text: ' khoan', transcription_type: 'final' });
+  s.push({ event_type: 'output.transcript.delta', transcript_id: 'tr_5', text: ' đã em ơi', transcription_type: 'final' });
+  await tick(10);
+  const w = events.filter((e) => e.type === 'duplex_user_words');
+  assert.deepEqual(w.map((e) => e.words), [1, 4]);
+  assert.equal(w[0].id, 'tr_5');
+  await m.disconnect();
+});

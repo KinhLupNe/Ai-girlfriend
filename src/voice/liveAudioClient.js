@@ -145,6 +145,21 @@ function base64ToUint8(base64) {
   return out;
 }
 
+// 2.3h Live Duplex: Google gửi tiếng nhanh hơn thời gian thực 2–3 giây. Chỉ đặt
+// lịch trước tối đa maxLeadSec, phần còn lại giữ trong hàng chờ để bỏ được khi anh
+// chen thật. Trả số gói lấy ra từ đầu hàng chờ để đặt lịch ngay.
+export function takeSchedulable({ durations = [], now = 0, nextPlayTime = 0, maxLeadSec = 0.3 } = {}) {
+  let t = Math.max(Number(nextPlayTime) || 0, now);
+  let n = 0;
+  while (n < durations.length && t - now < maxLeadSec) {
+    t += Number(durations[n]) || 0;
+    n += 1;
+  }
+  return n;
+}
+
+const DUPLEX_MAX_LEAD_SEC = 0.3;
+
 export class LiveAudioClient {
   constructor({ api, stage, onSpeakingChange, onMicVolume, onVadStateChange, onError } = {}) {
     this.api = api;
@@ -173,6 +188,30 @@ export class LiveAudioClient {
     this.nextPlayTime = 0;
     this.lipSyncRaf = null;
     this.isSpeaking = false;
+
+    // 2.3h: 'live' (đặt lịch ngay như cũ) | 'duplex' (hàng chờ nông).
+    this.playbackMode = 'live';
+    this.pending = [];
+    this.pumpTimer = null;
+    this.sendAudioOverride = null;
+  }
+
+  setPlaybackMode(mode) {
+    this.playbackMode = mode === 'duplex' ? 'duplex' : 'live';
+    if (this.playbackMode === 'live') this.dropPending();
+  }
+
+  // Bỏ phần tiếng chưa đặt lịch (anh chen thật trong Duplex). Phần đang phát
+  // (tối đa ~0,3 giây) vẫn phát nốt, không cắt ngang.
+  dropPending() {
+    this.pending = [];
+    clearInterval(this.pumpTimer);
+    this.pumpTimer = null;
+  }
+
+  _sendMicChunk(b64) {
+    if (this.sendAudioOverride) this.sendAudioOverride(b64);
+    else this.api?.liveSendAudio?.(b64);
   }
 
   _setSpeaking(speaking) {
@@ -184,6 +223,8 @@ export class LiveAudioClient {
 
   async startMic(deviceId = '', options = {}) {
     this.stopMic();
+    // 2.3h: Duplex gửi mic qua kênh riêng, gửi mọi khung (không cổng VAD).
+    this.sendAudioOverride = typeof options.sendAudio === 'function' ? options.sendAudio : null;
     this.vadGateEnabled = options.vadGateEnabled !== false;
     this.vadGate = this.vadGateEnabled
       ? createLiveVadGate({
@@ -263,7 +304,7 @@ export class LiveAudioClient {
           }
 
           for (const b64 of gateRes.sendChunks) {
-            this.api?.liveSendAudio?.(b64);
+            this._sendMicChunk(b64);
           }
           if (gateRes.sendStreamEnd) {
             this.api?.liveSendAudioStreamEnd?.();
@@ -271,7 +312,7 @@ export class LiveAudioClient {
           return;
         }
 
-        this.api?.liveSendAudio?.(chunkBase64);
+        this._sendMicChunk(chunkBase64);
       };
 
       source.connect(processor);
@@ -302,7 +343,8 @@ export class LiveAudioClient {
         this.onVadStateChange(false);
       }
       this.onMicVolume(0);
-      this.api?.liveSendAudioStreamEnd?.();
+      // Duplex: không báo hết tiếng; tiến trình chính tự gửi tiếng câm.
+      if (!this.sendAudioOverride) this.api?.liveSendAudioStreamEnd?.();
     }
   }
 
@@ -401,7 +443,36 @@ export class LiveAudioClient {
 
     const buffer = this.playCtx.createBuffer(1, float32.length, 24000);
     buffer.getChannelData(0).set(float32);
+    if (this.playbackMode === 'duplex') {
+      this.pending.push({ buffer, duration: buffer.duration });
+      this._pump();
+      return;
+    }
+    this._scheduleBuffer(buffer);
+  }
 
+  // Duplex: đặt lịch phần đầu hàng chờ, giữ đi trước tối đa ~0,3 giây.
+  _pump() {
+    if (!this.playCtx) return;
+    const n = takeSchedulable({
+      durations: this.pending.map((p) => p.duration),
+      now: this.playCtx.currentTime,
+      nextPlayTime: this.nextPlayTime,
+      maxLeadSec: DUPLEX_MAX_LEAD_SEC
+    });
+    for (const item of this.pending.splice(0, n)) this._scheduleBuffer(item.buffer);
+    if (this.pending.length && !this.pumpTimer) {
+      this.pumpTimer = setInterval(() => {
+        this._pump();
+        if (!this.pending.length) {
+          clearInterval(this.pumpTimer);
+          this.pumpTimer = null;
+        }
+      }, 50);
+    }
+  }
+
+  _scheduleBuffer(buffer) {
     const src = this.playCtx.createBufferSource();
     src.buffer = buffer;
     src.connect(this.analyser);
@@ -440,6 +511,7 @@ export class LiveAudioClient {
   }
 
   interruptPlayback() {
+    this.dropPending();
     for (const src of Array.from(this.activeSources)) {
       try {
         src.onended = null;
