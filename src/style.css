@@ -460,9 +460,10 @@ body,
   color: #fecaca;
 }
 
-/* Thu gọn: chỉ còn ô mở lại (trên) và nút mic (dưới). */
+/* Thu gọn: chỉ còn ô mở lại (trên) và nút mic (dưới); bong bóng lời nói cũng ẩn. */
 #app.bars-collapsed #top-bar,
-#app.bars-collapsed #dropdown-menu {
+#app.bars-collapsed #dropdown-menu,
+#app.bars-collapsed #speech-bubble {
   display: none !important;
 }
 

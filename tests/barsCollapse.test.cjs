@@ -19,6 +19,8 @@ test('CSS: thu gọn thì ẩn thanh trên và mọi nút thanh chat trừ mic',
   assert.match(css, /#app\.bars-collapsed #top-bar\b/);
   assert.match(css, /#app\.bars-collapsed #chat-bar > :not\(#btn-mic\)/);
   assert.match(css, /\.mic-btn\.mic-off \.mic-slash/);
+  // Anh muốn thêm 18/12: thu gọn thì ẩn luôn bong bóng lời nói của nhân vật.
+  assert.match(css, /#app\.bars-collapsed #speech-bubble/);
 });
 
 test('nút mic có nét gạch chéo (ẩn khi mic bật)', () => {

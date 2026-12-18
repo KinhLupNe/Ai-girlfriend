@@ -345,14 +345,14 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.17 Thu gọn thanh công cụ, mic tắt có gạch chéo
 
-- **Để làm gì:** cửa sổ gọn hơn: bấm nút **^** (cạnh nút đóng) thì chỉ còn một ô tròn nhỏ ở trên và nút mic ở dưới. Mic tắt thì nút mic có gạch chéo đỏ.
+- **Để làm gì:** cửa sổ gọn hơn: bấm nút **^** (cạnh nút đóng) thì chỉ còn một ô tròn nhỏ ở trên và nút mic ở dưới (bong bóng lời nói cũng ẩn). Mic tắt thì nút mic có gạch chéo đỏ.
 - **Làm:** tắt hẳn app rồi mở lại.
   1. Bấm **^** trên thanh công cụ.
   2. Bấm nút mic vài lần (bật, tắt).
   3. Tắt hẳn app rồi mở lại.
   4. Bấm ô tròn nhỏ ở trên.
 - **Đúng khi:**
-  - Bước 1: thanh công cụ trên, ô gõ chữ, nút con mắt, nút lịch sử, nút Gửi đều ẩn; chỉ còn ô tròn (trên) và nút mic (dưới). Bong bóng lời nói vẫn hiện.
+  - Bước 1: thanh công cụ trên, ô gõ chữ, nút con mắt, nút lịch sử, nút Gửi và bong bóng lời nói của nhân vật đều ẩn; chỉ còn ô tròn (trên) và nút mic (dưới). Nhân vật vẫn nói và nhép miệng bình thường.
   - Bước 2: mic tắt thì có gạch chéo đỏ; mic bật thì nút xanh, không gạch.
   - Bước 3: mở lại vẫn đang thu gọn.
   - Bước 4: mọi thanh hiện lại như cũ.
