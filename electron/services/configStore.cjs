@@ -161,6 +161,8 @@ const DEFAULT_CONFIG = {
   toolsShellConfirm: true,
   // 2.2M: Gemini Decision 1 decides whether he asked for a job, in parallel.
   actionDecisionEnabled: true,
+  // 2.3g: mắt bật thì Decision quyết có xem màn hình không (tắt: mắt bật là xem mọi câu).
+  screenDecisionEnabled: true,
   toolsWebEnabled: true,
   toolsMaxRounds: 6,
   toolsFillerEnabled: true,
@@ -376,6 +378,7 @@ function normalizeConfig(raw = {}) {
   merged.toolsShellSafeGuard = merged.toolsShellSafeGuard !== false;
   merged.toolsShellConfirm = merged.toolsShellConfirm !== false;
   merged.actionDecisionEnabled = merged.actionDecisionEnabled !== false;
+  merged.screenDecisionEnabled = merged.screenDecisionEnabled !== false;
   merged.toolsWebEnabled = merged.toolsWebEnabled !== false;
   merged.toolsMaxRounds = clampNum(Number(merged.toolsMaxRounds ?? 6), 2, 10);
   merged.toolsFillerEnabled = Boolean(merged.toolsFillerEnabled);

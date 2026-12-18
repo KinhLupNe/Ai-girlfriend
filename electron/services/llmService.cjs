@@ -763,6 +763,9 @@ async function streamChatTurn({
   trace = null,
   // 2.2M: Decision 1's reading of his line, started by main in parallel.
   actionDecisionPromise = null,
+  // 2.3g: mắt bật thì Decision quyết có xem màn hình không; báo giao diện khi kèm ảnh.
+  screenDecisionPromise = null,
+  onScreenAttached = null,
   // 2.2L: who is listening (audienceState State). Missing or 'solo' → the path below.
   audience = null,
   peopleStore = null,
@@ -954,6 +957,28 @@ async function streamChatTurn({
   let userContent;
   let savedUserText = (payload.text || '').trim();
   let attachedScreen = false;
+  // 2.3g: anh bảo rõ thì xem ngay; mắt bật thì theo Decision (hoặc luật dự phòng).
+  const lookAtScreen = async () => {
+    if (!payload.attachScreen && !payload.eyeOn) return false;
+    const look = await require('./screenDecision.cjs').decideScreenForTurn({
+      payload,
+      cfg,
+      screenDecisionPromise,
+      startedAt: trace?.startedAt
+    });
+    if (payload.eyeOn) {
+      const { screenSummary } = require('./screenDecision.cjs');
+      tr('look_screen', { state: 'done', ...(look.decision ? { model: 'gemini-decision-1' } : {}), summary: screenSummary(look, look.decision) });
+    }
+    if (look.attach && look.reason !== 'bao_ro') {
+      try {
+        onScreenAttached?.();
+      } catch {
+        // only a UI hint
+      }
+    }
+    return look.attach;
+  };
 
   const proactiveInput = proactiveTurnInput(payload, nowInfo.time);
   if (proactiveInput) {
@@ -963,7 +988,7 @@ async function streamChatTurn({
   } else if (payload.isGreeting) {
     savedUserText = '(Anh vừa mở app lên gặp em)';
     userContent = `[${nowInfo.time}] Anh vừa mới bật app lên nhìn thấy em. Hãy chào anh một câu thật tự nhiên theo đúng tính cách (có thể nhắc tới giờ giấc hoặc thời tiết bên ngoài nếu hợp).`;
-  } else if (payload.attachScreen) {
+  } else if (await lookAtScreen()) {
     const shot = await screenService.captureOnce(cfg.visionSourceId);
     attachedScreen = true;
     const promptText = savedUserText || 'Nhìn màn hình này và nhận xét giúp anh đi.';

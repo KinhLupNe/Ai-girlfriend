@@ -123,3 +123,12 @@ test('looksAboutScreen: tâm sự, hỏi han, "dạo này", "lúc đó" không t
     assert.equal(looksAboutScreen(s), false, s);
   }
 });
+
+test('2.3g screenPlan: bảo rõ thì explicit; mắt bật gửi eyeOn và kết quả luật dự phòng; câu chào không gì', async () => {
+  const { screenPlan } = await load();
+  assert.deepEqual(screenPlan({ eyeOn: false, text: 'em nhìn đây' }), { attachScreen: true, eyeOn: false, screenFallback: true });
+  assert.deepEqual(screenPlan({ eyeOn: true, text: 'em thấy em bé này xinh không' }), { attachScreen: false, eyeOn: true, screenFallback: true });
+  assert.deepEqual(screenPlan({ eyeOn: true, text: 'anh nhớ em' }), { attachScreen: false, eyeOn: true, screenFallback: false });
+  assert.deepEqual(screenPlan({ eyeOn: false, text: 'anh mệt', attachScreen: true }), { attachScreen: true, eyeOn: false, screenFallback: false });
+  assert.deepEqual(screenPlan({ eyeOn: true, text: '', isGreeting: true }), { attachScreen: false, eyeOn: false, screenFallback: false });
+});

@@ -67,6 +67,15 @@ export function looksAboutScreen(text) {
   return hasPointer(s) && JUDGE_RE.test(s);
 }
 
+// 2.3g: chế độ thường không tự quyết ở đây nữa. Giao diện chỉ báo cho tiến trình
+// chính: anh có bảo rõ không, mắt có bật không, luật dự phòng nói gì. Tiến trình
+// chính hỏi Decision rồi quyết (electron/services/screenDecision.cjs).
+export function screenPlan({ eyeOn = false, text = '', attachScreen = false, isGreeting = false } = {}) {
+  if (isGreeting) return { attachScreen: false, eyeOn: false, screenFallback: false };
+  const explicit = Boolean(attachScreen || wantsScreen(text));
+  return { attachScreen: explicit, eyeOn: Boolean(eyeOn), screenFallback: looksAboutScreen(text) };
+}
+
 export function shouldAttachScreen({ eyeOn = false, text = '', attachScreen = false, isGreeting = false } = {}) {
   if (isGreeting) return false;
   return Boolean(attachScreen || eyeOn || wantsScreen(text));
