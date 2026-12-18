@@ -27,6 +27,46 @@ export function wantsScreen(text) {
   return SCREEN_INTENT_RE.test(String(text || ''));
 }
 
+// 2.3g: luật dự phòng khi mắt bật mà Decision không trả lời (lỗi, chậm, tắt).
+// Dễ dãi hơn wantsScreen: câu trỏ vào một thứ ("em bé này", "bài viết kia")
+// và hỏi nhận xét ("xinh không", "như nào") thì coi như nói về màn hình.
+const POINTER_RE = /(\S+)\s+(này|kia|đó|đấy)(?=\s|$|[?!.,])/giu;
+// Từ đứng trước "này/đó" mà không trỏ vào vật: "dạo này", "lúc đó", "vậy đó"…
+const NOT_POINTER_WORDS = new Set([
+  'dạo', 'hôm', 'bữa', 'lúc', 'khi', 'hồi', 'sáng', 'trưa', 'chiều', 'tối', 'đêm',
+  'năm', 'tháng', 'tuần', 'ngày', 'giờ', 'vậy', 'thế', 'như', 'tại', 'vì', 'sau', 'trước', 'từ', 'đến', 'tới'
+]);
+const JUDGE_RE = new RegExp(
+  [
+    '(xinh|đẹp|hay|ổn|được|ngon|dễ thương|cute|đúng|sai|hợp|chuẩn|xịn|đáng)\\s*(không|ko|hông|hok|chưa|hả|ha)(?=\\s|$|[?!.,])',
+    'thế nào',
+    'như nào',
+    'ra sao',
+    'làm sao',
+    'nghĩ sao',
+    'thấy sao',
+    'sao (hả|vậy|thế)',
+    'chỗ nào',
+    'là gì',
+    'có gì'
+  ].join('|'),
+  'iu'
+);
+
+function hasPointer(text) {
+  for (const m of text.matchAll(POINTER_RE)) {
+    if (!NOT_POINTER_WORDS.has(m[1])) return true;
+  }
+  return false;
+}
+
+export function looksAboutScreen(text) {
+  const s = String(text || '').toLowerCase().trim();
+  if (!s) return false;
+  if (wantsScreen(s)) return true;
+  return hasPointer(s) && JUDGE_RE.test(s);
+}
+
 export function shouldAttachScreen({ eyeOn = false, text = '', attachScreen = false, isGreeting = false } = {}) {
   if (isGreeting) return false;
   return Boolean(attachScreen || eyeOn || wantsScreen(text));

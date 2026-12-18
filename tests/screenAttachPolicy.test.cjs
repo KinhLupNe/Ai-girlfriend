@@ -90,3 +90,36 @@ test('Live: câu gõ đã kèm ảnh thì chữ ghi lại của câu đó không
   gate.noteSent();
   assert.equal(gate.onTranscript('em nhìn đây', { eyeOn: true }), false);
 });
+
+// ---- 2.3g: luật dự phòng rộng khi mắt bật mà Decision không trả lời ----
+
+test('looksAboutScreen: câu trỏ vào một thứ và hỏi nhận xét là về màn hình', async () => {
+  const { looksAboutScreen } = await load();
+  for (const s of [
+    'em thấy em bé này xinh không',
+    'em nghĩ bài viết này như nào',
+    'cái áo kia được không',
+    'bài hát này hay không em',
+    'đoạn code này sai chỗ nào',
+    'em thấy cái đó thế nào',
+    'nhìn màn hình xem'
+  ]) {
+    assert.equal(looksAboutScreen(s), true, s);
+  }
+});
+
+test('looksAboutScreen: tâm sự, hỏi han, "dạo này", "lúc đó" không tính', async () => {
+  const { looksAboutScreen } = await load();
+  for (const s of [
+    'anh nhớ em',
+    'hôm nay anh mệt quá',
+    'em ăn cơm chưa',
+    'dạo này em sao rồi',
+    'dạo này em thấy thế nào',
+    'lúc đó em thấy sao',
+    'em thấy anh đẹp trai không',
+    ''
+  ]) {
+    assert.equal(looksAboutScreen(s), false, s);
+  }
+});
