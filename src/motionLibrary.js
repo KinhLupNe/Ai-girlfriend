@@ -7,22 +7,23 @@ const MIN = 60 * SEC;
 
 // Nhóm A: đứng chờ phụ. B: phản ứng ngắn Lym tự làm. C: biểu diễn khi anh bảo.
 // defaults: chỉ file CC0 đi kèm app (public/animations/cc0). File VRoid và bài nhảy
-// anh tự chọn trong Cài đặt (motionSlots), vì giấy phép không cho phân phối lại.
+// không được phân phối lại, nên chỉ nằm trên máy anh: anh chọn trong Cài đặt (motionSlots),
+// hoặc để trong data/dong-tac đúng tên ở `local` thì app tự dùng làm mặc định.
 export const SLOTS = {
   dung_cho_phu: {
     group: 'A',
     label: 'Đứng chờ đổi dáng',
     defaults: [{ file: 'cc0/005_smartphone.vrma' }, { file: 'cc0/006_drinkwater.vrma' }]
   },
-  vui: { group: 'B', label: 'Vui, được khen (chữ V)', defaults: [] },
-  khoe: { group: 'B', label: 'Khoe, làm điệu', defaults: [] },
-  treu: { group: 'B', label: 'Trêu anh (bắn tim)', defaults: [] },
+  vui: { group: 'B', label: 'Vui, được khen (chữ V)', local: 'vroid/03-chu-V.vrma', defaults: [] },
+  khoe: { group: 'B', label: 'Khoe, làm điệu', local: 'vroid/06-tao-dang.vrma', defaults: [] },
+  treu: { group: 'B', label: 'Trêu anh (bắn tim)', local: 'vroid/04-ban-sung.vrma', defaults: [] },
   co_vu: { group: 'B', label: 'Cổ vũ khi anh buồn, mệt', defaults: [{ file: 'cc0/007_gekirei.vrma' }] },
   giat_minh: { group: 'B', label: 'Giật mình', defaults: [{ file: 'cc0/008_gatan.vrma' }] },
-  chao: { group: 'B', label: 'Chào lúc anh mở app', defaults: [], fadeOut: 1 },
-  nhay: { group: 'C', label: 'Nhảy (anh bảo)', defaults: [], fadeOut: 1, shrink: 0.75 },
-  xoay: { group: 'C', label: 'Xoay một vòng (anh bảo)', defaults: [], fadeOut: 1 },
-  khoe_do: { group: 'C', label: 'Khoe đồ (anh bảo)', defaults: [], fadeOut: 1 },
+  chao: { group: 'B', label: 'Chào lúc anh mở app', local: 'vroid/02-chao-hoi.vrma', defaults: [], fadeOut: 1 },
+  nhay: { group: 'C', label: 'Nhảy (anh bảo)', local: 'nhay/aitsutsumi-dance-hall.vrma', defaults: [], fadeOut: 1, shrink: 0.75 },
+  xoay: { group: 'C', label: 'Xoay một vòng (anh bảo)', local: 'vroid/05-xoay-vong.vrma', defaults: [], fadeOut: 1 },
+  khoe_do: { group: 'C', label: 'Khoe đồ (anh bảo)', local: 'vroid/01-khoe-toan-than.vrma', defaults: [], fadeOut: 1 },
   tap: { group: 'C', label: 'Tập thể dục (anh bảo)', defaults: [{ file: 'cc0/003_humidai.vrma', repeat: 4 }] },
   xin_loi: { group: 'C', label: 'Quỳ xin lỗi (anh bảo đùa)', defaults: [{ file: 'cc0/002_dogeza.vrma' }] }
 };
@@ -38,11 +39,14 @@ export const SLOT_REPEAT_MS = 10 * MIN;
 export const IDLE_QUIET_MS = 2 * MIN;
 export const IDLE_GAP_MS = 4 * MIN;
 
-export function slotSource(slot, motionSlots = {}, rand = Math.random()) {
+// Thứ tự: file anh chọn → file trên máy trong data/dong-tac (localFiles: danh sách đường
+// dẫn tương đối đang có) → file CC0 đi kèm app.
+export function slotSource(slot, motionSlots = {}, rand = Math.random(), localFiles = []) {
   const def = SLOTS[slot];
   if (!def) return null;
   const custom = String((motionSlots && motionSlots[slot]) || '').trim();
   if (custom) return { slot, path: custom, repeat: 1 };
+  if (def.local && Array.isArray(localFiles) && localFiles.includes(def.local)) return { slot, local: def.local, repeat: 1 };
   const list = def.defaults || [];
   if (!list.length) return null;
   const pick = list[Math.min(list.length - 1, Math.floor(Math.max(0, Math.min(0.999999, Number(rand) || 0)) * list.length))];

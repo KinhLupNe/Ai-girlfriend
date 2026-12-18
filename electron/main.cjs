@@ -35,6 +35,28 @@ const {
 const memoryStore = require('./services/memoryStore.cjs');
 const characterStore = require('./services/characterStore.cjs');
 const configShare = require('./services/configShare.cjs');
+
+// 2.3k: động tác chỉ ở máy anh (file VRoid, bài nhảy không được phân phối lại).
+const MOTION_DIR = path.join(DATA_DIR, 'dong-tac');
+
+async function listLocalMotions() {
+  const out = [];
+  async function walk(dir, rel) {
+    let entries = [];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory() && r.split('/').length < 3) await walk(path.join(dir, e.name), r);
+      else if (e.isFile() && /\.vrma$/i.test(e.name)) out.push(r);
+    }
+  }
+  await walk(MOTION_DIR, '');
+  return out.sort();
+}
 const memoryConsolidator = require('./services/memoryConsolidator.cjs');
 const factExtractor = require('./services/factExtractor.cjs');
 const selfMemoryStore = require('./services/selfMemoryStore.cjs');
@@ -1472,6 +1494,8 @@ function registerIpcHandlers() {
     const owner = BrowserWindow.fromWebContents(event.sender) || mainWindow;
     const res = await dialog.showOpenDialog(owner, {
       title: 'Chọn file hoạt họa .VRMA',
+      // 2.3k: mở sẵn thư mục động tác của Lym (data/dong-tac) nếu có.
+      ...(fs.existsSync(MOTION_DIR) ? { defaultPath: MOTION_DIR } : {}),
       filters: [{ name: 'VRM Animation', extensions: ['vrma'] }],
       properties: ['openFile']
     });
@@ -2323,6 +2347,9 @@ function registerIpcHandlers() {
     throw new Error(`VAD asset not found: ${base}`);
   });
 
+  // 2.3k: các file .vrma đang có trong data/dong-tac (đường dẫn tương đối, dấu /).
+  ipcMain.handle('motion:list-local', async () => listLocalMotions());
+
   // 2.3k: Cài đặt bấm "Xem thử" một ô động tác: cửa sổ nhân vật làm động tác đó ngay.
   ipcMain.handle('motion:preview', (_event, { slot = '' } = {}) => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Cửa sổ nhân vật chưa mở.' };
@@ -2332,7 +2359,13 @@ function registerIpcHandlers() {
 
   // 2.3k: file động tác theo ô. builtin: chỉ file CC0 đi kèm app; path: chỉ đúng đường
   // dẫn anh đã chọn cho ô đó trong Cài đặt (không đọc file tuỳ ý theo yêu cầu giao diện).
-  ipcMain.handle('motion:read', async (_event, { slot = '', builtin = '', path: wanted = '' } = {}) => {
+  ipcMain.handle('motion:read', async (_event, { slot = '', builtin = '', local = '', path: wanted = '' } = {}) => {
+    if (local) {
+      // Chỉ file .vrma nằm trong data/dong-tac, không thoát ra ngoài.
+      const p = path.resolve(MOTION_DIR, String(local));
+      if (!p.startsWith(path.resolve(MOTION_DIR) + path.sep) || !/\.vrma$/i.test(p)) throw new Error('Đường dẫn động tác không hợp lệ.');
+      return new Uint8Array(await fs.promises.readFile(p));
+    }
     if (builtin) {
       const base = path.basename(String(builtin));
       if (!/^\d{3}_[a-z_]+\.vrma$/.test(base)) throw new Error(`Invalid motion asset: ${base}`);

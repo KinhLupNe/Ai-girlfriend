@@ -296,6 +296,7 @@ const TAB_ALIASES = { providers: 'models', voice: 'speech' };
 // ---- 2.3k: ô động tác (Cài đặt → Nhân vật → Động tác) ----
 let motionSlotsDraft = {};
 let motionSlotsSaved = {};
+let motionLocalFiles = [];
 
 function motionFileName(p) {
   return String(p || '').split(/[\\/]/).pop();
@@ -314,7 +315,12 @@ function renderMotionSlots() {
     for (const [id, def] of Object.entries(MOTION_SLOTS)) {
       if (def.group !== group) continue;
       const custom = motionSlotsDraft[id];
-      const fallback = (def.defaults || []).map((d) => motionFileName(d.file)).join(', ');
+      const hasLocal = def.local && motionLocalFiles.includes(def.local);
+      const fallback = hasLocal
+        ? `mặc định: ${motionFileName(def.local)} (data/dong-tac)`
+        : (def.defaults || []).length
+          ? `có sẵn: ${(def.defaults || []).map((d) => motionFileName(d.file)).join(', ')}`
+          : '';
       const row = document.createElement('div');
       row.className = 'motion-row';
       const label = document.createElement('span');
@@ -322,7 +328,7 @@ function renderMotionSlots() {
       label.textContent = def.label;
       const file = document.createElement('span');
       file.className = 'motion-file';
-      file.textContent = custom ? motionFileName(custom) : fallback ? `có sẵn: ${fallback}` : 'chưa có';
+      file.textContent = custom ? motionFileName(custom) : fallback || 'chưa có';
       file.title = custom || '';
       const pick = document.createElement('button');
       pick.type = 'button';
@@ -746,6 +752,12 @@ function populateForm(cfg) {
   motionSlotsDraft = { ...(config.motionSlots || {}) };
   motionSlotsSaved = { ...motionSlotsDraft };
   renderMotionSlots();
+  Promise.resolve(api.listLocalMotions?.())
+    .then((list) => {
+      motionLocalFiles = Array.isArray(list) ? list : [];
+      renderMotionSlots();
+    })
+    .catch(() => {});
   $('cfg-tools-reply-mode').value = config.toolsReplyMode || 'normal';
   $('cfg-tools-max-rounds').value = config.toolsMaxRounds ?? 6;
   $('cfg-tools-filler-enabled').checked = Boolean(config.toolsFillerEnabled);

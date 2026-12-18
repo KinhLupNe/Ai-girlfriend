@@ -448,16 +448,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 ### 2.22 Lym tự dùng động tác (2.3k)
 
 - **Để làm gì:** Lym tự làm động tác cả người khi nói chuyện: đứng chờ thì thỉnh thoảng nghịch điện thoại hay uống nước, được khen thì giơ chữ V, anh buồn thì cổ vũ, anh bảo thì nhảy, xoay, tập thể dục.
-- **Chuẩn bị:** Cài đặt → Nhân vật → thẻ **Động tác**. Bấm **Chọn file** cho các ô, file ở `D:\My gf\hoat-hoa-thu\`:
-  - Vui → `vroid\03-chu-V.vrma`
-  - Khoe → `vroid\06-tao-dang.vrma`
-  - Trêu → `vroid\04-ban-sung.vrma`
-  - Chào → `vroid\02-chao-hoi.vrma`
-  - Nhảy → file `.vrma` trong thư mục `愛包ダンスホール\…\vrma\`
-  - Xoay → `vroid\05-xoay-vong.vrma`
-  - Khoe đồ → `vroid\01-khoe-toan-than.vrma`
-  
-  Bấm **Lưu**. Bấm **Xem thử** từng ô: nhân vật làm đúng động tác rồi về dáng đứng chờ.
+- **Chuẩn bị:** các file động tác đã nằm sẵn trong `lym-companion\data\dong-tac\` (VRoid, bài nhảy, CC0). App tự dùng làm mặc định, anh không phải chọn. Mở Cài đặt → Nhân vật → thẻ **Động tác**: các ô ghi "mặc định: … (data/dong-tac)". Bấm **Xem thử** từng ô: nhân vật làm đúng động tác rồi về dáng đứng chờ. Muốn đổi file thì bấm **Chọn file** (hộp chọn mở sẵn thư mục `data\dong-tac`), rồi bấm **Lưu**.
 - **Làm:** tắt hẳn app rồi mở lại.
   1. Nhìn lúc mở app (Lym chào).
   2. Gõ "em xinh quá, giỏi ghê" (khen).

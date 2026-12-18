@@ -23,7 +23,16 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     state.performingUntil = 0;
   };
   const slotsOf = () => (getConfig() || {}).motionSlots || {};
-  const available = (slot) => Boolean(slotSource(slot, slotsOf(), 0));
+  // File trong data/dong-tac (đọc lúc mở, đọc lại khi bấm Xem thử).
+  let localFiles = [];
+  const refreshLocal = () =>
+    Promise.resolve(api.listLocalMotions?.())
+      .then((list) => {
+        localFiles = Array.isArray(list) ? list : [];
+      })
+      .catch(() => {});
+  refreshLocal();
+  const available = (slot) => Boolean(slotSource(slot, slotsOf(), 0, localFiles));
   // Công tắc "Nhân vật tự đổi biểu cảm / cử chỉ" (Công cụ) tắt luôn động tác tự phát.
   const enabled = () => (getConfig() || {}).toolsVrmEnabled !== false;
 
@@ -40,15 +49,17 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
 
   // preview: nút "Xem thử" trong Cài đặt, không tính vào luật thưa.
   async function play(slot, { preview = false } = {}) {
-    const src = slotSource(slot, slotsOf());
+    const src = slotSource(slot, slotsOf(), Math.random(), localFiles);
     if (!src || !stage.currentVrm || state.loading) return false;
-    const key = src.path || src.builtin;
+    const key = src.path || (src.local ? `local:${src.local}` : src.builtin);
     state.loading = true;
     try {
       // Clip đã dựng cho model này thì khỏi đọc lại file (bài nhảy vài MB).
       const bytes = stage.hasMotionClip?.(key)
         ? null
-        : await api.readMotion(src.path ? { slot, path: src.path } : { slot, builtin: src.builtin });
+        : await api.readMotion(
+            src.path ? { slot, path: src.path } : src.local ? { slot, local: src.local } : { slot, builtin: src.builtin }
+          );
       const def = SLOTS[slot] || {};
       const seconds = await stage.playMotion(bytes, { key, repeat: src.repeat, fadeOut: def.fadeOut, shrink: def.shrink });
       if (!preview) markPlayed(state, slot, now(), seconds * 1000);
@@ -101,6 +112,9 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     return true;
   }
 
-  const preview = (slot) => play(slot, { preview: true });
+  const preview = async (slot) => {
+    await refreshLocal();
+    return play(slot, { preview: true });
+  };
   return { onTurn, onLiveMotion, noteActivity, tickIdle, play, preview, state };
 }

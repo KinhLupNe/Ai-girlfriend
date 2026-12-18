@@ -137,3 +137,20 @@ test('rà soát: Decision đã trả lời "none" thì không dùng luật từ 
   assert.equal(m.resolvePerform(null, 'nhảy cho anh xem đi'), 'nhay');
   assert.equal(m.resolvePerform(undefined, 'chào em'), null);
 });
+
+test('file trong data/dong-tac làm mặc định: anh chọn > file trên máy > file CC0 đi kèm', async () => {
+  const m = await load();
+  const local = ['vroid/03-chu-V.vrma', 'nhay/aitsutsumi-dance-hall.vrma', 'vroid/07-nhun-chan.vrma'];
+  assert.deepEqual(m.slotSource('vui', {}, 0, local), { slot: 'vui', local: 'vroid/03-chu-V.vrma', repeat: 1 });
+  assert.deepEqual(m.slotSource('nhay', {}, 0, local), { slot: 'nhay', local: 'nhay/aitsutsumi-dance-hall.vrma', repeat: 1 });
+  assert.equal(m.slotSource('vui', { vui: 'D:\\x.vrma' }, 0, local).path, 'D:\\x.vrma');
+  // File trên máy chưa có thì như cũ.
+  assert.equal(m.slotSource('khoe', {}, 0, local), null);
+  assert.equal(m.slotSource('co_vu', {}, 0, local).builtin, 'cc0/007_gekirei.vrma');
+  // Tập thể dục giữ bước bậc CC0 lặp 4 lần (lặp được), không dùng file VRoid.
+  assert.equal(m.slotSource('tap', {}, 0, local).builtin, 'cc0/003_humidai.vrma');
+  for (const id of Object.keys(m.SLOTS)) {
+    const l = m.SLOTS[id].local;
+    if (l) assert.match(l, /^(vroid|nhay|cc0)\/[a-zA-Z0-9_-]+\.vrma$/, id);
+  }
+});
