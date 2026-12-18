@@ -50,6 +50,7 @@ Gói an toàn nhỏ (nhắc ngủ, thống kê giờ dùng, thẻ hỗ trợ) đ
 | 2.1d — Clone giọng VieNeu trong Cài đặt (thả file ghi âm, đặt tên) | | ✅ Đã commit vào `main` 09/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-09-2.1d-clone-giong-vieneu.md) |
 | 2.1f — Giọng Fish Audio làm nguồn chính (Fish → MiniMax → VieNeu), Cài đặt tải giọng, đặt tên, chọn model như MiniMax | | ✅ Đã merge vào `main` 11/12 (chưa push), chờ anh thử || [thiết kế](superpowers/specs/2026-12-11-giong-fish-audio-design.md) · [kế hoạch](superpowers/plans/2026-12-11-giong-fish-audio.md) · [báo cáo](bao-cao/2026-12-11-2.1f-giong-fish-audio.md) |
 | 2.3e — Con mắt: Lym xem màn hình mỗi câu khi bật, bảo "nhìn màn hình" là xem, cả ở Live | | ✅ Đã commit vào `main` 10/12 (chưa push), chờ anh thử | [báo cáo](bao-cao/2026-12-10-2.3e-con-mat-xem-man-hinh.md) |
+| 2.3g — Con mắt tự quyết: bật mắt thì Decision 1 đoán câu nào nói về thứ trên màn hình mới kèm ảnh (tâm sự, trò chuyện vui thì không); tắt mắt như cũ | | 📝 Kế hoạch viết 18/12, **chờ anh duyệt**, chưa code | [thiết kế](superpowers/specs/2026-12-18-con-mat-tu-quyet-design.md) · [kế hoạch](superpowers/plans/2026-12-18-con-mat-tu-quyet.md) |
 | 2.3f — Lym nói liền mạch, chen ngang thì bỏ tin chưa nói (không hiện, không lưu, không vào ký ức) | | ✅ Anh đã thử, merge vào `main` 14/12 (hướng dẫn test mục 2.14) | [thiết kế](superpowers/specs/2026-12-11-chen-ngang-gon-design.md) · [kế hoạch](superpowers/plans/2026-12-11-chen-ngang-gon.md) · [báo cáo](bao-cao/2026-12-11-2.3f-chen-ngang-gon.md) |
 | 2.2A–D — Bộ não: nhân vật, trí nhớ, cảm xúc, tools | v1.3.0 | ✅ Đã push | |
 | 2.2E — Mic thông minh hơn | v1.3.0 | ✅ Đã push | |
@@ -212,6 +213,7 @@ Anh chốt 10/12/2026: làm 2 việc dưới **trước** 2.2L phần 2 (nhớ r
   - Code quyết độ dài từng lượt (cụt / 1 câu / 2–3 câu) và nhắc cuối prompt; chốt cứng ở bước soát nếu dài quá.
   - Đo: bộ 10 câu thử cố định, so cũ/mới mù (anh chấm), hỏi anh trước khi chạy model thật.
   - Lym **giọng Nam** (anh chốt 10/12, xem nhật ký): kho mẫu và lõi viết theo giọng Nam.
+  - **Bị ngắt lời giữa chừng thì bỏ các tin chưa nói** (anh nêu 10/12): một lượt Lym có 3 tin, mới đọc xong tin 1 mà anh nói chen thì tin 2, 3 **không hiện, không đọc, không lưu vào lịch sử**; câu tiếp theo là câu của anh. Ngữ cảnh lượt sau chỉ tính phần Lym đã thật sự nói (có thể kèm dấu "(bị anh ngắt lời)"). Hiện tại app hiện nốt 2 tin còn lại rồi mới tới câu của anh, nghe không thật.
 - **(5) Chuyển dữ liệu phim sang kho mẫu cho Lym**: nguồn là dataset TextFilm (`D:\My gf\phim-dataset\`, skill `TextFilm`, phim đầu *Tình yêu ngây thơ*: 00:00–20:00 đã có nhãn 3 tầng, anh đã duyệt/sửa trên trang sửa phụ đề).
   - Lọc câu có giá trị: phản ứng ngắn ("Ê", "Ủa", "Gì?", "Ai? Tui hả?", "Tào lao"), trêu/mỉa, ngại thì chối, xưng hô đổi theo quan hệ (Tuấn đổi "tôi" → "anh").
   - Câu phản ứng hình ảnh (có `chu_thich`) → đổi sang thứ Lym cảm nhận được (anh im lâu, gửi ảnh…) hoặc bỏ; dùng `[..]` cách nói / `nhan_nha` cho giọng biểu cảm (2.1e).
