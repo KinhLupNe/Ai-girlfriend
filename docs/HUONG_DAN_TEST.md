@@ -341,6 +341,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Cửa sổ luồng (⧉): có lượt "anh nói (Live)" cho các câu Duplex.
 - **Sai khi:** Lym im sau vài chục giây dù anh vẫn nói; Lym nghe chính tiếng mình (tự trả lời mình); chen thật mà Lym nói tiếp vài giây; tắt con mắt mà Lym vẫn tả màn hình mới; có khách (nhãn người nghe đang hiện) mà bấm DUPLEX vẫn mở.
 - **Cài đặt:** Live Mode → thẻ "Live Duplex": đổi giọng (bấm "Tải danh sách giọng tiếng Việt" để xem 40 giọng), mức suy nghĩ, nhịp gửi màn hình (1 khung/giây hay 1 khung/2 giây).
+- **Đọc bằng giọng Fish:** thẻ "Live Duplex" → "Giọng phát ra khi bật Duplex" chọn Fish Audio, Lưu, bấm DUPLEX và nói "em kể anh nghe chuyện gì vui đi". Đúng khi: Lym đọc bằng giọng Fish (chậm hơn giọng gốc khoảng 1–2 giây); đang đọc mà anh nói chen "khoan đã em ơi" thì Fish dừng ngay và không đọc lại từ đầu câu cũ; cửa sổ luồng, khối giọng ghi "Fish Audio". Sai khi: nghe cả giọng gốc lẫn giọng Fish chồng nhau; chen xong Fish đọc lại đoạn đã đọc.
 - **Hết lượt:** bấm DUPLEX mà báo "Hết lượt Live Duplex…" là đã dùng hết 5 phiên hôm nay; dùng LIVE.
 
 ### 2.17 Thu gọn thanh công cụ, mic tắt có gạch chéo

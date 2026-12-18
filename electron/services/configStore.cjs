@@ -188,6 +188,8 @@ const DEFAULT_CONFIG = {
   liveDuplexThinking: 'low',
   liveDuplexFrameMs: 1000,
   liveDuplexTools: false,
+  // Giọng phát ra khi Duplex: giọng gốc (song công trọn vẹn) hoặc app đọc lại bằng Fish/MiniMax.
+  liveDuplexVoiceMode: 'native',
   liveApiKey: '',
   liveVoice: 'Aoede',
   liveContextCompression: true,
@@ -439,6 +441,7 @@ function normalizeConfig(raw = {}) {
   if (!['low', 'medium', 'high'].includes(merged.liveDuplexThinking)) merged.liveDuplexThinking = 'low';
   merged.liveDuplexFrameMs = Number(merged.liveDuplexFrameMs) === 2000 ? 2000 : 1000;
   merged.liveDuplexTools = merged.liveDuplexTools === true;
+  if (!['native', 'fish', 'minimax'].includes(merged.liveDuplexVoiceMode)) merged.liveDuplexVoiceMode = 'native';
   if (!['low', 'medium', 'high'].includes(merged.liveThinkingLevel)) {
     merged.liveThinkingLevel = 'low';
   }

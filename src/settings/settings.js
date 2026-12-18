@@ -620,6 +620,7 @@ function populateForm(cfg) {
   $('cfg-duplex-voice').value = config.liveDuplexVoice || 'vi-vn-assistant-8';
   $('cfg-duplex-thinking').value = config.liveDuplexThinking || 'low';
   $('cfg-duplex-frame').value = String(config.liveDuplexFrameMs || 1000);
+  $('cfg-duplex-voice-mode').value = config.liveDuplexVoiceMode || 'native';
   $('cfg-live-output-voice-mode').value = config.liveOutputVoiceMode || 'native';
   $('cfg-live-thinking-level').value = config.liveThinkingLevel || 'low';
   $('cfg-live-api-key').value = config.liveApiKey || '';
@@ -1060,6 +1061,7 @@ function gatherForm() {
     liveDuplexVoice: $('cfg-duplex-voice').value.trim() || 'vi-vn-assistant-8',
     liveDuplexThinking: $('cfg-duplex-thinking').value || 'low',
     liveDuplexFrameMs: Number($('cfg-duplex-frame').value) || 1000,
+    liveDuplexVoiceMode: $('cfg-duplex-voice-mode').value || 'native',
     liveOutputVoiceMode: $('cfg-live-output-voice-mode').value || 'native',
     liveThinkingLevel: $('cfg-live-thinking-level').value || 'low',
     liveApiKey: $('cfg-live-api-key').value.trim(),

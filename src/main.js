@@ -10,7 +10,7 @@ import { IdleLoop } from './proactive/idleLoop.js';
 import { TinRevealer } from './chat/tinPacing.js';
 import { showsOnHud } from './hud/hudPolicy.js';
 import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
-import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED } from './voice/duplexUi.js';
+import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED, voiceModeFor } from './voice/duplexUi.js';
 import { isMicOff } from './voice/micState.js';
 import { ScreenStreamer } from './vision/screenStream.js';
 
@@ -106,6 +106,9 @@ let isLiveConnecting = false;
 // 2.3h: phiên đang bật là Live thường hay Live Duplex. isLiveModeActive đúng cho cả hai.
 let liveKind = 'live';
 const duplexDropped = new Set();
+// Duplex đọc bằng Fish/MiniMax: anh chen thật thì xoá hàng câu; chữ Lym tới cộng dồn nên
+// nhớ chỗ đã tới để không đọc lại từ đầu.
+let liveTextFloor = '';
 // Sửa lag 18/12: luồng màn hình Duplex cắt khung ở đây (không chặn tiến trình chính),
 // chỉ gửi khi màn hình đổi.
 const duplexScreen = new ScreenStreamer({
@@ -333,8 +336,8 @@ const turnManager = new TurnManager({
 });
 
 function isLiveHybridVoice() {
-  // Duplex dùng giọng gốc của model (song công), không đọc lại bằng giọng khác.
-  return liveKind !== 'duplex' && isHybridMode(config.liveOutputVoiceMode);
+  // Live theo "Giọng phát ra khi bật Live Mode", Duplex theo "Giọng phát ra khi bật Duplex".
+  return isHybridMode(voiceModeFor(liveKind, config));
 }
 
 const liveTtsQueue = new AudioQueue({
@@ -499,7 +502,7 @@ async function enterLiveMode(kind = 'live') {
   liveVadSpeaking = false;
   resetLiveTtsTurn();
   liveTtsQueue.setTtsEnabled(config.ttsEnabled !== false);
-  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? config.liveOutputVoiceMode : '');
+  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? voiceModeFor(liveKind, config) : '');
   // Duplex: mic gửi mọi khung qua kênh riêng (không cổng VAD), hàng chờ phát nông.
   liveAudioClient.setPlaybackMode(duplex ? 'duplex' : 'live');
   duplexDropped.clear();
@@ -597,8 +600,16 @@ function handleLiveEvent(evt = {}) {
   if (!evt || typeof evt !== 'object') return;
   // 2.3h: anh chen thật (từ 3 từ) lúc Lym đang phát: bỏ phần tiếng còn chờ.
   if (evt.type === 'duplex_user_words') {
-    if (shouldDropForBargeIn({ playing: liveAudioClient.isSpeaking, words: evt.words, id: evt.id, dropped: duplexDropped })) {
+    const playing = liveAudioClient.isSpeaking || liveTtsQueue.isPlaying;
+    if (shouldDropForBargeIn({ playing, words: evt.words, id: evt.id, dropped: duplexDropped })) {
       liveAudioClient.dropPending();
+      if (isLiveHybridVoice()) {
+        // Fish/MiniMax: Google không báo "bị cắt", nên app tự dừng câu đang đọc và xoá hàng.
+        liveTextFloor = lastLiveTranscriptText;
+        liveTtsQueue.stopAndClear();
+        liveChunker = null;
+        activeLiveTurnId = '';
+      }
     }
     return;
   }
@@ -636,7 +647,9 @@ function handleLiveEvent(evt = {}) {
     if (isLiveModeActive && isLiveHybridVoice() && config.ttsEnabled !== false) {
       if (!liveChunker) {
         activeLiveTurnId = `live-${++liveTurnSeq}`;
-        lastLiveTranscriptText = '';
+        // Sau khi anh chen (Duplex): chỉ đọc phần chữ mới, không đọc lại từ đầu lượt.
+        lastLiveTranscriptText =
+          liveTextFloor && String(evt.text || '').startsWith(liveTextFloor) ? liveTextFloor : '';
         liveTtsQueue.startTurn(activeLiveTurnId);
         const turnRef = activeLiveTurnId;
         liveChunker = new SentenceChunker({
@@ -669,6 +682,7 @@ function handleLiveEvent(evt = {}) {
     return;
   }
   if (evt.type === 'turn_complete') {
+    liveTextFloor = '';
     if (liveChunker) {
       const doneTurnId = activeLiveTurnId;
       liveChunker.finish();
@@ -1415,7 +1429,7 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
   };
   await turnManager.applyConfig(effectiveMicCfg);
   liveTtsQueue.setTtsEnabled(config.ttsEnabled !== false);
-  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? config.liveOutputVoiceMode : '');
+  liveTtsQueue.setProviderOverride(isLiveHybridVoice() ? voiceModeFor(liveKind, config) : '');
   screenWatcher.configure(config);
   syncMicUi();
   syncLiveButtonUi();

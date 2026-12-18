@@ -948,6 +948,15 @@
                 </label>
               </div>
               <label class="field">
+                <span>Giọng phát ra khi bật Duplex</span>
+                <select id="cfg-duplex-voice-mode">
+                  <option value="native">Giọng gốc Duplex (khuyên dùng: nhanh, chen ngang tự nhiên)</option>
+                  <option value="fish">Giọng Fish Audio (tự dùng MiniMax, VieNeu khi lỗi) — chậm hơn 1–2 giây</option>
+                  <option value="minimax">Giọng clone MiniMax (tự dùng VieNeu khi lỗi) — chậm hơn 1–2 giây</option>
+                </select>
+              </label>
+              <p class="hint">Chọn Fish hay MiniMax thì app đọc lại chữ Lym nói: trễ thêm 1–2 giây mỗi câu, và anh chen ngang thì câu đang đọc bị cắt hẳn thay vì Lym tự dừng.</p>
+              <label class="field">
                 <span>Nhịp gửi màn hình khi bật con mắt</span>
                 <select id="cfg-duplex-frame">
                   <option value="1000">1 khung/giây (thấy nhanh hơn)</option>

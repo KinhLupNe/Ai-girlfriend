@@ -2287,7 +2287,9 @@ function registerIpcHandlers() {
     }
     // Giọng lai của Live (app đọc lại chữ bằng Fish/MiniMax): ghi từng câu vào lượt Live.
     if (!voiceTrace && !res.aborted && String(payload.turnId || '').startsWith('live-')) {
-      liveService.noteVoice({
+      // Duplex đọc bằng Fish/MiniMax cũng ghi vào lượt Duplex.
+      const voiceOwner = duplexService.getStatus().status !== 'disconnected' ? duplexService : liveService;
+      voiceOwner.noteVoice({
         ok: Boolean(res.ok),
         provider: res.provider || '',
         fallback: Boolean(res.usedFallback),

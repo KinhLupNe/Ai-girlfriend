@@ -126,7 +126,11 @@ class DuplexSessionManager extends LiveSessionManager {
     this.manualDisconnect = false;
     this.micActive = true;
     // Duplex luôn đọc bằng giọng gốc (cửa sổ luồng ghi đúng, không phải giọng Fish của Live).
-    this.activeCfg = { ...cfg, liveOutputVoiceMode: 'native', liveVoice: duplexSettings(cfg).voice };
+    this.activeCfg = {
+      ...cfg,
+      liveOutputVoiceMode: ['fish', 'minimax'].includes(cfg.liveDuplexVoiceMode) ? cfg.liveDuplexVoiceMode : 'native',
+      liveVoice: duplexSettings(cfg).voice
+    };
     this.activeModel = DUPLEX_MODEL;
     this.reconnects = 0;
     this.reconnectRequested = false;
@@ -495,6 +499,7 @@ module.exports = {
   sendVideoFrame: (b64) => duplexSession.sendVideoFrame(b64),
   setScreenStreaming: (on) => duplexSession.setScreenStreaming(on),
   acceptFrame: (b64) => duplexSession.acceptFrame(b64),
+  noteVoice: (info) => duplexSession.noteVoice(info),
   setMicActive: (on) => duplexSession.setMicActive(on),
   getStatus: () => duplexSession.getStatus()
 };

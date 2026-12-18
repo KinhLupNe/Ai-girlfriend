@@ -445,3 +445,11 @@ test('nhãn giọng trong cửa sổ luồng: Duplex luôn là giọng gốc, kh
   assert.equal(m.activeCfg.liveVoice, 'vi-vn-tutor-5');
   await m.disconnect();
 });
+
+test('nhãn giọng: Duplex chọn Fish thì cửa sổ luồng ghi giọng app đọc lại', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect({ ...CFG, liveDuplexVoiceMode: 'fish' });
+  assert.equal(m.activeCfg.liveOutputVoiceMode, 'fish');
+  await m.disconnect();
+});

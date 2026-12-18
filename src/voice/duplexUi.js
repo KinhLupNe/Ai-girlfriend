@@ -10,6 +10,23 @@ export function shouldDropForBargeIn({ playing = false, words = 0, id = '', drop
   return true;
 }
 
+// Giọng phát ra của phiên đang bật: Live theo liveOutputVoiceMode, Duplex theo liveDuplexVoiceMode.
+export function voiceModeFor(kind = 'live', cfg = {}) {
+  if (kind === 'duplex') return cfg.liveDuplexVoiceMode || 'native';
+  return cfg.liveOutputVoiceMode || 'native';
+}
+
+// Phần chữ mới cần đọc (chữ của Lym tới cộng dồn). Không nối tiếp thì đọc cả chuỗi mới.
+export function textDelta(prev = '', next = '') {
+  const a = String(prev || '');
+  const b = String(next || '');
+  if (b.startsWith(a)) return b.slice(a.length);
+  let k = 0;
+  const limit = Math.min(a.length, b.length);
+  while (k < limit && a[k] === b[k]) k += 1;
+  return k > 0 ? b.slice(k) : b;
+}
+
 export function duplexNotice(eyeOn = false) {
   return eyeOn
     ? 'Bật Live Duplex rồi nha. Anh cứ nói, em vừa nghe vừa đang xem màn hình cùng anh.'

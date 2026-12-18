@@ -72,3 +72,45 @@ test('sửa lag: tiến trình chính không tự chụp màn hình cho Duplex; 
   assert.match(js, /ScreenStreamer/);
   assert.match(js, /duplexFrame/);
 });
+
+// ---- 18/12: Duplex đọc bằng giọng Fish / MiniMax (anh muốn) ----
+
+test('cấu hình giọng Duplex: mặc định giọng gốc; nhận fish, minimax; lạ thì về gốc', () => {
+  const { normalizeConfig } = require('../electron/services/configStore.cjs');
+  assert.equal(normalizeConfig({}).liveDuplexVoiceMode, 'native');
+  assert.equal(normalizeConfig({ liveDuplexVoiceMode: 'fish' }).liveDuplexVoiceMode, 'fish');
+  assert.equal(normalizeConfig({ liveDuplexVoiceMode: 'minimax' }).liveDuplexVoiceMode, 'minimax');
+  assert.equal(normalizeConfig({ liveDuplexVoiceMode: 'edge' }).liveDuplexVoiceMode, 'native');
+});
+
+test('Cài đặt: thẻ Live Duplex có ô chọn giọng phát ra (gốc / Fish / MiniMax), lưu liveDuplexVoiceMode', () => {
+  const html = read('settings.html');
+  const sel = html.slice(html.indexOf('id="cfg-duplex-voice-mode"'), html.indexOf('</select>', html.indexOf('id="cfg-duplex-voice-mode"')));
+  for (const v of ['native', 'fish', 'minimax']) assert.match(sel, new RegExp(`value="${v}"`), v);
+  assert.match(read('src/settings/settings.js'), /liveDuplexVoiceMode/);
+});
+
+test('giao diện: chọn giọng theo phiên đang bật; Duplex dùng liveDuplexVoiceMode', async () => {
+  const { voiceModeFor } = await import('../src/voice/duplexUi.js');
+  const cfg = { liveOutputVoiceMode: 'fish', liveDuplexVoiceMode: 'native' };
+  assert.equal(voiceModeFor('live', cfg), 'fish');
+  assert.equal(voiceModeFor('duplex', cfg), 'native');
+  assert.equal(voiceModeFor('duplex', { liveDuplexVoiceMode: 'minimax' }), 'minimax');
+  assert.equal(voiceModeFor('duplex', {}), 'native');
+});
+
+test('giao diện: chen thật thì cũng tính lúc Fish đang đọc (không chỉ tiếng gốc)', async () => {
+  const { shouldDropForBargeIn } = await import('../src/voice/duplexUi.js');
+  assert.equal(shouldDropForBargeIn({ playing: true, words: 3, id: 'x', dropped: new Set() }), true);
+  const js = read('src/main.js');
+  assert.match(js, /liveTtsQueue\.isPlaying/);
+  assert.match(js, /liveTextFloor/);
+});
+
+test('chữ đọc lại sau khi chen: chỉ đọc phần mới, không đọc lại từ đầu', async () => {
+  const { textDelta } = await import('../src/voice/duplexUi.js');
+  assert.equal(textDelta('', 'Chào anh'), 'Chào anh');
+  assert.equal(textDelta('Chào anh', 'Chào anh, hôm nay'), ', hôm nay');
+  assert.equal(textDelta('Chào anh', 'Chào anh'), '');
+  assert.equal(textDelta('Chào em', 'Khác hẳn'), 'Khác hẳn');
+});
