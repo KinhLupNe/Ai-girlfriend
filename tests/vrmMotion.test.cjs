@@ -146,3 +146,8 @@ test('neo lại vị trí hông của file hoạt họa về đúng chỗ hông 
   assert.ok(Math.abs(out[4] - 0.82) < 1e-9);
   assert.ok(Math.abs(out[3] - 0.1) < 1e-9);
 });
+
+test('rà soát: mô tả công cụ cử chỉ không còn hứa vẫy tay hay nhún người', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'electron', 'services', 'toolRegistry.cjs'), 'utf-8');
+  assert.equal(/vẫy tay|nhún người/.test(src), false);
+});

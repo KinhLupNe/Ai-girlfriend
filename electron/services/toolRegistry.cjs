@@ -349,7 +349,7 @@ const TOOL_DEFINITIONS = {
             gesture: {
               type: 'string',
               enum: VRM_GESTURES,
-              description: 'Động tác cơ thể VRM (wave: vẫy tay, tilt: nghiêng đầu, bounce: nhún người vui, sassy_shake: lắc hờn dỗi, nod: gật đầu).'
+              description: 'Cử chỉ đầu của nhân vật (nod: gật đầu, tilt: nghiêng đầu, sassy_shake: lắc đầu hờn dỗi; wave và bounce cũng thành gật hay nghiêng đầu).'
             },
             hold_seconds: {
               type: 'number',

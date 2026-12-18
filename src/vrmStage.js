@@ -166,6 +166,8 @@ export class VrmStage {
       }
       this.mixer = new THREE.AnimationMixer(vrm.scene);
       this.idleAction = null;
+      this._headBase = null;
+      this._activeFinishHandler = null;
 
       // Tư thế đầu tiên trước khi căn khung: theo file hoạt họa, thiếu file thì tư thế dự phòng.
       if (this._startIdle(0)) {
@@ -198,32 +200,56 @@ export class VrmStage {
       }
 
       const clip = createVRMAnimationClip(vrmAnimations[0], this.currentVrm);
-      if (this.activeAction) this.activeAction.stop();
-      const action = this.mixer.clipAction(clip);
+      const mixer = this.mixer;
+      const prev = this.activeAction;
+      if (this._activeFinishHandler) mixer.removeEventListener('finished', this._activeFinishHandler);
+      const action = mixer.clipAction(clip);
       this.activeAction = action;
       action.reset();
       action.setLoop(THREE.LoopOnce, 1);
       // Giữ khung cuối để chuyển mượt về hoạt họa đứng chờ.
-      action.clampWhenFinished = Boolean(this.idleAction);
+      action.clampWhenFinished = true;
       this.vrmaOverrideActive = true;
-      if (this.idleAction) action.crossFadeFrom(this.idleAction, IDLE_FADE_S, false);
+      // Rà soát 2.3j: đang chạy dở một file khác thì chuyển mượt từ file đó (không cắt ngang,
+      // không để tổng trọng số hụt làm tay bật về chữ T); không thì chuyển từ dáng đứng chờ.
+      const from = prev && prev !== action && prev.isRunning() ? prev : this.idleAction;
+      if (from) {
+        from.enabled = true;
+        action.crossFadeFrom(from, IDLE_FADE_S, false);
+        if (from === prev) this._stopLater(prev, mixer);
+      }
 
       const onFinish = (e) => {
         if (e.action !== action) return;
-        this.mixer?.removeEventListener('finished', onFinish);
-        if (this.activeAction !== action) return;
+        mixer.removeEventListener('finished', onFinish);
+        if (this._activeFinishHandler === onFinish) this._activeFinishHandler = null;
+        if (this.activeAction !== action || this.mixer !== mixer) return;
         this.vrmaOverrideActive = false;
         this.activeAction = null;
+        // Hoạt họa đứng chờ tới trễ (lúc mở app) thì giờ mới bắt đầu.
+        if (!this.idleAction && this.idleVrmAnimation) this._startIdle(0);
         if (this.idleAction) {
+          this.idleAction.enabled = true;
           this.idleAction.reset().play();
           action.crossFadeTo(this.idleAction, IDLE_FADE_S, false);
+          this._stopLater(action, mixer);
+        } else {
+          action.stop();
         }
       };
-      this.mixer.addEventListener('finished', onFinish);
+      this._activeFinishHandler = onFinish;
+      mixer.addEventListener('finished', onFinish);
       action.play();
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  // Dừng hẳn một action sau khi đã chuyển mượt xong, để nó không nằm mãi trong mixer.
+  _stopLater(action, mixer) {
+    setTimeout(() => {
+      if (this.mixer === mixer && this.activeAction !== action) action.stop();
+    }, IDLE_FADE_S * 1000 + 100);
   }
 
   // Nạp hoạt họa đứng chờ (idle_loop.vrma) một lần; model đang hiện thì chạy luôn.
@@ -235,7 +261,10 @@ export class VrmStage {
       const anim = gltf.userData.vrmAnimations?.[0];
       if (!anim) throw new Error('File hoạt họa đứng chờ không hợp lệ.');
       this.idleVrmAnimation = anim;
-      if (this.currentVrm && this.mixer && !this.idleAction) this._startIdle(IDLE_FADE_S);
+      // Đang chạy file .vrma của anh thì để file đó chạy xong rồi mới vào dáng đứng chờ.
+      if (this.currentVrm && this.mixer && !this.idleAction && !this.vrmaOverrideActive) {
+        this._startIdle(IDLE_FADE_S);
+      }
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -247,10 +276,12 @@ export class VrmStage {
     const clip = createVRMAnimationClip(this.idleVrmAnimation, vrm);
     // Neo hông của clip vào hông model, tránh nhân vật bị nhấc lên hay lún xuống (như AIRI).
     const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
-    if (hips) {
+    const restPos = vrm.humanoid?.normalizedRestPose?.hips?.position;
+    if (hips && Array.isArray(restPos)) {
       const track = clip.tracks.find((t) => t.name === `${hips.name}.position`);
       if (track) {
-        track.values = Float32Array.from(reanchorPositionValues(track.values, hips.position));
+        const rest = { x: restPos[0], y: restPos[1], z: restPos[2] };
+        track.values = Float32Array.from(reanchorPositionValues(track.values, rest));
       }
     }
     const action = this.mixer.clipAction(clip);
@@ -495,15 +526,26 @@ export class VrmStage {
 
     if (this.currentVrm) {
       this._updateLookAt(dt);
-      // Đầu và cổ về tư thế gốc trước mỗi khung, để lớp cử chỉ đầu không cộng dồn
-      // khi file hoạt họa không có rãnh cho hai xương này.
-      for (const bone of ['neck', 'head']) {
-        this.currentVrm.humanoid?.getNormalizedBoneNode(bone)?.quaternion.identity();
-      }
-      if (this.mixer && (this.idleAction || this.vrmaOverrideActive)) {
+      const useMixer = Boolean(this.mixer && (this.idleAction || this.vrmaOverrideActive));
+      // Đầu và cổ về góc hoạt họa của khung trước (chưa cộng cử chỉ), để lớp cử chỉ đầu
+      // không cộng dồn. Mixer chỉ ghi lại xương khi giá trị đổi, nên không đặt về 0 được
+      // (rà soát 2.3j: cổ bị giật mỗi lúc rãnh cổ đứng yên một khung).
+      const headBones = ['neck', 'head'].map((b) => this.currentVrm.humanoid?.getNormalizedBoneNode(b));
+      headBones.forEach((node, i) => {
+        if (!node) return;
+        if (useMixer && this._headBase) node.quaternion.copy(this._headBase[i]);
+        else node.quaternion.identity();
+      });
+      if (useMixer) {
         this.mixer.update(dt);
       } else {
         this._applyFallbackPose(this.elapsed);
+      }
+      if (useMixer) {
+        if (!this._headBase) this._headBase = [new THREE.Quaternion(), new THREE.Quaternion()];
+        headBones.forEach((node, i) => node && this._headBase[i].copy(node.quaternion));
+      } else {
+        this._headBase = null;
       }
       this._applyHeadLayer();
       this._updateExpressions(dt);
