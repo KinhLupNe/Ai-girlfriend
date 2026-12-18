@@ -37,12 +37,12 @@ function computeGrayscaleDiffPercent(prevBuf, currBuf) {
   return (changedPixels / pixels) * 100;
 }
 
-async function pickTargetSource(preferredSourceId) {
+async function pickTargetSource(preferredSourceId, thumbnailSize = { width: 1024, height: 576 }) {
   const sources = await desktopCapturer.getSources({
     types: preferredSourceId && preferredSourceId.startsWith('window:')
       ? ['window', 'screen']
       : ['screen', 'window'],
-    thumbnailSize: { width: 1024, height: 576 }
+    thumbnailSize
   });
 
   if (!sources || sources.length === 0) {
@@ -90,6 +90,20 @@ async function captureOnce(preferredSourceId) {
   };
 }
 
+// 2.3h Live Duplex: khung cho luồng hình liên tục. Google khuyên cạnh dài tối đa
+// 1280 px, JPEG chất lượng 0,8 khi chia sẻ màn hình. Trả base64 JPEG.
+async function captureForStream(preferredSourceId) {
+  const { source } = await pickTargetSource(preferredSourceId, { width: 1280, height: 1280 });
+  let img = source.thumbnail;
+  const { width, height } = img.getSize();
+  const longest = Math.max(width, height);
+  if (longest > 1280) {
+    const k = 1280 / longest;
+    img = img.resize({ width: Math.round(width * k), height: Math.round(height * k) });
+  }
+  return img.toJPEG(80).toString('base64');
+}
+
 function resetDiffCache() {
   prevBitmaps.clear();
 }
@@ -98,5 +112,6 @@ module.exports = {
   listSources,
   captureSourceWithDiff,
   captureOnce,
+  captureForStream,
   resetDiffCache
 };

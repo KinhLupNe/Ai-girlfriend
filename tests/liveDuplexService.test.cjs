@@ -241,3 +241,55 @@ test('gửi hình: input.video.append JPEG, bỏ tiền tố data URL', async ()
   await m.disconnect();
   assert.equal(m.sendVideoFrame('QUJD'), false, 'không có phiên thì không gửi');
 });
+
+// ---- Task 4: luồng màn hình ----
+
+test('luồng màn hình: bật thì gửi theo nhịp 1 giây; tắt thì dừng ngay; chưa có hàm chụp thì không bật', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  assert.equal(m.setScreenStreaming(true), false, 'chưa có hàm chụp');
+  let shots = 0;
+  m.configureCallbacks({ captureFrame: async () => ((shots += 1), 'SU1H') });
+  assert.equal(m.setScreenStreaming(true), true);
+  await tick(2150);
+  const frames = () => sdk.sessions[0].sent.filter((x) => x.event_type === 'input.video.append').length;
+  assert.ok(frames() >= 2 && frames() <= 3, `gửi ${frames()} khung trong 2,1 giây`);
+  m.setScreenStreaming(false);
+  const n = frames();
+  await tick(1200);
+  assert.equal(frames(), n, 'tắt rồi thì không gửi nữa');
+  await m.disconnect();
+});
+
+test('luồng màn hình: khung chụp chậm thì bỏ nhịp, không dồn; chụp lỗi không làm đổ phiên; nhịp 2 giây theo Cài đặt', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect({ ...CFG, liveDuplexFrameMs: 2000 });
+  let calls = 0;
+  m.configureCallbacks({
+    captureFrame: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('chụp lỗi');
+      return 'SU1H';
+    }
+  });
+  m.setScreenStreaming(true);
+  await tick(2200);
+  assert.equal(calls, 1, 'nhịp 2 giây: mới chụp một lần');
+  assert.equal(m.getStatus().status, 'connected');
+  await m.disconnect();
+  assert.equal(m.screenTimer, null);
+});
+
+test('luồng màn hình: một khung chụp lâu hơn nhịp thì không chụp chồng', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  let calls = 0;
+  m.configureCallbacks({ captureFrame: () => new Promise((r) => ((calls += 1), setTimeout(() => r('SU1H'), 1600))) });
+  m.setScreenStreaming(true);
+  await tick(2300);
+  assert.equal(calls, 1);
+  await m.disconnect();
+});
