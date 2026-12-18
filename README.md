@@ -66,13 +66,16 @@ The project is inspired by [Project AIRI](https://github.com/moeru-ai/airi) and 
 
 <table>
   <tr>
-    <td align="center" width="40%"><img src="docs/images/readme/menu.png" alt="Floating toolbar and menu"><br><sub>Floating toolbar and menu</sub></td>
-    <td align="center" width="60%"><img src="docs/images/readme/settings-motions.jpg" alt="Motion slots in Settings"><br><sub>Motion slots: idle variants, reactions and performances</sub></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="docs/images/readme/settings-keys.jpg" alt="Keys and AI services page" width="80%"><br><sub>All API keys and AI services in one place</sub></td>
+    <td align="center" width="33%"><img src="docs/images/readme/greeting.jpg" alt="Lym crouching and peeking up as she greets you"><br><sub>Greeting you when the app opens</sub></td>
+    <td align="center" width="33%"><img src="docs/images/readme/pose.jpg" alt="Lym striking a pose with a hand on her hip"><br><sub>Striking a pose while idle</sub></td>
+    <td align="center" width="33%"><img src="docs/images/readme/menu.png" alt="Floating toolbar and menu"><br><sub>Floating toolbar and menu</sub></td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="docs/images/readme/settings-motions.jpg" alt="Motion slots in Settings" width="70%"><br>
+  <sub>Every motion slot can be previewed and swapped in Settings</sub>
+</p>
 
 > The character in the screenshots is a VRM model loaded from my own machine. Lym works with any VRM 0.x or 1.0 model you have the rights to use.
 
