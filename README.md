@@ -62,6 +62,52 @@ The project is inspired by [Project AIRI](https://github.com/moeru-ai/airi) and 
 - **Share your setup**: export one config file (API keys and the character's personality, never memories or chats) and import it on another machine.
 - **Turn-flow window**: inspect every step of a turn, including which model ran, how long it took, and which tool failed and why.
 
+## 🔌 Supported providers and models
+
+Everything is picked from drop-downs in **Settings → Keys and AI services**. The only required key is a free Gemini key; the rest is optional.
+
+### Chat (the brain)
+| Provider | Notes |
+|---|---|
+| **Google Gemini** (OpenAI-compatible API) | Recommended. Default chat model `gemini-3.5-flash-lite`, fallback `gemini-3.1-flash-lite`. Several keys can be listed; when one runs out the app switches to the next. |
+| **OpenRouter** | Any model OpenRouter offers. |
+| **OpenAI** | Any chat model on your account. |
+| **Custom / local** | Any OpenAI-compatible URL (e.g. a local server). |
+
+Side models run in the background so they don't eat the chat quota:
+- **Memory and summaries:** `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`
+- **Decide before speaking** (tool use, screen, motions): `gemini-decision-1`
+- **Screen understanding:** the chat model, or a separate vision model of your choice
+
+### Speech-to-text
+| Provider | Notes |
+|---|---|
+| **Google Gemini** | Uses the same Gemini key. |
+| **Groq Whisper** | Very fast, generous free tier. |
+| **OpenAI Whisper** | |
+| **Custom / local Whisper** | Any Whisper-compatible server. |
+| **Web Speech API** | Browser speech recognition, no key. |
+
+A second provider can be set as a fallback. Voice activity detection runs on-device with **Silero VAD**.
+
+### Text-to-speech (her voice)
+| Provider | Models | Voices |
+|---|---|---|
+| **Fish Audio** | `s3-pro-free` (free), `s3-pro`, `drama-3`, `s2.1-pro` | Any Fish voice ID, including your own cloned voice; voices can be browsed and named in Settings. Understands directions like `[sigh]`, `<whisper>…</whisper>`. |
+| **MiniMax** | `speech-2.6-turbo`, `speech-2.8-turbo`, `speech-2.6-hd`, `speech-02-hd`, `speech-02-turbo` | Any MiniMax voice ID, including cloned voices; searchable by name in Settings. |
+
+Fish Audio and MiniMax back each other up; each character can also have its own voice.
+
+### Real-time voice
+| Mode | Models | Voices |
+|---|---|---|
+| **Live** | `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` (low / medium / high thinking), `gemini-live-1` | Gemini voices: Aoede, Kore, Leda, Zephyr, Puck, Charon, Fenrir, Orus, or re-voiced with Fish Audio / MiniMax |
+| **Live Duplex** | `gemini-live-duplex-1` (full-duplex: listens, watches the screen and talks at once) | ~40 Vietnamese voices loaded from Google, or re-voiced with Fish Audio / MiniMax |
+
+### Character
+- Any **VRM 0.x or 1.0** model.
+- Motions in **VRM Animation (`.vrma`)** format.
+
 ## 🚀 Getting started
 
 ### Requirements
