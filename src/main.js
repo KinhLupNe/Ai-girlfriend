@@ -1535,6 +1535,11 @@ async function init() {
   if (initialMood) {
     stage.setMoodBaseline(initialMood);
   }
+  // 2.3j: hoạt họa đứng chờ; không nạp được thì nhân vật dùng tư thế dự phòng.
+  api
+    .readAnimAsset?.('idle_loop.vrma')
+    .then((bytes) => stage.setIdleAnimationFromBuffer(bytes))
+    .catch((err) => api.recordError?.({ module: 'vrm', message: `Không nạp được hoạt họa đứng chờ: ${err.message}` }));
   await applyRuntimeConfig(initialCfg, true);
   // 2.2L: no greeting of her own while someone else listens (main also keeps her silent).
   const audience = await api.audienceGet?.().catch(() => null);

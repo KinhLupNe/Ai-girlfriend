@@ -72,6 +72,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   testSttConnection: (cfgOverride) => ipcRenderer.invoke('stt:test-connection', cfgOverride),
   testSttFallback: (cfgOverride) => ipcRenderer.invoke('stt:test-fallback', cfgOverride),
   readVadAsset: (filename) => ipcRenderer.invoke('vad:read-asset', filename),
+  readAnimAsset: (filename) => ipcRenderer.invoke('anim:read-asset', filename),
   onGlobalMicHotkey: (handler) => subscribe('mic:global-hotkey', handler),
 
   // TTS

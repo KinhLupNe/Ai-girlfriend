@@ -2315,6 +2315,16 @@ function registerIpcHandlers() {
     throw new Error(`VAD asset not found: ${base}`);
   });
 
+  // 2.3j: hoạt họa đứng chờ của nhân vật (idle_loop.vrma, MIT, từ pixiv/ChatVRM).
+  ipcMain.handle('anim:read-asset', async (_event, filename) => {
+    const base = path.basename(String(filename || ''));
+    if (base !== 'idle_loop.vrma') throw new Error(`Invalid animation asset: ${base}`);
+    for (const p of [path.join(APP_ROOT, 'dist', 'animations', base), path.join(APP_ROOT, 'public', 'animations', base)]) {
+      if (fs.existsSync(p)) return new Uint8Array(await fs.promises.readFile(p));
+    }
+    throw new Error(`Animation asset not found: ${base}`);
+  });
+
   // STT
   ipcMain.handle('stt:transcribe', async (_event, payload = {}) => {
     // 10/12/2026: câu Lym vừa nói làm câu gợi ý cho bộ nhận giọng.

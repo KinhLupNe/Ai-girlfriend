@@ -3,19 +3,32 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { poseRotation, vrmMetaVersion } from './vrmPose.js';
+import {
+  BLINK_DURATION,
+  EMOTION_HOLD_S,
+  HEAD_SHARE,
+  blinkSuppressed,
+  blinkValue,
+  createMouthState,
+  easeToward,
+  emotionWeights,
+  fallbackArmPose,
+  gestureHeadOffset,
+  lookGoal,
+  mouthTarget,
+  nextBlinkDelay,
+  nextSaccade,
+  normalizeGesture,
+  reanchorPositionValues,
+  scaleBaseline,
+  stepLook,
+  stepMouth
+} from './vrmMotion.js';
 
-const EMOTION_MAP = {
-  tsundere: { angry: 0.28, happy: 0.14, relaxed: 0.1 },
-  teasing: { happy: 0.45, relaxed: 0.3 },
-  excited: { happy: 0.85, surprised: 0.18 },
-  happy: { happy: 0.78 },
-  angry: { angry: 0.72 },
-  sad: { sad: 0.72 },
-  shy: { surprised: 0.25, relaxed: 0.35, happy: 0.25 },
-  neutral: {}
-};
-
+// 2.3j: thân và tay theo file hoạt họa idle_loop.vrma (như AIRI, ChatVRM, Amica);
+// code chỉ lo mặt, mắt, miệng và cử chỉ đầu. Con số nằm ở vrmMotion.js.
 const EXPRESSION_KEYS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
+const IDLE_FADE_S = 0.5;
 
 export class VrmStage {
   constructor(canvas) {
@@ -55,6 +68,9 @@ export class VrmStage {
     this.mixer = null;
     this.activeAction = null;
     this.vrmaOverrideActive = false;
+    // Hoạt họa đứng chờ dùng chung cho mọi model (nạp một lần), và action của model hiện tại.
+    this.idleVrmAnimation = null;
+    this.idleAction = null;
 
     this.modelPivot = new THREE.Group();
     this.modelPivot.rotation.order = 'YXZ';
@@ -68,7 +84,7 @@ export class VrmStage {
     this._frameAccum = 0;
 
     // Blinking state
-    this.nextBlinkAt = 2.5;
+    this.nextBlinkAt = nextBlinkDelay();
     this.blinkProgress = -1;
 
     // Emotion & lip-sync state
@@ -78,17 +94,21 @@ export class VrmStage {
     this.moodEnergy = 0.55;
     this.currentExprWeights = { happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0 };
     this.lipSyncLevel = 0;
-    this.smoothedLip = 0;
+    this.mouthState = createMouthState();
 
-    // Procedural gesture & look-at state
+    // Head gesture & look-at state
     this.gesture = null;
     this.gestureIndex = 0;
     this.lookAtAnchor = new THREE.Object3D();
     this.lookAtAnchor.position.set(0, 1.32, 1.4);
     this.scene.add(this.lookAtAnchor);
     this.lookAtEnabled = true;
-    this.targetLook = { x: 0, y: 0 };
-    this.currentLook = { x: 0, y: 0 };
+    this.cursor = { x: 0, y: 0 };
+    this.lastCursorMoveAt = -Infinity;
+    this.look = { yaw: 0, pitch: 0 };
+    this.saccade = { yaw: 0, pitch: 0, nextAt: 1 };
+    this._tmpEuler = new THREE.Euler();
+    this._tmpQuat = new THREE.Quaternion();
 
     this.resize();
     this._onResize = () => this.resize();
@@ -145,9 +165,14 @@ export class VrmStage {
         vrm.lookAt.target = this.lookAtAnchor;
       }
       this.mixer = new THREE.AnimationMixer(vrm.scene);
+      this.idleAction = null;
 
-      // Apply arms-down pose immediately before framing
-      this._applyProceduralPose(0);
+      // Tư thế đầu tiên trước khi căn khung: theo file hoạt họa, thiếu file thì tư thế dự phòng.
+      if (this._startIdle(0)) {
+        this.mixer.update(0);
+      } else {
+        this._applyFallbackPose(0);
+      }
       vrm.update(0);
 
       this._frameWaistUp(vrm);
@@ -173,22 +198,68 @@ export class VrmStage {
       }
 
       const clip = createVRMAnimationClip(vrmAnimations[0], this.currentVrm);
-      this.mixer.stopAllAction();
-      this.activeAction = this.mixer.clipAction(clip);
-      this.activeAction.reset();
-      this.activeAction.setLoop(THREE.LoopOnce, 1);
-      this.activeAction.clampWhenFinished = false;
+      if (this.activeAction) this.activeAction.stop();
+      const action = this.mixer.clipAction(clip);
+      this.activeAction = action;
+      action.reset();
+      action.setLoop(THREE.LoopOnce, 1);
+      // Giữ khung cuối để chuyển mượt về hoạt họa đứng chờ.
+      action.clampWhenFinished = Boolean(this.idleAction);
       this.vrmaOverrideActive = true;
+      if (this.idleAction) action.crossFadeFrom(this.idleAction, IDLE_FADE_S, false);
 
-      const onFinish = () => {
-        this.vrmaOverrideActive = false;
+      const onFinish = (e) => {
+        if (e.action !== action) return;
         this.mixer?.removeEventListener('finished', onFinish);
+        if (this.activeAction !== action) return;
+        this.vrmaOverrideActive = false;
+        this.activeAction = null;
+        if (this.idleAction) {
+          this.idleAction.reset().play();
+          action.crossFadeTo(this.idleAction, IDLE_FADE_S, false);
+        }
       };
       this.mixer.addEventListener('finished', onFinish);
-      this.activeAction.play();
+      action.play();
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  // Nạp hoạt họa đứng chờ (idle_loop.vrma) một lần; model đang hiện thì chạy luôn.
+  async setIdleAnimationFromBuffer(uint8OrArrayBuffer) {
+    const blob = new Blob([uint8OrArrayBuffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const gltf = await this.loader.loadAsync(url);
+      const anim = gltf.userData.vrmAnimations?.[0];
+      if (!anim) throw new Error('File hoạt họa đứng chờ không hợp lệ.');
+      this.idleVrmAnimation = anim;
+      if (this.currentVrm && this.mixer && !this.idleAction) this._startIdle(IDLE_FADE_S);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  _startIdle(fadeSeconds = 0) {
+    const vrm = this.currentVrm;
+    if (!this.idleVrmAnimation || !vrm || !this.mixer) return false;
+    const clip = createVRMAnimationClip(this.idleVrmAnimation, vrm);
+    // Neo hông của clip vào hông model, tránh nhân vật bị nhấc lên hay lún xuống (như AIRI).
+    const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
+    if (hips) {
+      const track = clip.tracks.find((t) => t.name === `${hips.name}.position`);
+      if (track) {
+        track.values = Float32Array.from(reanchorPositionValues(track.values, hips.position));
+      }
+    }
+    const action = this.mixer.clipAction(clip);
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.reset();
+    if (fadeSeconds > 0) action.fadeIn(fadeSeconds);
+    action.play();
+    this.idleAction = action;
+    return true;
   }
 
   _frameWaistUp(vrm) {
@@ -255,17 +326,15 @@ export class VrmStage {
     return this.setTransform({ zoom: 1.0, rotY: 0, rotX: 0, offsetX: 0, offsetY: 0 });
   }
 
-  setEmotion(emotion = 'neutral', holdSeconds = 7) {
-    const key = EMOTION_MAP[emotion] ? emotion : 'neutral';
-    this.targetEmotion = key;
-    this.emotionExpiry = this.elapsed + holdSeconds;
+  setEmotion(emotion = 'neutral', holdSeconds = EMOTION_HOLD_S) {
+    const known = Object.keys(emotionWeights(emotion)).length > 0 || emotion === 'neutral';
+    this.targetEmotion = known ? emotion : 'neutral';
+    const hold = Math.min(EMOTION_HOLD_S, Math.max(1, Number(holdSeconds) || EMOTION_HOLD_S));
+    this.emotionExpiry = this.elapsed + hold;
   }
 
   setMoodBaseline(mood = {}) {
-    this.baselineWeights =
-      mood?.baselineWeights && typeof mood.baselineWeights === 'object'
-        ? { ...mood.baselineWeights }
-        : {};
+    this.baselineWeights = scaleBaseline(mood?.baselineWeights);
     if (mood?.energy !== undefined) {
       this.moodEnergy = THREE.MathUtils.clamp(Number(mood.energy) || 0.55, 0, 1);
     }
@@ -280,205 +349,135 @@ export class VrmStage {
   }
 
   setLookAtTarget(nx, ny) {
-    this.targetLook = {
-      x: THREE.MathUtils.clamp(Number(nx) || 0, -1, 1),
-      y: THREE.MathUtils.clamp(Number(ny) || 0, -1, 1)
-    };
+    const x = THREE.MathUtils.clamp(Number(nx) || 0, -1, 1);
+    const y = THREE.MathUtils.clamp(Number(ny) || 0, -1, 1);
+    if (Math.abs(x - this.cursor.x) > 0.01 || Math.abs(y - this.cursor.y) > 0.01) {
+      this.lastCursorMoveAt = this.elapsed;
+    }
+    this.cursor = { x, y };
   }
 
+  // Mắt nhìn camera (nhìn anh), lệch theo chuột có giới hạn, liếc nhẹ; đầu gánh 40% góc.
   _updateLookAt(dt) {
-    const goalX = this.lookAtEnabled ? this.targetLook.x : 0;
-    const goalY = this.lookAtEnabled ? this.targetLook.y : 0;
-    const rate = Math.min(1, dt * 8);
-    this.currentLook.x = THREE.MathUtils.lerp(this.currentLook.x, goalX, rate);
-    this.currentLook.y = THREE.MathUtils.lerp(this.currentLook.y, goalY, rate);
-
+    const goal = lookGoal(this.cursor, this.elapsed - this.lastCursorMoveAt, this.lookAtEnabled);
+    this.look = stepLook(this.look, goal, dt);
+    if (this.elapsed >= this.saccade.nextAt) {
+      const sac = nextSaccade();
+      this.saccade = { yaw: sac.yaw, pitch: sac.pitch, nextAt: this.elapsed + sac.wait };
+    }
+    const cam = this.camera.position;
+    const d = Math.max(0.5, cam.z);
     this.lookAtAnchor.position.set(
-      this.currentLook.x * 0.95,
-      this.baseCamera.focusY + 0.04 - this.currentLook.y * 0.55,
-      1.4
+      cam.x + Math.tan(this.look.yaw + this.saccade.yaw) * d,
+      cam.y - Math.tan(this.look.pitch + this.saccade.pitch) * d,
+      cam.z
     );
   }
 
   playGesture(kind, duration = 2.5) {
-    const valid = ['wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
-    const picked = valid.includes(kind) ? kind : 'nod';
+    const picked = normalizeGesture(kind);
     this.gesture = {
       kind: picked,
       start: this.elapsed,
-      duration: Math.max(1, Math.min(8, Number(duration) || 2.5))
+      duration: Math.max(1, Math.min(4, Number(duration) || 2.5))
     };
     return picked;
   }
 
   playRandomGesture() {
-    const kinds = ['wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
+    const kinds = ['nod', 'tilt', 'sassy_shake'];
     const kind = kinds[this.gestureIndex % kinds.length];
     this.gestureIndex += 1;
-    this.gesture = {
-      kind,
-      start: this.elapsed,
-      duration: 2.5
-    };
-    if (kind === 'wave' || kind === 'bounce') {
-      this.setEmotion('excited', 3);
-    } else if (kind === 'sassy_shake') {
-      this.setEmotion('tsundere', 3);
-    } else {
-      this.setEmotion('teasing', 3);
-    }
+    this.playGesture(kind, 2.5);
+    this.setEmotion(kind === 'sassy_shake' ? 'tsundere' : kind === 'tilt' ? 'shy' : 'happy', 3);
     return kind;
+  }
+
+  // Chồng một góc xoay nhỏ lên xương sau khi hoạt họa đã đặt tư thế (không ghi đè).
+  _addBoneRot(name, x, y, z) {
+    const node = this.currentVrm?.humanoid?.getNormalizedBoneNode(name);
+    if (!node) return;
+    this._tmpEuler.set(...poseRotation(x, y, z, vrmMetaVersion(this.currentVrm)));
+    this._tmpQuat.setFromEuler(this._tmpEuler);
+    node.quaternion.multiply(this._tmpQuat);
   }
 
   _setBoneRot(name, x, y, z) {
     const node = this.currentVrm?.humanoid?.getNormalizedBoneNode(name);
     if (node) {
-      // VRM 0.x quay ngược trục X, Z so với VRM 1.0: không lật thì tay giơ lên.
+      // VRM 0.x quay ngược trục X, Z so với VRM 1.0.
       node.rotation.set(...poseRotation(x, y, z, vrmMetaVersion(this.currentVrm)));
     }
   }
 
-  _applyProceduralPose(t) {
+  // Chỉ dùng khi không nạp được file hoạt họa: thở nhẹ, tay buông, khuỷu gập ra trước.
+  _applyFallbackPose(t) {
     if (!this.currentVrm?.humanoid) return;
-
     const tempo = 0.85 + this.moodEnergy * 0.35;
     const breath = Math.sin(t * 1.85 * tempo);
     const sway = Math.sin(t * 0.85 * tempo);
-    const subtle = Math.cos(t * 1.15 * tempo);
+    this._setBoneRot('spine', 0.02 + breath * 0.012, 0, sway * 0.012);
+    this._setBoneRot('chest', breath * 0.015, 0, 0);
+    this._setBoneRot('neck', 0, 0, 0);
+    this._setBoneRot('head', 0, 0, sway * 0.015);
+    const arms = fallbackArmPose(breath);
+    for (const [bone, rot] of Object.entries(arms)) this._setBoneRot(bone, ...rot);
+  }
 
-    // Base natural idle pose (arms down, relaxed shoulders & elbows)
-    let spineX = 0.02 + breath * 0.015;
-    let spineZ = sway * 0.018;
-    let headX = Math.sin(t * 0.7) * 0.025 + this.currentLook.y * 0.14;
-    let headY = Math.sin(t * 0.45) * 0.05 + this.currentLook.x * 0.24;
-    let headZ = sway * 0.03;
-
-    let lUpperZ = -1.18 + breath * 0.02;
-    let lUpperX = 0.06 + subtle * 0.02;
-    let lLowerZ = -0.22;
-    let lLowerY = 0.18;
-
-    let rUpperZ = 1.18 - breath * 0.02;
-    let rUpperX = 0.06 - subtle * 0.02;
-    let rLowerZ = 0.22;
-    let rLowerY = -0.18;
-
-    let hipsY = breath * 0.008;
-
-    // Layer active procedural gesture
+  // Cử chỉ đầu và phần quay đầu theo hướng nhìn, chia cho cổ 40%, đầu 60%.
+  _applyHeadLayer() {
+    let x = this.look.pitch * HEAD_SHARE;
+    let y = this.look.yaw * HEAD_SHARE;
+    let z = 0;
     if (this.gesture) {
-      const progress = (t - this.gesture.start) / this.gesture.duration;
+      const progress = (this.elapsed - this.gesture.start) / this.gesture.duration;
       if (progress >= 1) {
         this.gesture = null;
       } else {
-        const env = Math.sin(progress * Math.PI); // Smooth 0 -> 1 -> 0 envelope
-        switch (this.gesture.kind) {
-          case 'wave': {
-            const waveOsc = Math.sin(progress * Math.PI * 5);
-            rUpperZ = THREE.MathUtils.lerp(rUpperZ, -0.55, env);
-            rUpperX = THREE.MathUtils.lerp(rUpperX, 0.25, env);
-            rLowerZ = THREE.MathUtils.lerp(rLowerZ, 1.35 + waveOsc * 0.28, env);
-            headZ += 0.08 * env;
-            break;
-          }
-          case 'tilt': {
-            headZ += 0.22 * env;
-            headY += 0.1 * env;
-            spineZ += 0.04 * env;
-            break;
-          }
-          case 'bounce': {
-            const hop = Math.abs(Math.sin(progress * Math.PI * 3));
-            hipsY += hop * 0.04 * env;
-            lUpperZ = THREE.MathUtils.lerp(lUpperZ, -0.85, env);
-            rUpperZ = THREE.MathUtils.lerp(rUpperZ, 0.85, env);
-            break;
-          }
-          case 'sassy_shake': {
-            headY += Math.sin(progress * Math.PI * 4) * 0.18 * env;
-            spineX -= 0.04 * env;
-            lUpperZ = THREE.MathUtils.lerp(lUpperZ, -0.95, env);
-            lLowerZ = THREE.MathUtils.lerp(lLowerZ, -0.75, env);
-            break;
-          }
-          case 'nod': {
-            headX += Math.sin(progress * Math.PI * 4) * 0.14 * env;
-            break;
-          }
-        }
+        const o = gestureHeadOffset(this.gesture.kind, progress);
+        x += o.x;
+        y += o.y;
+        z += o.z;
       }
     }
-
-    this._setBoneRot('spine', spineX, 0, spineZ);
-    this._setBoneRot('chest', breath * 0.02, 0, -spineZ * 0.4);
-    this._setBoneRot('neck', headX * 0.4, headY * 0.4, headZ * 0.4);
-    this._setBoneRot('head', headX, headY, headZ);
-
-    this._setBoneRot('leftUpperArm', lUpperX, 0.08, lUpperZ);
-    this._setBoneRot('leftLowerArm', 0.08, lLowerY, lLowerZ);
-    this._setBoneRot('rightUpperArm', rUpperX, -0.08, rUpperZ);
-    this._setBoneRot('rightLowerArm', 0.08, rLowerY, rLowerZ);
-
-    const hipsNode = this.currentVrm.humanoid.getNormalizedBoneNode('hips');
-    if (hipsNode) {
-      hipsNode.rotation.set(...poseRotation(0, sway * 0.03, sway * 0.015, vrmMetaVersion(this.currentVrm)));
-      hipsNode.position.y = hipsNode.userData.baseY ?? hipsNode.position.y;
-      if (hipsNode.userData.baseY === undefined) {
-        hipsNode.userData.baseY = hipsNode.position.y;
-      }
-      hipsNode.position.y = hipsNode.userData.baseY + hipsY;
-    }
+    this._addBoneRot('neck', x * 0.4, y * 0.4, z * 0.4);
+    this._addBoneRot('head', x * 0.6, y * 0.6, z * 0.6);
   }
 
   _updateExpressions(dt) {
     const em = this.currentVrm?.expressionManager;
     if (!em) return;
 
-    // Decay transient emotion back to persistent PAD baseline after expiry
-    const targetMap =
-      this.elapsed <= this.emotionExpiry
-        ? EMOTION_MAP[this.targetEmotion] || {}
-        : this.baselineWeights || {};
-
-    const lerpRate = Math.min(1, dt * 6);
+    const emotionActive = this.elapsed <= this.emotionExpiry && this.targetEmotion !== 'neutral';
+    const targetMap = emotionActive ? emotionWeights(this.targetEmotion) : this.baselineWeights || {};
     for (const key of EXPRESSION_KEYS) {
-      const targetVal = targetMap[key] || 0;
-      this.currentExprWeights[key] = THREE.MathUtils.lerp(
-        this.currentExprWeights[key],
-        targetVal,
-        lerpRate
-      );
+      this.currentExprWeights[key] = easeToward(this.currentExprWeights[key], targetMap[key] || 0, dt);
       em.setValue(key, this.currentExprWeights[key]);
     }
 
-    // Natural eye blinking
+    // Chớp mắt: không chớp chồng lên nét mặt đang làm mắt nhắm hay mở to.
+    const suppressed = blinkSuppressed(this.currentExprWeights);
     if (this.blinkProgress < 0 && this.elapsed >= this.nextBlinkAt) {
-      this.blinkProgress = 0;
+      if (suppressed) this.nextBlinkAt = this.elapsed + 0.5;
+      else this.blinkProgress = 0;
     }
     let blinkVal = 0;
     if (this.blinkProgress >= 0) {
-      this.blinkProgress += dt / 0.16;
+      this.blinkProgress += dt / BLINK_DURATION;
       if (this.blinkProgress >= 1) {
         this.blinkProgress = -1;
-        this.nextBlinkAt = this.elapsed + 2.4 + Math.random() * 3.4;
+        this.nextBlinkAt = this.elapsed + nextBlinkDelay();
       } else {
-        blinkVal = Math.sin(this.blinkProgress * Math.PI);
+        blinkVal = blinkValue(this.blinkProgress);
       }
     }
     em.setValue('blink', blinkVal);
 
-    // Lip-sync mouth movement
-    this.smoothedLip = THREE.MathUtils.lerp(
-      this.smoothedLip,
-      this.lipSyncLevel,
-      Math.min(1, dt * 22)
-    );
-    const aa = this.smoothedLip;
-    const ih = this.smoothedLip * (0.3 + 0.25 * Math.sin(this.elapsed * 18));
-    const ou = this.smoothedLip * (0.2 + 0.2 * Math.cos(this.elapsed * 14));
-    em.setValue('aa', THREE.MathUtils.clamp(aa, 0, 0.95));
-    em.setValue('ih', THREE.MathUtils.clamp(ih, 0, 0.5));
-    em.setValue('ou', THREE.MathUtils.clamp(ou, 0, 0.45));
+    // Miệng: chỉ hình "a", có trần; mở nhanh, khép chậm hơn.
+    this.mouthState = stepMouth(this.mouthState, mouthTarget(this.lipSyncLevel, emotionActive), dt, this.elapsed);
+    em.setValue('aa', this.mouthState.value);
+    em.setValue('ih', 0);
+    em.setValue('ou', 0);
   }
 
   _animate() {
@@ -496,12 +495,17 @@ export class VrmStage {
 
     if (this.currentVrm) {
       this._updateLookAt(dt);
-      if (this.vrmaOverrideActive && this.mixer) {
+      // Đầu và cổ về tư thế gốc trước mỗi khung, để lớp cử chỉ đầu không cộng dồn
+      // khi file hoạt họa không có rãnh cho hai xương này.
+      for (const bone of ['neck', 'head']) {
+        this.currentVrm.humanoid?.getNormalizedBoneNode(bone)?.quaternion.identity();
+      }
+      if (this.mixer && (this.idleAction || this.vrmaOverrideActive)) {
         this.mixer.update(dt);
       } else {
-        this._applyProceduralPose(this.elapsed);
+        this._applyFallbackPose(this.elapsed);
       }
-
+      this._applyHeadLayer();
       this._updateExpressions(dt);
       this.currentVrm.update(dt);
     }
