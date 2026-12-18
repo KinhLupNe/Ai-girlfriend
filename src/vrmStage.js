@@ -71,6 +71,9 @@ export class VrmStage {
     // Hoạt họa đứng chờ dùng chung cho mọi model (nạp một lần), và action của model hiện tại.
     this.idleVrmAnimation = null;
     this.idleAction = null;
+    // 2.3k: clip động tác đã dựng cho model hiện tại, và cờ tắt đầu quay theo chuột.
+    this._motionClips = new Map();
+    this.motionLookOff = false;
 
     this.modelPivot = new THREE.Group();
     this.modelPivot.rotation.order = 'YXZ';
@@ -168,6 +171,12 @@ export class VrmStage {
       this.idleAction = null;
       this._headBase = null;
       this._activeFinishHandler = null;
+      this._motionClips = new Map();
+      this.motionLookOff = false;
+      if (this._zoomBeforeShrink !== undefined) {
+        this.transform = { ...this.transform, zoom: this._zoomBeforeShrink };
+        this._zoomBeforeShrink = undefined;
+      }
 
       // Tư thế đầu tiên trước khi căn khung: theo file hoạt họa, thiếu file thì tư thế dự phòng.
       if (this._startIdle(0)) {
@@ -185,71 +194,112 @@ export class VrmStage {
     }
   }
 
+  // File .vrma anh tự nạp qua menu: chạy một lần rồi về dáng đứng chờ.
   async loadVrmaFromBuffer(uint8OrArrayBuffer) {
+    return this.playMotion(uint8OrArrayBuffer);
+  }
+
+  // 2.3k: phát một động tác .vrma. opts: key (để dùng lại clip), repeat, fadeIn, fadeOut,
+  // shrink (thu nhỏ nhân vật lúc chạy, ví dụ lúc nhảy). Trả về số giây động tác chạy.
+  async playMotion(uint8OrArrayBuffer, opts = {}) {
     if (!this.currentVrm || !this.mixer) {
       throw new Error('Hãy nạp nhân vật VRM trước.');
     }
-    const blob = new Blob([uint8OrArrayBuffer], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
+    const fadeIn = Number(opts.fadeIn) > 0 ? Number(opts.fadeIn) : IDLE_FADE_S;
+    const fadeOut = Number(opts.fadeOut) > 0 ? Number(opts.fadeOut) : IDLE_FADE_S;
+    const repeat = Math.max(1, Math.min(10, Math.round(Number(opts.repeat) || 1)));
+    const vrm = this.currentVrm;
 
-    try {
-      const gltf = await this.loader.loadAsync(url);
-      const vrmAnimations = gltf.userData.vrmAnimations;
-      if (!vrmAnimations || vrmAnimations.length === 0) {
-        throw new Error('File .vrma không chứa hoạt họa hợp lệ.');
-      }
-
-      const clip = createVRMAnimationClip(vrmAnimations[0], this.currentVrm);
-      const mixer = this.mixer;
-      const prev = this.activeAction;
-      if (this._activeFinishHandler) mixer.removeEventListener('finished', this._activeFinishHandler);
-      const action = mixer.clipAction(clip);
-      this.activeAction = action;
-      action.reset();
-      action.setLoop(THREE.LoopOnce, 1);
-      // Giữ khung cuối để chuyển mượt về hoạt họa đứng chờ.
-      action.clampWhenFinished = true;
-      this.vrmaOverrideActive = true;
-      // Rà soát 2.3j: đang chạy dở một file khác thì chuyển mượt từ file đó (không cắt ngang,
-      // không để tổng trọng số hụt làm tay bật về chữ T); không thì chuyển từ dáng đứng chờ.
-      const from = prev && prev !== action && prev.isRunning() ? prev : this.idleAction;
-      if (from) {
-        from.enabled = true;
-        action.crossFadeFrom(from, IDLE_FADE_S, false);
-        if (from === prev) this._stopLater(prev, mixer);
-      }
-
-      const onFinish = (e) => {
-        if (e.action !== action) return;
-        mixer.removeEventListener('finished', onFinish);
-        if (this._activeFinishHandler === onFinish) this._activeFinishHandler = null;
-        if (this.activeAction !== action || this.mixer !== mixer) return;
-        this.vrmaOverrideActive = false;
-        this.activeAction = null;
-        // Hoạt họa đứng chờ tới trễ (lúc mở app) thì giờ mới bắt đầu.
-        if (!this.idleAction && this.idleVrmAnimation) this._startIdle(0);
-        if (this.idleAction) {
-          this.idleAction.enabled = true;
-          this.idleAction.reset().play();
-          action.crossFadeTo(this.idleAction, IDLE_FADE_S, false);
-          this._stopLater(action, mixer);
-        } else {
-          action.stop();
+    let clip = opts.key ? this._motionClips.get(opts.key) : null;
+    if (!clip) {
+      const blob = new Blob([uint8OrArrayBuffer], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const gltf = await this.loader.loadAsync(url);
+        const vrmAnimations = gltf.userData.vrmAnimations;
+        if (!vrmAnimations || vrmAnimations.length === 0) {
+          throw new Error('File .vrma không chứa hoạt họa hợp lệ.');
         }
-      };
-      this._activeFinishHandler = onFinish;
-      mixer.addEventListener('finished', onFinish);
-      action.play();
-    } finally {
-      URL.revokeObjectURL(url);
+        clip = createVRMAnimationClip(vrmAnimations[0], vrm);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      // Model đổi trong lúc đang đọc file: bỏ, clip này dựng cho model cũ.
+      if (this.currentVrm !== vrm) return 0;
+      if (opts.key) this._motionClips.set(opts.key, clip);
     }
+
+    const mixer = this.mixer;
+    const prev = this.activeAction;
+    if (this._activeFinishHandler) mixer.removeEventListener('finished', this._activeFinishHandler);
+    const action = mixer.clipAction(clip);
+    this.activeAction = action;
+    action.reset();
+    action.setLoop(repeat > 1 ? THREE.LoopRepeat : THREE.LoopOnce, repeat);
+    // Giữ khung cuối để chuyển mượt về hoạt họa đứng chờ.
+    action.clampWhenFinished = true;
+    this.vrmaOverrideActive = true;
+    // Đang làm động tác thì đầu tạm không quay theo chuột (xoay người không bị vặn cổ).
+    this.motionLookOff = true;
+    this._applyShrink(Number(opts.shrink) > 0 && Number(opts.shrink) < 1 ? Number(opts.shrink) : 1);
+    // Rà soát 2.3j: đang chạy dở một file khác thì chuyển mượt từ file đó (không cắt ngang,
+    // không để tổng trọng số hụt làm tay bật về chữ T); không thì chuyển từ dáng đứng chờ.
+    const from = prev && prev !== action && prev.isRunning() ? prev : this.idleAction;
+    if (from) {
+      from.enabled = true;
+      action.crossFadeFrom(from, fadeIn, false);
+      if (from === prev) this._stopLater(prev, mixer, fadeIn);
+    }
+
+    const onFinish = (e) => {
+      if (e.action !== action) return;
+      mixer.removeEventListener('finished', onFinish);
+      if (this._activeFinishHandler === onFinish) this._activeFinishHandler = null;
+      if (this.activeAction !== action || this.mixer !== mixer) return;
+      this.vrmaOverrideActive = false;
+      this.activeAction = null;
+      this.motionLookOff = false;
+      this._applyShrink(1);
+      // Hoạt họa đứng chờ tới trễ (lúc mở app) thì giờ mới bắt đầu.
+      if (!this.idleAction && this.idleVrmAnimation) this._startIdle(0);
+      if (this.idleAction) {
+        this.idleAction.enabled = true;
+        this.idleAction.reset().play();
+        action.crossFadeTo(this.idleAction, fadeOut, false);
+        this._stopLater(action, mixer, fadeOut);
+      } else {
+        action.stop();
+      }
+    };
+    this._activeFinishHandler = onFinish;
+    mixer.addEventListener('finished', onFinish);
+    action.play();
+    return clip.duration * repeat;
+  }
+
+  get isPlayingMotion() {
+    return Boolean(this.vrmaOverrideActive);
+  }
+
+  // Thu nhỏ tạm (không lưu): factor 1 là trả lại cỡ anh đã chỉnh.
+  _applyShrink(factor) {
+    if (factor < 1) {
+      if (this._zoomBeforeShrink === undefined) this._zoomBeforeShrink = this.transform.zoom;
+      this.transform = { ...this.transform, zoom: this._zoomBeforeShrink * factor };
+    } else if (this._zoomBeforeShrink !== undefined) {
+      this.transform = { ...this.transform, zoom: this._zoomBeforeShrink };
+      this._zoomBeforeShrink = undefined;
+    } else {
+      return;
+    }
+    this._applyCameraAndPivot();
   }
 
   // Dừng hẳn một action sau khi đã chuyển mượt xong, để nó không nằm mãi trong mixer.
-  _stopLater(action, mixer) {
+  _stopLater(action, mixer, fadeSeconds = IDLE_FADE_S) {
     setTimeout(() => {
       if (this.mixer === mixer && this.activeAction !== action) action.stop();
-    }, IDLE_FADE_S * 1000 + 100);
+    }, fadeSeconds * 1000 + 100);
   }
 
   // Nạp hoạt họa đứng chờ (idle_loop.vrma) một lần; model đang hiện thì chạy luôn.
@@ -337,6 +387,11 @@ export class VrmStage {
   }
 
   setTransform(partial = {}) {
+    // Anh tự chỉnh lúc đang thu nhỏ tạm (đang nhảy): lấy cỡ anh chỉnh, bỏ thu nhỏ.
+    if (this._zoomBeforeShrink !== undefined) {
+      if (partial.zoom === undefined) partial = { ...partial, zoom: this._zoomBeforeShrink };
+      this._zoomBeforeShrink = undefined;
+    }
     const next = { ...this.transform, ...partial };
     this.transform = {
       zoom: THREE.MathUtils.clamp(Number(next.zoom) || 1.0, 0.1, 5.0),
@@ -350,6 +405,7 @@ export class VrmStage {
   }
 
   getTransform() {
+    if (this._zoomBeforeShrink !== undefined) return { ...this.transform, zoom: this._zoomBeforeShrink };
     return { ...this.transform };
   }
 
@@ -457,8 +513,9 @@ export class VrmStage {
 
   // Cử chỉ đầu và phần quay đầu theo hướng nhìn, chia cho cổ 40%, đầu 60%.
   _applyHeadLayer() {
-    let x = this.look.pitch * HEAD_SHARE;
-    let y = this.look.yaw * HEAD_SHARE;
+    const lookShare = this.motionLookOff ? 0 : HEAD_SHARE;
+    let x = this.look.pitch * lookShare;
+    let y = this.look.yaw * lookShare;
     let z = 0;
     if (this.gesture) {
       const progress = (this.elapsed - this.gesture.start) / this.gesture.duration;

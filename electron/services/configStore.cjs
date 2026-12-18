@@ -153,6 +153,8 @@ const DEFAULT_CONFIG = {
   // Function Calling & Tool Registry (Chặng 2.2D)
   toolsEnabled: true,
   toolsVrmEnabled: true,
+  // 2.3k: file .vrma anh chọn cho từng ô động tác (ô → đường dẫn). Trống = file CC0 đi kèm.
+  motionSlots: {},
   toolsMediaEnabled: true,
   toolsShellEnabled: false,
   toolsShellSafeGuard: true,
@@ -381,6 +383,15 @@ function normalizeConfig(raw = {}) {
 
   merged.toolsEnabled = merged.toolsEnabled !== false;
   merged.toolsVrmEnabled = merged.toolsVrmEnabled !== false;
+  {
+    const slots = {};
+    const raw = merged.motionSlots && typeof merged.motionSlots === 'object' ? merged.motionSlots : {};
+    for (const [k, v] of Object.entries(raw)) {
+      const file = String(v || '').trim();
+      if (/^[a-z_]{2,20}$/.test(k) && /\.vrma$/i.test(file)) slots[k] = file;
+    }
+    merged.motionSlots = slots;
+  }
   merged.toolsMediaEnabled = merged.toolsMediaEnabled !== false;
   merged.toolsShellEnabled = Boolean(merged.toolsShellEnabled);
   merged.toolsShellSafeGuard = merged.toolsShellSafeGuard !== false;

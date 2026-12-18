@@ -317,6 +317,16 @@ export class TurnManager {
   }
 
   // inputSource: 'typed' (keyboard) or 'voice'; unknown means voice (2.2L: a voice line may be a guest's).
+  // 2.3k: tín hiệu cho phần động tác (chỉ tên tình huống và lời anh bảo biểu diễn).
+  _motionMeta(res = {}, userText = '', isGreeting = false) {
+    return {
+      situationIds: Array.isArray(res.situationIds) ? res.situationIds : [],
+      perform: res.perform || null,
+      userText,
+      isGreeting: Boolean(isGreeting)
+    };
+  }
+
   async sendText(text, { attachScreen = false, isGreeting = false, inputSource = 'voice' } = {}) {
     const clean = String(text || '').trim();
     if (!isGreeting && !clean) return;
@@ -462,7 +472,7 @@ export class TurnManager {
           emotion: res.emotion || 'neutral'
         }
       );
-      this.onAssistantFinal(res.reply, res.emotion || 'neutral', { turnId });
+      this.onAssistantFinal(res.reply, res.emotion || 'neutral', { turnId, ...this._motionMeta(res, text, isGreeting) });
       if (this.turnMetrics && !this.turnMetrics.ttsStartTs) {
         this.turnMetrics.ttsStartTs = performance.now();
       }
@@ -480,7 +490,7 @@ export class TurnManager {
           emotion: finalEmo
         }
       );
-      this.onAssistantFinal(finalText, finalEmo, { turnId });
+      this.onAssistantFinal(finalText, finalEmo, { turnId, ...this._motionMeta(res, text, isGreeting) });
     }
 
     this.activeChunker = null;

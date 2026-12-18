@@ -1,5 +1,6 @@
 import './style.css';
 import { VrmStage } from './vrmStage.js';
+import { createMotionDirector } from './motionDirector.js';
 import { TurnManager, TURN_STATES } from './voice/turnManager.js';
 import { LiveAudioClient } from './voice/liveAudioClient.js';
 import { AudioQueue } from './voice/audioQueue.js';
@@ -231,6 +232,14 @@ speechBubble.addEventListener('mouseleave', () => {
 });
 
 // Turn Manager & Screen Watcher
+// 2.3k: Lym tự dùng động tác .vrma (đứng chờ đổi dáng, phản ứng ngắn, biểu diễn khi anh bảo).
+const motionDirector = createMotionDirector({
+  api,
+  stage,
+  getConfig: () => config,
+  isBusy: () => isLiveModeActive || turnManager.state !== TURN_STATES.IDLE
+});
+
 const turnManager = new TurnManager({
   api,
   stage,
@@ -272,6 +281,7 @@ const turnManager = new TurnManager({
     }
   },
   onUserMessage: (text, meta = {}) => {
+    motionDirector.noteActivity();
     api.pushChatLive({ type: 'user', text, meta });
     if (showsOnHud(meta.source)) {
       api.pushHudEvent({ type: 'user', text });
@@ -299,6 +309,11 @@ const turnManager = new TurnManager({
     showReplyBubble(text, badge, meta.turnId ?? 'proactive', voicePaced);
   },
   onAssistantFinal: (text, emotion, meta = {}) => {
+    if (!meta.isProactive) {
+      motionDirector
+        .onTurn({ emotion, situationIds: meta.situationIds, perform: meta.perform, userText: meta.userText, isGreeting: meta.isGreeting })
+        .catch(() => {});
+    }
     if (showsOnHud(turnManager.activeSource)) {
       api.pushHudEvent({ type: 'reply', text });
     }
@@ -1524,6 +1539,13 @@ api.onVrmToolAction?.((action = {}) => {
   if (action.gesture && action.gesture !== 'none') {
     stage.playGesture(action.gesture, Number(action.holdSeconds) || 2.5);
   }
+  // 2.3k: Live gọi vrm_action có dong_tac.
+  if (action.motion) motionDirector.onLiveMotion(action.motion).catch(() => {});
+});
+
+// 2.3k: Cài đặt bấm "Xem thử" một ô động tác.
+api.onMotionPlay?.(({ slot } = {}) => {
+  motionDirector.play(String(slot || '')).catch(() => {});
 });
 
 // Boot
@@ -1554,6 +1576,8 @@ async function init() {
     isWatchOn: () => screenWatcher.active
   });
   idleLoop.start();
+  // 2.3k: anh im lâu thì thỉnh thoảng đổi dáng đứng chờ (nghịch điện thoại, uống nước).
+  setInterval(() => motionDirector.tickIdle(), 15000);
   // Main says when to ask next (he invited a chat, set a time, asked for company).
   api.onProactiveReschedule?.((data = {}) => idleLoop.reschedule(Number(data.delayMs) || 0, data.mode));
 }

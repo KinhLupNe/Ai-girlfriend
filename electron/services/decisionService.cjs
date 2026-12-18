@@ -43,6 +43,31 @@ const SCREEN_QUESTION = {
     'Câu cuối của anh có đang nói về, hỏi về, hay nhờ Lym nhận xét một thứ anh đang xem trên màn hình máy tính (ảnh, video, bài viết, trang web, game, tin nhắn, đoạn code, lỗi…) không? Tâm sự, kể chuyện, hỏi han Lym, trò chuyện vui thì là không. Câu có "này/kia/đó" trỏ vào một thứ chưa được nói tới trong các câu trước thường là có.'
 };
 
+// 2.3k: anh có bảo Lym làm một động tác biểu diễn không (nhảy, xoay, khoe đồ…).
+const PERFORM_MIN_CONFIDENCE = 0.6;
+const PERFORM_QUESTION = {
+  type: 'choice',
+  instructions:
+    'Trong câu cuối, anh có bảo rõ Lym làm một động tác bằng cả người ngay bây giờ không? Chỉ kể chuyện, hỏi han, hay nhắc tới việc nhảy múa của người khác thì là none.',
+  criteria: {
+    none: 'Không bảo Lym làm động tác nào.',
+    nhay: 'Bảo Lym nhảy, múa một bài.',
+    xoay: 'Bảo Lym xoay một vòng.',
+    khoe_do: 'Bảo Lym khoe bộ đồ, cho anh xem quần áo.',
+    tap: 'Rủ Lym tập thể dục, vận động cùng anh.',
+    xin_loi: 'Bảo Lym quỳ xuống xin lỗi (đùa).'
+  }
+};
+
+function parsePerformDecision(answers) {
+  const a = answers && answers.perform;
+  if (!a) return null;
+  const choice = String(a.choice || 'none');
+  if (choice === 'none' || !PERFORM_QUESTION.criteria[choice]) return null;
+  if (Number(a.confidence) < PERFORM_MIN_CONFIDENCE) return null;
+  return choice;
+}
+
 function parseScreenDecision(answers) {
   if (!answers || typeof answers !== 'object') return null;
   const p = Number(answers.about_screen?.noul);
@@ -85,10 +110,16 @@ function defaultRouter() {
 
 // askScreen (2.3g): hỏi thêm about_screen trong cùng lượt gọi. onlyScreen: chỉ hỏi
 // màn hình (Live). Kết quả có actionAsked: phần việc chỉ dùng được khi true.
-async function decideAction({ cfg = {}, history = [], userText = '', askScreen = false, onlyScreen = false, fetchImpl = globalThis.fetch, timeoutMs = 3000, router = defaultRouter() } = {}) {
+async function decideAction({ cfg = {}, history = [], userText = '', askScreen = false, onlyScreen = false, askPerform = false, fetchImpl = globalThis.fetch, timeoutMs = 3000, router = defaultRouter() } = {}) {
   const askAction = !onlyScreen && cfg.actionDecisionEnabled !== false;
   if (!askAction && !askScreen) return null;
-  const questions = { ...(askAction ? ACTION_QUESTIONS : {}), ...(askScreen ? { about_screen: SCREEN_QUESTION } : {}) };
+  // 2.3k: câu hỏi biểu diễn chỉ đi kèm lượt gọi đã có, không tự mở thêm lượt gọi.
+  const withPerform = askPerform && askAction;
+  const questions = {
+    ...(askAction ? ACTION_QUESTIONS : {}),
+    ...(askScreen ? { about_screen: SCREEN_QUESTION } : {}),
+    ...(withPerform ? { perform: PERFORM_QUESTION } : {})
+  };
   const key = geminiKeyOf(cfg);
   if (!key || !String(userText || '').trim() || typeof fetchImpl !== 'function') return null;
   const t0 = Date.now();
@@ -122,7 +153,8 @@ async function decideAction({ cfg = {}, history = [], userText = '', askScreen =
     const action = askAction ? parseActionDecision(json?.answers) : null;
     const screen = askScreen ? parseScreenDecision(json?.answers) : null;
     if (!action && !screen) return null;
-    return { ...(action || {}), actionAsked: Boolean(action), screen, ms: Date.now() - t0 };
+    const perform = withPerform ? parsePerformDecision(json?.answers) : null;
+    return { ...(action || {}), actionAsked: Boolean(action), screen, perform, ms: Date.now() - t0 };
   } catch {
     return null;
   } finally {
@@ -137,6 +169,8 @@ module.exports = {
   ACTION_QUESTIONS,
   SCREEN_THRESHOLD,
   SCREEN_QUESTION,
+  PERFORM_QUESTION,
+  parsePerformDecision,
   buildDecisionInput,
   parseActionDecision,
   parseScreenDecision,

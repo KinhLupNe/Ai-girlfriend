@@ -1,4 +1,5 @@
 import './settings.css';
+import { SLOTS as MOTION_SLOTS } from '../motionLibrary.js';
 import {
   AUDIENCE_OPTIONS,
   FRAME_LABELS,
@@ -291,6 +292,79 @@ function createSearchableCombo({
 
 // Tabs
 const TAB_ALIASES = { providers: 'models', voice: 'speech' };
+
+// ---- 2.3k: ô động tác (Cài đặt → Nhân vật → Động tác) ----
+let motionSlotsDraft = {};
+
+function motionFileName(p) {
+  return String(p || '').split(/[\\/]/).pop();
+}
+
+function renderMotionSlots() {
+  const box = $('motion-slot-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const groups = { A: 'Đứng chờ', B: 'Phản ứng ngắn (Lym tự làm)', C: 'Biểu diễn (khi anh bảo)' };
+  for (const [group, title] of Object.entries(groups)) {
+    const head = document.createElement('div');
+    head.className = 'motion-group';
+    head.textContent = title;
+    box.appendChild(head);
+    for (const [id, def] of Object.entries(MOTION_SLOTS)) {
+      if (def.group !== group) continue;
+      const custom = motionSlotsDraft[id];
+      const fallback = (def.defaults || []).map((d) => motionFileName(d.file)).join(', ');
+      const row = document.createElement('div');
+      row.className = 'motion-row';
+      const label = document.createElement('span');
+      label.className = 'motion-label';
+      label.textContent = def.label;
+      const file = document.createElement('span');
+      file.className = 'motion-file';
+      file.textContent = custom ? motionFileName(custom) : fallback ? `có sẵn: ${fallback}` : 'chưa có';
+      file.title = custom || '';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'btn-secondary';
+      pick.textContent = 'Chọn file';
+      pick.addEventListener('click', async () => {
+        const p = await api.pickVrmaFile();
+        if (!p) return;
+        motionSlotsDraft = { ...motionSlotsDraft, [id]: p };
+        renderMotionSlots();
+        setDirty(true);
+      });
+      row.append(label, file, pick);
+      if (custom) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn-secondary';
+        clear.textContent = 'Bỏ';
+        clear.addEventListener('click', () => {
+          const next = { ...motionSlotsDraft };
+          delete next[id];
+          motionSlotsDraft = next;
+          renderMotionSlots();
+          setDirty(true);
+        });
+        row.appendChild(clear);
+      }
+      if (custom || fallback) {
+        const preview = document.createElement('button');
+        preview.type = 'button';
+        preview.className = 'btn-secondary';
+        preview.textContent = 'Xem thử';
+        preview.title = custom ? 'Lưu trước rồi mới xem thử được file vừa chọn' : '';
+        preview.addEventListener('click', async () => {
+          const res = await api.previewMotion?.({ slot: id });
+          setStatus($('motion-slot-status'), res?.ok !== false, res?.ok === false ? res.error || 'Không xem thử được' : `Đang cho Lym làm: ${def.label}`);
+        });
+        row.appendChild(preview);
+      }
+      box.appendChild(row);
+    }
+  }
+}
 
 function switchTab(requested) {
   const tab = TAB_ALIASES[requested] || requested;
@@ -663,6 +737,8 @@ function populateForm(cfg) {
   // Tools & Opera Extension Bridge
   $('cfg-tools-enabled').checked = config.toolsEnabled !== false;
   $('cfg-tools-vrm-enabled').checked = config.toolsVrmEnabled !== false;
+  motionSlotsDraft = { ...(config.motionSlots || {}) };
+  renderMotionSlots();
   $('cfg-tools-reply-mode').value = config.toolsReplyMode || 'normal';
   $('cfg-tools-max-rounds').value = config.toolsMaxRounds ?? 6;
   $('cfg-tools-filler-enabled').checked = Boolean(config.toolsFillerEnabled);
@@ -1136,6 +1212,7 @@ function gatherForm() {
 
     toolsEnabled: $('cfg-tools-enabled').checked,
     toolsVrmEnabled: $('cfg-tools-vrm-enabled').checked,
+    motionSlots: { ...motionSlotsDraft },
     toolsReplyMode: $('cfg-tools-reply-mode').value || 'normal',
     toolsMaxRounds: Math.max(
       2,

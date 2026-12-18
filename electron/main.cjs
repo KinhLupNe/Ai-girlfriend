@@ -2070,6 +2070,8 @@ function registerIpcHandlers() {
     // 2.3g: mắt bật thì hỏi thêm "câu này có nói về màn hình không" trong cùng lượt gọi.
     let actionDecisionPromise = null;
     let screenDecisionPromise = null;
+    // 2.3k: "anh có bảo Lym biểu diễn không" đi kèm lượt gọi Decision của quyết việc.
+    let performPromise = null;
     const askAction = !payload.isGreeting && !restricted && cfg.actionDecisionEnabled !== false && String(payload.text || '').trim();
     const askScreen = require('./services/screenDecision.cjs').needsScreenDecision({
       eyeOn: payload.eyeOn,
@@ -2086,8 +2088,10 @@ function registerIpcHandlers() {
         cfg,
         history: memoryStore.loadMemory().recentMessages || [],
         userText: payload.text || '',
-        askScreen
+        askScreen,
+        askPerform: true
       });
+      performPromise = decisionPromise.then((raw) => (raw && raw.perform) || null, () => null);
       if (askAction) {
         actionDecisionPromise = decisionPromise.then((raw) => {
           // Chỉ phần quyết việc: kết quả chỉ có màn hình thì coi như không quyết được.
@@ -2218,7 +2222,11 @@ function registerIpcHandlers() {
         }
       }
       turnTraces.finish(turnId);
-      return { ok: true, ...result };
+      // 2.3k: lời anh bảo biểu diễn (Decision thường xong trước câu trả lời; chờ tối đa 0,4 s).
+      const perform = performPromise
+        ? await Promise.race([performPromise, new Promise((resolve) => setTimeout(() => resolve(null), 400))])
+        : null;
+      return { ok: true, ...result, perform };
     } catch (err) {
       if (controller.signal.aborted || err.name === 'AbortError') {
         turnTraces.finish(turnId, { aborted: true });
@@ -2313,6 +2321,29 @@ function registerIpcHandlers() {
       }
     }
     throw new Error(`VAD asset not found: ${base}`);
+  });
+
+  // 2.3k: Cài đặt bấm "Xem thử" một ô động tác: cửa sổ nhân vật làm động tác đó ngay.
+  ipcMain.handle('motion:preview', (_event, { slot = '' } = {}) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Cửa sổ nhân vật chưa mở.' };
+    mainWindow.webContents.send('motion:play', { slot: String(slot), preview: true });
+    return { ok: true };
+  });
+
+  // 2.3k: file động tác theo ô. builtin: chỉ file CC0 đi kèm app; path: chỉ đúng đường
+  // dẫn anh đã chọn cho ô đó trong Cài đặt (không đọc file tuỳ ý theo yêu cầu giao diện).
+  ipcMain.handle('motion:read', async (_event, { slot = '', builtin = '', path: wanted = '' } = {}) => {
+    if (builtin) {
+      const base = path.basename(String(builtin));
+      if (!/^\d{3}_[a-z_]+\.vrma$/.test(base)) throw new Error(`Invalid motion asset: ${base}`);
+      for (const p of [path.join(APP_ROOT, 'dist', 'animations', 'cc0', base), path.join(APP_ROOT, 'public', 'animations', 'cc0', base)]) {
+        if (fs.existsSync(p)) return new Uint8Array(await fs.promises.readFile(p));
+      }
+      throw new Error(`Motion asset not found: ${base}`);
+    }
+    const saved = String((loadConfig().motionSlots || {})[String(slot)] || '');
+    if (!saved || saved !== String(wanted) || !/\.vrma$/i.test(saved)) throw new Error('Ô động tác chưa chọn file này.');
+    return new Uint8Array(await fs.promises.readFile(saved));
   });
 
   // 2.3j: hoạt họa đứng chờ của nhân vật (idle_loop.vrma, MIT, từ pixiv/ChatVRM).

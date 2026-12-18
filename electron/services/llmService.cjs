@@ -1645,6 +1645,8 @@ async function streamChatTurn({
     supportCardNow: after.cardNow,
     // The model's reading of his line, for the proactive loop (hẹn sau, rủ nói chuyện…).
     appraisal,
+    // 2.3k: tình huống bộ não đọc ra, để giao diện chọn động tác (chỉ tên tình huống).
+    situationIds: Array.isArray(after.situationIds) ? after.situationIds : [],
     // The chain had not answered yet: main applies its result when it lands.
     appraisalPending,
     toolsUsed,

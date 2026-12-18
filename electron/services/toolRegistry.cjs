@@ -17,6 +17,8 @@ const VRM_EMOTIONS = [
 ];
 
 const VRM_GESTURES = ['none', 'wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
+// 2.3k: động tác cả người (file .vrma theo ô). Khớp LIVE_MOTION_SLOTS trong src/motionLibrary.js.
+const VRM_MOTIONS = ['none', 'vui', 'khoe', 'treu', 'co_vu', 'giat_minh', 'nhay', 'xoay', 'khoe_do', 'tap', 'xin_loi'];
 
 const MEDIA_KEYS = {
   play_pause: 179, // VK_MEDIA_PLAY_PAUSE (0xB3)
@@ -354,6 +356,12 @@ const TOOL_DEFINITIONS = {
             hold_seconds: {
               type: 'number',
               description: 'Thời gian giữ biểu cảm (tính bằng giây, từ 1 đến 8).'
+            },
+            dong_tac: {
+              type: 'string',
+              enum: VRM_MOTIONS,
+              description:
+                'Động tác cả người, dùng THƯA (vài phút một lần), chỉ khi thật hợp: vui (được khen, giơ chữ V), khoe (khoe, làm điệu), treu (trêu anh, bắn tim), co_vu (anh buồn hay mệt), giat_minh (bất ngờ). Chỉ khi anh bảo rõ: nhay (nhảy), xoay (xoay một vòng), khoe_do (khoe đồ), tap (tập thể dục), xin_loi (quỳ xin lỗi đùa). Còn lại để none.'
             }
           },
           required: ['emotion']
@@ -364,10 +372,11 @@ const TOOL_DEFINITIONS = {
       const emotion = VRM_EMOTIONS.includes(args.emotion) ? args.emotion : 'neutral';
       const gesture = VRM_GESTURES.includes(args.gesture) ? args.gesture : 'none';
       const holdSeconds = Math.max(1, Math.min(8, Number(args.hold_seconds) || 3.5));
+      const motion = VRM_MOTIONS.includes(args.dong_tac) && args.dong_tac !== 'none' ? args.dong_tac : '';
       if (typeof context?.onVrmAction === 'function') {
-        context.onVrmAction({ emotion, gesture, holdSeconds });
+        context.onVrmAction({ emotion, gesture, holdSeconds, motion });
       }
-      return { ok: true, emotion, gesture, holdSeconds };
+      return { ok: true, emotion, gesture, holdSeconds, motion };
     }
   },
 

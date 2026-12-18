@@ -122,3 +122,25 @@ test('2.3g: chỉ hỏi màn hình (Live, hoặc quyết việc đang tắt) th�
   assert.deepEqual(Object.keys(body.questions), ['about_screen']);
   assert.equal(r2.actionAsked, false);
 });
+
+test('2.3k: hỏi thêm "anh có bảo Lym biểu diễn không" trong cùng lượt gọi', async () => {
+  let seen = null;
+  const fetchImpl = async (url, opts) => {
+    seen = JSON.parse(opts.body);
+    return { ok: true, status: 200, json: async () => ({ answers: { ...answers(0.05, 'none'), perform: { type: 'choice', choice: 'nhay', confidence: 0.9 } } }) };
+  };
+  const cfg = { llmApiKey: 'k-test', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' };
+  const r = await ds.decideAction({ cfg, history: [], userText: 'nhảy cho anh xem đi', askPerform: true, fetchImpl });
+  assert.ok(seen.questions.perform);
+  assert.deepEqual(Object.keys(seen.questions.perform.criteria).sort(), ['khoe_do', 'nhay', 'none', 'tap', 'xin_loi', 'xoay']);
+  assert.equal(r.perform, 'nhay');
+  assert.equal(r.actionAsked, true);
+});
+
+test('2.3k: đọc lựa chọn biểu diễn: none, lạ hay không chắc thì không biểu diễn', () => {
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'xoay', confidence: 0.8 } }), 'xoay');
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'none', confidence: 0.9 } }), null);
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'bay', confidence: 0.9 } }), null);
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'nhay', confidence: 0.4 } }), null);
+  assert.equal(ds.parsePerformDecision(null), null);
+});

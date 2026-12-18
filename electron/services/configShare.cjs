@@ -22,6 +22,8 @@ const MACHINE_KEYS = [
   'operaBridgePort',
   'chatVisible',
   'barsCollapsed',
+  // 2.3k: đường dẫn file động tác trên máy anh (file VRoid, bài nhảy không được phân phối lại).
+  'motionSlots',
   // Thói quen riêng của người dùng máy này (rà soát 2.3i): không áp lên máy người nhận.
   'weatherCity',
   'micGlobalHotkey',
