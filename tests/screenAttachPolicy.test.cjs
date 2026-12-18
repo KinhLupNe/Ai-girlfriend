@@ -198,3 +198,37 @@ test('Live câu gõ: bảo rõ gửi; mắt bật hỏi Decision; Decision lỗi
   assert.equal(await decideTypedScreen({ eyeOn: true, text: 'anh nhớ em', decide: slow, timeoutMs: 20 }), false);
   assert.equal(await decideTypedScreen({ eyeOn: true, text: 'anh nhớ em', decisionEnabled: false, decide: no }), true);
 });
+
+// ---- 2.3g rà soát ----
+
+test('rà soát 7: luật dự phòng không nhận nhầm chuyện cũ, nhận được dấu ~ ( ) và chữ NFD', async () => {
+  const { looksAboutScreen, wantsScreen } = await load();
+  for (const s of ['chuyện đó thế nào rồi em', 'có ai đó hỏi anh là gì', 'lần này em thấy sao', 'em nghĩ sao về chuyện này', 'cái này thay không']) {
+    assert.equal(looksAboutScreen(s), false, s);
+  }
+  for (const s of ['em bé này xinh không~', 'cái này (đẹp không)', 'em thấy cái này xinh không'.normalize('NFD')]) {
+    assert.equal(looksAboutScreen(s), true, s);
+  }
+  assert.equal(wantsScreen('em nhìn màn hình xem'.normalize('NFD')), true);
+});
+
+test('rà soát 1: câu gõ Live đã quyết rồi thì chữ ghi lại của câu đó không gửi theo luật dự phòng, không hỏi lại', async () => {
+  const { createLiveScreenGate } = await load();
+  const gate = createLiveScreenGate({ now: () => 0, selfDecide: () => true });
+  gate.noteDecided();
+  assert.equal(gate.onTranscript('chuyện cái áo kia đẹp không', { eyeOn: true }), false);
+  assert.equal(gate.shouldAsk('chuyện cái áo kia đẹp không em', { eyeOn: true }), false);
+  assert.equal(gate.onTranscript('em nhìn màn hình đi', { eyeOn: true }), true, 'bảo rõ thì vẫn gửi');
+});
+
+test('rà soát 2: Live nói: Decision nói không ở mấy chữ đầu thì hỏi lại một lần khi câu dài thêm 4 từ', async () => {
+  const { createLiveScreenGate } = await load();
+  const gate = createLiveScreenGate({ now: () => 0, selfDecide: () => true });
+  assert.equal(gate.shouldAsk('em đọc giúp anh', { eyeOn: true }), true);
+  assert.equal(gate.shouldAsk('em đọc giúp anh tin', { eyeOn: true }), false, 'đang chờ kết quả lần 1');
+  gate.onDecision({ look: false }, gate.seq());
+  assert.equal(gate.shouldAsk('em đọc giúp anh tin nhắn', { eyeOn: true }), false, 'chưa dài thêm 4 từ');
+  assert.equal(gate.shouldAsk('em đọc giúp anh tin nhắn Zalo vừa tới', { eyeOn: true }), true);
+  gate.onDecision({ look: false }, gate.seq());
+  assert.equal(gate.shouldAsk('em đọc giúp anh tin nhắn Zalo vừa tới với nha em ơi', { eyeOn: true }), false, 'tối đa 2 lần mỗi câu');
+});

@@ -78,3 +78,13 @@ test('bảo rõ thì vẫn đánh dấu và hiện "Đang nhìn màn hình..." n
   api.finish();
   await p;
 });
+
+test('rà soát 4: câu của anh gửi kèm turnId để cửa sổ chat gắn "[màn hình]" đúng câu', async () => {
+  const { tm, api, users } = await make();
+  tm.setAlwaysAttachScreen(true);
+  const p = tm.sendText('em thấy cái này sao', { inputSource: 'typed' });
+  await tick();
+  assert.equal(users[0][1].turnId, api.sent[0].turnId);
+  api.finish();
+  await p;
+});

@@ -5,6 +5,13 @@
 // Chờ Decision tối đa chừng này tính từ đầu lượt (thiết kế Q5).
 const SCREEN_WAIT_MS = 1200;
 
+// Tự quyết chạy được: đang bật và có key Gemini để hỏi Decision. Không có key
+// (chat qua OpenRouter, chưa có key Live) thì mắt bật là xem mọi câu như 2.3e (rà soát 2.3g).
+function screenDecisionUsable(cfg = {}) {
+  if (cfg.screenDecisionEnabled === false) return false;
+  return Boolean(require('./decisionService.cjs').geminiKeyOf(cfg));
+}
+
 function needsScreenDecision({ eyeOn = false, explicit = false, text = '', restricted = false, isGreeting = false, decisionEnabled = true } = {}) {
   return Boolean(eyeOn && !explicit && !restricted && !isGreeting && decisionEnabled !== false && String(text || '').trim());
 }
@@ -47,7 +54,7 @@ function screenSummary(res = {}, decision = null) {
     case 'bao_ro':
       return `${head} · anh bảo rõ`;
     case 'moi_cau':
-      return `${head} · tự quyết đang tắt, mắt bật là xem mọi câu`;
+      return `${head} · tự quyết tắt hoặc không có key Gemini, mắt bật là xem mọi câu`;
     case 'decision_co':
       return `${head} · Decision: nói về màn hình ${pct(decision?.screen?.p)}% · ${secs(decision?.ms)}`;
     case 'decision_khong':
@@ -66,7 +73,7 @@ function screenSummary(res = {}, decision = null) {
 async function decideScreenForTurn({ payload = {}, cfg = {}, screenDecisionPromise = null, startedAt = null, now = () => Date.now() } = {}) {
   const explicit = Boolean(payload.attachScreen);
   const eyeOn = Boolean(payload.eyeOn);
-  const decisionEnabled = cfg.screenDecisionEnabled !== false;
+  const decisionEnabled = screenDecisionUsable(cfg);
   let decision = null;
   if (!explicit && eyeOn && decisionEnabled && screenDecisionPromise) {
     const t0 = Number.isFinite(startedAt) ? startedAt : now();
@@ -76,4 +83,4 @@ async function decideScreenForTurn({ payload = {}, cfg = {}, screenDecisionPromi
   return { ...res, decision };
 }
 
-module.exports = { SCREEN_WAIT_MS, needsScreenDecision, resolveScreenAttach, waitWithin, screenSummary, decideScreenForTurn };
+module.exports = { SCREEN_WAIT_MS, screenDecisionUsable, needsScreenDecision, resolveScreenAttach, waitWithin, screenSummary, decideScreenForTurn };

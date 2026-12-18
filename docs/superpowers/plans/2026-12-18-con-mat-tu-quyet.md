@@ -63,7 +63,7 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 - `createLiveScreenGate` thêm chế độ tự quyết:
   - mắt bật, bắt đầu nói → báo "chụp sẵn" (chưa gửi);
   - chữ ghi lại khớp `wantsScreen` → gửi ngay;
-  - chữ ghi lại đủ 3 từ → hỏi Decision một lần mỗi câu; có → gửi ảnh đã chụp; null → `looksAboutScreen`.
+  - chữ ghi lại đủ 4 từ → hỏi Decision; nói không thì hỏi lại một lần khi câu dài thêm 4 từ (tối đa 2 lần mỗi câu); có → gửi ảnh đã chụp; null → `looksAboutScreen`.
 - Giữ: tối đa một ảnh mỗi câu, cách nhau 1,5 giây.
 - Test gate: mắt bật mà câu "anh nhớ em" thì không gửi; "em thấy cái này sao" thì gửi một lần; Decision chậm hay null thì dùng luật dự phòng; mỗi câu chỉ hỏi Decision một lần.
 

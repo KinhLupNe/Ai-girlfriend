@@ -1994,7 +1994,7 @@ function registerIpcHandlers() {
       text: payload.text,
       restricted,
       isGreeting: payload.isGreeting,
-      decisionEnabled: cfg.screenDecisionEnabled
+      decisionEnabled: require('./services/screenDecision.cjs').screenDecisionUsable(cfg)
     });
     if (askAction || askScreen) {
       if (askAction) turnTraces.stage(turnId, 'action_decision', { state: 'running' });
@@ -2149,6 +2149,10 @@ function registerIpcHandlers() {
       return { ok: false, error: llmErrors.friendlyLlmError(kind), friendly: true, errorKind: kind, turnId };
     } finally {
       activeTurnControllers.delete(turnId);
+      // 2.3g (rà soát): lượt dừng trước bước chụp thì khối "xem màn hình" không treo.
+      if (askScreen && turnTraces.get(turnId)?.stages?.look_screen?.state === 'running') {
+        turnTraces.stage(turnId, 'look_screen', { state: 'error', error: 'lượt dừng trước khi quyết' });
+      }
     }
   });
 
@@ -2446,7 +2450,9 @@ function registerIpcHandlers() {
   ipcMain.handle('vision:decide-screen', async (_event, { text = '' } = {}) => {
     try {
       const cfg = loadEffectiveConfig();
-      if (cfg.screenDecisionEnabled === false || !String(text || '').trim()) return null;
+      if (!String(text || '').trim()) return null;
+      // Tự quyết tắt, hoặc không có key Gemini để hỏi Decision: mắt bật là xem như 2.3e.
+      if (!require('./services/screenDecision.cjs').screenDecisionUsable(cfg)) return { look: true, p: null, noDecision: true };
       const d = await require('./services/decisionService.cjs').decideAction({
         cfg,
         history: memoryStore.loadMemory().recentMessages || [],

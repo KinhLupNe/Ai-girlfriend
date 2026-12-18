@@ -306,7 +306,7 @@ export class TurnManager {
     }
 
     const plan = screenPlan({ eyeOn: this.alwaysAttachScreen, text });
-    this.onUserMessage(text, { source: 'voice', attachScreen: plan.attachScreen });
+    this.onUserMessage(text, { source: 'voice', attachScreen: plan.attachScreen, turnId });
     await this._runLlmTurn({
       turnId,
       text,
@@ -341,7 +341,7 @@ export class TurnManager {
 
     const plan = screenPlan({ eyeOn: this.alwaysAttachScreen, text: clean, attachScreen, isGreeting });
     if (!isGreeting) {
-      this.onUserMessage(clean, { source: 'text', attachScreen: plan.attachScreen });
+      this.onUserMessage(clean, { source: 'text', attachScreen: plan.attachScreen, turnId });
     }
     await this._runLlmTurn({
       turnId,

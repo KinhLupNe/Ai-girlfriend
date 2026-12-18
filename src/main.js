@@ -400,7 +400,16 @@ async function sendLiveScreenFrame() {
   return false;
 }
 
-async function sendToLiveSession(text, attachScreen = false) {
+// 2.3g (rà soát): câu gõ trong Live phải chờ Decision, nên xếp hàng để đi đúng thứ tự.
+let liveTypedQueue = Promise.resolve();
+
+function sendToLiveSession(text, attachScreen = false) {
+  const job = liveTypedQueue.then(() => sendToLiveSessionNow(text, attachScreen));
+  liveTypedQueue = job.catch(() => {});
+  return job;
+}
+
+async function sendToLiveSessionNow(text, attachScreen = false) {
   const promptText = String(text || '').trim() || 'Nhìn màn hình giúp anh xem sao.';
   // 2.3g: mắt bật thì hỏi Decision (tối đa 1,2 giây) trước khi gửi câu.
   const withScreen = await decideTypedScreen({
@@ -410,7 +419,14 @@ async function sendToLiveSession(text, attachScreen = false) {
     decisionEnabled: screenDecisionOn(),
     decide: (t) => api.decideScreen?.(t)
   });
+  // Live tắt trong lúc chờ: gửi câu này qua chế độ thường, không để mất.
+  if (!isLiveModeActive) {
+    await turnManager.sendText(promptText, { attachScreen: withScreen, inputSource: 'typed' });
+    return;
+  }
   api.pushChatLive({ type: 'user', text: promptText, meta: { attachScreen: withScreen } });
+  // Chữ ghi lại của câu gõ này không quyết lại (không tốn thêm lượt Decision).
+  liveScreenGate.noteDecided();
   if (withScreen) {
     liveScreenGate.noteSent();
     await sendLiveScreenFrame();
@@ -517,14 +533,14 @@ api.onLiveEvent?.((evt = {}) => {
     // Mắt bật, hoặc anh bảo "nhìn màn hình", "em nhìn đây"…: gửi ảnh cho câu này.
     if (isLiveModeActive && liveScreenGate.onTranscript(evt.text, { eyeOn })) sendLiveScreenFrame();
     else if (isLiveModeActive && liveScreenGate.shouldAsk(evt.text, { eyeOn }) && api.decideScreen) {
-      // 2.3g: mắt bật, đủ 4 từ: hỏi Decision một lần cho câu này.
+      // 2.3g: mắt bật, đủ 4 từ: hỏi Decision (nói không thì hỏi lại một lần khi câu dài thêm).
       const seq = liveScreenGate.seq();
       api
         .decideScreen(evt.text)
         .then((r) => {
           if (isLiveModeActive && liveScreenGate.onDecision(r, seq)) sendLiveScreenFrame();
         })
-        .catch(() => {});
+        .catch(() => liveScreenGate.onDecision(null, seq));
     }
     return;
   }

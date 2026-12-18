@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const sd = require('../electron/services/screenDecision.cjs');
+const GEMINI = { llmApiKey: 'k', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' };
 
 test('bảo rõ thì kèm ngay, không cần Decision', () => {
   assert.deepEqual(sd.resolveScreenAttach({ explicit: true, eyeOn: false }), { attach: true, reason: 'bao_ro' });
@@ -51,7 +52,7 @@ test('dòng tóm tắt cho cửa sổ luồng', () => {
   assert.equal(sd.screenSummary({ attach: true, reason: 'du_phong_co' }, null), 'xem · Decision lỗi hoặc chậm, luật dự phòng: câu trỏ vào một thứ');
   assert.equal(sd.screenSummary({ attach: false, reason: 'du_phong_khong' }, null), 'không xem · Decision lỗi hoặc chậm, luật dự phòng: không');
   assert.equal(sd.screenSummary({ attach: true, reason: 'bao_ro' }), 'xem · anh bảo rõ');
-  assert.equal(sd.screenSummary({ attach: true, reason: 'moi_cau' }), 'xem · tự quyết đang tắt, mắt bật là xem mọi câu');
+  assert.equal(sd.screenSummary({ attach: true, reason: 'moi_cau' }), 'xem · tự quyết tắt hoặc không có key Gemini, mắt bật là xem mọi câu');
 });
 
 test('cửa sổ luồng có khối "xem màn hình" ở nhánh song song; không có ở lượt chủ động, chào, Live', async () => {
@@ -76,15 +77,24 @@ test('decideScreenForTurn: bảo rõ không chờ; mắt bật chờ Decision; h
   const r1 = await sd.decideScreenForTurn({ payload: { attachScreen: true, eyeOn: true }, screenDecisionPromise: never });
   assert.equal(r1.attach, true);
   assert.equal(r1.reason, 'bao_ro');
-  const r2 = await sd.decideScreenForTurn({ payload: { eyeOn: true }, screenDecisionPromise: Promise.resolve({ screen: { p: 0.9, look: true }, ms: 500 }) });
+  const r2 = await sd.decideScreenForTurn({ payload: { eyeOn: true }, cfg: GEMINI, screenDecisionPromise: Promise.resolve({ screen: { p: 0.9, look: true }, ms: 500 }) });
   assert.equal(r2.reason, 'decision_co');
   assert.equal(r2.decision.screen.p, 0.9);
   // Đã quá 1,2 giây từ đầu lượt: không chờ nữa.
   const t = Date.now();
-  const r3 = await sd.decideScreenForTurn({ payload: { eyeOn: true, screenFallback: true }, screenDecisionPromise: never, startedAt: t - 5000, now: () => t });
+  const r3 = await sd.decideScreenForTurn({ payload: { eyeOn: true, screenFallback: true }, cfg: GEMINI, screenDecisionPromise: never, startedAt: t - 5000, now: () => t });
   assert.equal(r3.reason, 'du_phong_co');
   const r4 = await sd.decideScreenForTurn({ payload: { eyeOn: false, screenFallback: true } });
   assert.equal(r4.attach, false);
   const r5 = await sd.decideScreenForTurn({ payload: { eyeOn: true }, cfg: { screenDecisionEnabled: false } });
   assert.equal(r5.reason, 'moi_cau');
+});
+
+test('rà soát 5: không có key Gemini để hỏi Decision thì mắt bật xem mọi câu như 2.3e', async () => {
+  assert.equal(sd.screenDecisionUsable(GEMINI), true);
+  assert.equal(sd.screenDecisionUsable({ ...GEMINI, screenDecisionEnabled: false }), false);
+  assert.equal(sd.screenDecisionUsable({ llmApiKey: 'sk-or', llmBaseUrl: 'https://openrouter.ai/api/v1' }), false);
+  assert.equal(sd.screenDecisionUsable({ llmBaseUrl: 'https://openrouter.ai/api/v1', liveApiKey: 'live-k' }), true);
+  const r = await sd.decideScreenForTurn({ payload: { eyeOn: true }, cfg: { llmApiKey: 'sk-or', llmBaseUrl: 'https://openrouter.ai/api/v1' } });
+  assert.equal(r.reason, 'moi_cau');
 });

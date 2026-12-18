@@ -267,7 +267,7 @@ function renderHistory(messages = []) {
 // 2.3g: câu cuối của anh, để gắn "[màn hình]" khi main quyết xem màn hình sau đó.
 let lastUserMessage = null;
 
-function appendUserMessage(text, { source, attachScreen } = {}) {
+function appendUserMessage(text, { source, attachScreen, turnId } = {}) {
   const empty = chatMessagesEl.querySelector('.empty-state');
   if (empty) empty.remove();
 
@@ -278,12 +278,14 @@ function appendUserMessage(text, { source, attachScreen } = {}) {
     time: formatTimeShort()
   });
   chatMessagesEl.appendChild(row);
-  lastUserMessage = { text, bubble: row.querySelector('.msg-bubble'), marked: Boolean(attachScreen) };
+  lastUserMessage = { text, turnId, bubble: row.querySelector('.msg-bubble'), marked: Boolean(attachScreen) };
   scrollToBottom();
 }
 
-function markLastUserScreen() {
+function markLastUserScreen(turnId) {
   if (!lastUserMessage || lastUserMessage.marked || !lastUserMessage.bubble) return;
+  // Chỉ gắn cho đúng câu của lượt đó (rà soát 2.3g).
+  if (turnId == null || lastUserMessage.turnId !== turnId) return;
   lastUserMessage.marked = true;
   lastUserMessage.bubble.textContent = `${lastUserMessage.text} [màn hình]`;
 }
@@ -776,7 +778,7 @@ api.onChatLiveEvent((ev = {}) => {
   } else if (ev.type === 'user') {
     appendUserMessage(ev.text, ev.meta);
   } else if (ev.type === 'screen_attached') {
-    markLastUserScreen();
+    markLastUserScreen(ev.turnId);
   } else if (ev.type === 'tool') {
     // Finished a real tool: keep a line in the chat (redrawn from history later).
     if (ev.phase === 'end' && ev.ok !== false) {

@@ -966,6 +966,8 @@ async function streamChatTurn({
       screenDecisionPromise,
       startedAt: trace?.startedAt
     });
+    // Rà soát 2.3g: lượt bị huỷ trong lúc chờ Decision thì không chụp, không báo.
+    if (signal?.aborted) return false;
     if (payload.eyeOn) {
       const { screenSummary } = require('./screenDecision.cjs');
       tr('look_screen', { state: 'done', ...(look.decision ? { model: 'gemini-decision-1' } : {}), summary: screenSummary(look, look.decision) });
