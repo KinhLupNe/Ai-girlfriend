@@ -317,6 +317,25 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** chen ngang xong vẫn hiện đủ 3 tin; Lym ở bước 3 nhắc nội dung tin chưa nói; khối "giọng đọc" vẫn chạy số giây; dòng "chủ động: bị chặn (Lym đang bận)" hiện cả khi Lym đã nói xong từ lâu.
 - **Lưu ý:** chen ngang khi Lym chưa kịp phát tiếng nào thì cả câu trả lời bị bỏ, chỉ còn câu của anh. Tắt giọng thì không có gì để ngắt, giữ đủ các tin. Live Mode và tin Lym tự bắt chuyện chưa áp dụng.
 
+### 2.15 Con mắt tự quyết: bật mắt thì Lym tự biết lúc nào nhìn màn hình (2.3g)
+
+- **Để làm gì:** bật con mắt thì Lym không nhìn màn hình mọi câu nữa. Anh tâm sự, trò chuyện thì Lym không nhìn. Anh nói về thứ đang xem ("em bé này", "bài viết này") thì Lym tự nhìn, không cần bảo "nhìn màn hình". Tắt mắt thì như cũ: anh bảo rõ Lym mới nhìn.
+- **Làm:** tắt hẳn app rồi mở lại. Mở một ảnh em bé (hoặc ảnh bất kỳ có người) to giữa màn hình. Mở cửa sổ luồng (⧉).
+  1. Bấm con mắt cho sáng (Lym báo "Bật mắt rồi nha…"). Gõ: "anh nhớ em".
+  2. Gõ: "em thấy em bé này xinh không".
+  3. Nói qua mic: "hôm nay anh đi làm mệt quá".
+  4. Bấm tắt con mắt. Gõ lại: "em thấy em bé này xinh không".
+  5. Vẫn tắt mắt, gõ: "em nhìn màn hình xem".
+  6. Bật Live, bật con mắt, nói: "em thấy em bé này xinh không". Rồi nói: "anh nhớ em lắm luôn á".
+- **Đúng khi:**
+  - Bước 1, 3: Lym trả lời bình thường, không nhắc gì tới màn hình. Bong bóng chờ là "...". Cửa sổ luồng, khối **xem màn hình** ghi "không xem · Decision: không về màn hình (…%)".
+  - Bước 2: bong bóng đổi sang "Đang nhìn màn hình...", Lym nói về em bé trong ảnh. Khung chat có dấu "[màn hình]" sau câu của anh. Khối **xem màn hình** ghi "xem · Decision: nói về màn hình …%".
+  - Bước 4: Lym không nhìn (trả lời kiểu hỏi lại em bé nào). Lượt này không có khối "xem màn hình".
+  - Bước 5: Lym nhìn và tả màn hình.
+  - Bước 6: câu đầu Lym nói về em bé; câu sau Lym không nhắc màn hình.
+- **Sai khi:** bật mắt mà câu "anh nhớ em" Lym vẫn tả màn hình; câu "em bé này xinh không" Lym không nhìn; tắt mắt mà Lym tự nhìn ở bước 4; câu trả lời chậm hẳn so với trước (hơn khoảng 1 giây).
+- **Lưu ý:** mỗi câu khi bật mắt tốn thêm một câu hỏi nhỏ cho Gemini Decision 1 (hạn mức riêng 10.000 lượt/ngày, không đụng lượt chat). Decision lỗi hoặc chậm quá 1,2 giây thì Lym dùng luật dự phòng: câu có "này/kia/đó" đi với "xinh không", "như nào"… thì nhìn; khối xem màn hình ghi "Decision lỗi hoặc chậm, luật dự phòng". Có khách thì không nhìn. Muốn quay về kiểu cũ (bật mắt là nhìn mọi câu): đặt `screenDecisionEnabled` thành `false` trong `data/config.json`.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
