@@ -18,6 +18,8 @@ const STAGES = [
   { id: 'mood_proactive', label: 'tâm trạng/chủ động', lane: 'side' },
   // 2.2M: Decision 1 reads whether he asked for a job (ý số 8).
   { id: 'action_decision', label: 'quyết việc', lane: 'side' },
+  // 2.3g: mắt bật thì Decision quyết có xem màn hình không.
+  { id: 'look_screen', label: 'xem màn hình', lane: 'side' },
   // "Lym ghi nhớ" turns: the background memory jobs (anh muốn 09/12/2026).
   { id: 'mem_extract', label: 'trích ký ức', lane: 'main' },
   { id: 'mem_consolidate', label: 'nén tin cũ', lane: 'main' },

@@ -208,7 +208,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.9 Giọng VieNeu Trúc Ly thay Edge (2.1c)
 
-> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.20).
 
 - **Để làm gì:** Lym đọc bằng giọng Trúc Ly chạy ngay trên máy, ra tiếng nhanh (dưới 1 giây mỗi câu ngắn), không còn chờ Edge khoảng 5 giây.
 - **Làm:**
@@ -228,7 +228,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.10 MiniMax là giọng chính, hỏng hay chậm thì sang VieNeu ngay
 
-> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.20).
 
 - **Để làm gì:** Lym đọc bằng giọng clone MiniMax như trước. MiniMax lỗi, chậm hay hết tiền thì Lym tự đọc bằng Trúc Ly (VieNeu) ngay, không im lâu.
 - **Làm:**
@@ -247,7 +247,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.11 Clone giọng VieNeu trong Cài đặt
 
-> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.20).
 
 - **Để làm gì:** anh tự clone một giọng cho VieNeu từ file ghi âm, đặt tên, rồi chọn dùng như giọng có sẵn.
 - **Làm:**
@@ -323,6 +323,25 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** chen ngang xong vẫn hiện đủ 3 tin; Lym ở bước 3 nhắc nội dung tin chưa nói; khối "giọng đọc" vẫn chạy số giây; dòng "chủ động: bị chặn (Lym đang bận)" hiện cả khi Lym đã nói xong từ lâu.
 - **Lưu ý:** chen ngang khi Lym chưa kịp phát tiếng nào thì cả câu trả lời bị bỏ, chỉ còn câu của anh. Tắt giọng thì không có gì để ngắt, giữ đủ các tin. Live Mode và tin Lym tự bắt chuyện chưa áp dụng.
 
+### 2.15 Con mắt tự quyết: bật mắt thì Lym tự biết lúc nào nhìn màn hình (2.3g)
+
+- **Để làm gì:** bật con mắt thì Lym không nhìn màn hình mọi câu nữa. Anh tâm sự, trò chuyện thì Lym không nhìn. Anh nói về thứ đang xem ("em bé này", "bài viết này") thì Lym tự nhìn, không cần bảo "nhìn màn hình". Tắt mắt thì như cũ: anh bảo rõ Lym mới nhìn.
+- **Làm:** tắt hẳn app rồi mở lại. Mở một ảnh em bé (hoặc ảnh bất kỳ có người) to giữa màn hình. Mở cửa sổ luồng (⧉).
+  1. Bấm con mắt cho sáng (Lym báo "Bật mắt rồi nha…"). Gõ: "anh nhớ em".
+  2. Gõ: "em thấy em bé này xinh không".
+  3. Nói qua mic: "hôm nay anh đi làm mệt quá".
+  4. Bấm tắt con mắt. Gõ lại: "em thấy em bé này xinh không".
+  5. Vẫn tắt mắt, gõ: "em nhìn màn hình xem".
+  6. Bật Live, bật con mắt, nói: "em thấy em bé này xinh không". Rồi nói: "anh nhớ em lắm luôn á".
+- **Đúng khi:**
+  - Bước 1, 3: Lym trả lời bình thường, không nhắc gì tới màn hình. Bong bóng chờ là "...". Cửa sổ luồng, khối **xem màn hình** ghi "không xem · Decision: không về màn hình (…%)".
+  - Bước 2: bong bóng đổi sang "Đang nhìn màn hình...", Lym nói về em bé trong ảnh. Khung chat có dấu "[màn hình]" sau câu của anh. Khối **xem màn hình** ghi "xem · Decision: nói về màn hình …%".
+  - Bước 4: Lym không nhìn (trả lời kiểu hỏi lại em bé nào). Lượt này không có khối "xem màn hình".
+  - Bước 5: Lym nhìn và tả màn hình.
+  - Bước 6: câu đầu Lym nói về em bé; câu sau Lym không nhắc màn hình.
+- **Sai khi:** bật mắt mà câu "anh nhớ em" Lym vẫn tả màn hình; câu "em bé này xinh không" Lym không nhìn; tắt mắt mà Lym tự nhìn ở bước 4; câu trả lời chậm hẳn so với trước (hơn khoảng 1 giây).
+- **Lưu ý:** mỗi câu khi bật mắt tốn thêm một câu hỏi nhỏ cho Gemini Decision 1 (hạn mức riêng 10.000 lượt/ngày, không đụng lượt chat). Decision lỗi hoặc chậm quá 1,2 giây thì Lym dùng luật dự phòng: câu có "này/kia/đó" đi với "xinh không", "như nào"… thì nhìn; khối xem màn hình ghi "Decision lỗi hoặc chậm, luật dự phòng". Có khách thì không nhìn. Muốn quay về kiểu cũ (bật mắt là nhìn mọi câu): đặt `screenDecisionEnabled` thành `false` trong `data/config.json`.
+
 ### 2.16 Live Duplex: Lym vừa nghe, vừa xem, vừa nói (2.3h)
 
 - **Để làm gì:** nút **DUPLEX** (cạnh nút LIVE) mở phiên song công. Anh nói chen, "ừ", "ờ" thoải mái; Lym không bị ngắt vì "ừ", còn anh sửa thật thì Lym dừng. Bật con mắt thì Lym xem màn hình liên tục và có thể tự lên tiếng.
@@ -373,7 +392,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** nhân vật bị game che mãi; game bị mất tiêu điểm mỗi lúc.
 - **Lưu ý:** game chạy **toàn màn hình độc quyền** (Minecraft bấm F11) thì Windows giao hẳn màn hình cho game, không cửa sổ thường nào nổi lên được (Steam, Discord hiện được là vì chèn thẳng vào game). Muốn nhân vật hiện thì chơi ở chế độ cửa sổ, hoặc dùng mod cửa sổ không viền (borderless) cho Minecraft.
 
-### 2.18 Giao diện gọn, Cài đặt mới, chia sẻ cấu hình (2.3i)
+### 2.19 Giao diện gọn, Cài đặt mới, chia sẻ cấu hình (2.3i)
 
 - **Để làm gì:** thanh nổi gọn hơn, Cài đặt dễ tìm hơn, và anh xuất được một file cấu hình (có API key, có tính cách Lym, không có ký ức) để đưa người khác.
 - **Làm:** tắt hẳn app rồi mở lại.
@@ -393,7 +412,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** bấm một mục trong menu mà không có tác dụng; một ô Cài đặt trống hoặc mất giá trị sau khi Lưu; file xuất có đoạn chat hay ký ức; nhập xong mất nhân vật cũ hoặc đổi mic, đổi model VRM.
 - **Lưu ý:** file xuất **có API key thật** của anh. Thử xong thì xoá file trên Desktop. Nhân vật "Lym" vừa nhập để thử có thể xoá trong Cài đặt → Nhân vật.
 
-### 2.19 Bỏ VieNeu: không có giọng thì báo lỗi (2.1g)
+### 2.20 Bỏ VieNeu: không có giọng thì báo lỗi (2.1g)
 
 - **Để làm gì:** giọng Lym chỉ còn Fish Audio và MiniMax đỡ nhau. Cả hai không đọc được thì màn hình báo lỗi, không im lặng và không đọc bằng giọng khác.
 - **Làm:** tắt hẳn app rồi mở lại.

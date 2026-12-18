@@ -2,7 +2,7 @@ import { SentenceChunker } from './sentenceChunker.js';
 import { AudioQueue, randomTinPauseMs } from './audioQueue.js';
 import { gestureForEmotion } from './emotionGesture.js';
 import { VadController } from './vadController.js';
-import { shouldAttachScreen } from '../vision/screenAttachPolicy.js';
+import { screenPlan } from '../vision/screenAttachPolicy.js';
 
 export const TURN_STATES = {
   IDLE: 'IDLE',
@@ -127,6 +127,12 @@ export class TurnManager {
       }
     });
 
+    // 2.3g: mắt bật mà main quyết xem màn hình thì mới hiện "Đang nhìn màn hình...".
+    this._unsubscribeScreen = this.api.onScreenAttached?.(({ turnId } = {}) => {
+      if (turnId !== this.activeTurnId || this.state !== TURN_STATES.THINKING) return;
+      this.onBubbleUpdate('Đang nhìn màn hình...', 'đang nghĩ...', { isPlaceholder: true, turnId });
+    });
+
     this._unsubscribeChunk = this.api.onLlmChunk(({ turnId, delta }) => {
       if (turnId !== this.activeTurnId || !this.activeChunker) return;
       if (this.turnMetrics && this.turnMetrics.llmFirstTokenMs === null) {
@@ -165,7 +171,7 @@ export class TurnManager {
     return this.state === TURN_STATES.SPEAKING || this.audioQueue.isPlaying;
   }
 
-  // Con mắt bật: câu nào anh nói hay gõ cũng kèm ảnh màn hình (10/12/2026).
+  // Con mắt bật (2.3g): main tự quyết câu nào nói về màn hình mới kèm ảnh.
   setAlwaysAttachScreen(on) {
     this.alwaysAttachScreen = Boolean(on);
   }
@@ -299,12 +305,12 @@ export class TurnManager {
       return;
     }
 
-    const autoAttach = shouldAttachScreen({ eyeOn: this.alwaysAttachScreen, text });
-    this.onUserMessage(text, { source: 'voice', attachScreen: autoAttach });
+    const plan = screenPlan({ eyeOn: this.alwaysAttachScreen, text });
+    this.onUserMessage(text, { source: 'voice', attachScreen: plan.attachScreen, turnId });
     await this._runLlmTurn({
       turnId,
       text,
-      attachScreen: autoAttach,
+      ...plan,
       source: 'voice',
       inputSource: 'voice'
     });
@@ -333,21 +339,21 @@ export class TurnManager {
       ttsFirstAudioMs: null
     };
 
-    const autoAttach = shouldAttachScreen({ eyeOn: this.alwaysAttachScreen, text: clean, attachScreen, isGreeting });
+    const plan = screenPlan({ eyeOn: this.alwaysAttachScreen, text: clean, attachScreen, isGreeting });
     if (!isGreeting) {
-      this.onUserMessage(clean, { source: 'text', attachScreen: autoAttach });
+      this.onUserMessage(clean, { source: 'text', attachScreen: plan.attachScreen, turnId });
     }
     await this._runLlmTurn({
       turnId,
       text: clean,
-      attachScreen: autoAttach,
+      ...plan,
       isGreeting,
       source: isGreeting ? 'greeting' : 'text',
       inputSource: inputSource === 'typed' ? 'typed' : 'voice'
     });
   }
 
-  async _runLlmTurn({ turnId, text, attachScreen = false, isGreeting = false, inputSource = 'voice' }) {
+  async _runLlmTurn({ turnId, text, attachScreen = false, eyeOn = false, screenFallback = false, isGreeting = false, inputSource = 'voice' }) {
     if (turnId !== this.activeTurnId) return;
 
     this._setState(TURN_STATES.THINKING);
@@ -399,6 +405,9 @@ export class TurnManager {
       turnId,
       text,
       attachScreen,
+      // 2.3g: mắt bật thì main hỏi Decision có xem màn hình không.
+      eyeOn,
+      screenFallback,
       isGreeting,
       inputSource,
       sceneSummary: this.lastSceneSummary,
@@ -582,5 +591,6 @@ export class TurnManager {
     this.vad.stopStream();
     this._unsubscribeChunk?.();
     this._unsubscribeToolEvent?.();
+    this._unsubscribeScreen?.();
   }
 }

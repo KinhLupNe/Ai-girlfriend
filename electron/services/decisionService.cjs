@@ -34,6 +34,22 @@ const ACTION_QUESTIONS = {
   }
 };
 
+// 2.3g: mắt bật thì hỏi thêm "câu này có nói về thứ trên màn hình không".
+// Ngưỡng thấp: lưỡng lự thì xem (anh chốt 18/12/2026).
+const SCREEN_THRESHOLD = 0.35;
+const SCREEN_QUESTION = {
+  type: 'noul',
+  instructions:
+    'Câu cuối của anh có đang nói về, hỏi về, hay nhờ Lym nhận xét một thứ anh đang xem trên màn hình máy tính (ảnh, video, bài viết, trang web, game, tin nhắn, đoạn code, lỗi…) không? Tâm sự, kể chuyện, hỏi han Lym, trò chuyện vui thì là không. Câu có "này/kia/đó" trỏ vào một thứ chưa được nói tới trong các câu trước thường là có.'
+};
+
+function parseScreenDecision(answers) {
+  if (!answers || typeof answers !== 'object') return null;
+  const p = Number(answers.about_screen?.noul);
+  if (!Number.isFinite(p)) return null;
+  return { p: Math.round(p * 100) / 100, look: p >= SCREEN_THRESHOLD };
+}
+
 function buildDecisionInput({ history = [], userText = '' } = {}) {
   const recent = (Array.isArray(history) ? history : [])
     // Only his own lines (2.2L): a guest's words must not be read as his.
@@ -67,8 +83,12 @@ function defaultRouter() {
   }
 }
 
-async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl = globalThis.fetch, timeoutMs = 3000, router = defaultRouter() } = {}) {
-  if (cfg.actionDecisionEnabled === false) return null;
+// askScreen (2.3g): hỏi thêm about_screen trong cùng lượt gọi. onlyScreen: chỉ hỏi
+// màn hình (Live). Kết quả có actionAsked: phần việc chỉ dùng được khi true.
+async function decideAction({ cfg = {}, history = [], userText = '', askScreen = false, onlyScreen = false, fetchImpl = globalThis.fetch, timeoutMs = 3000, router = defaultRouter() } = {}) {
+  const askAction = !onlyScreen && cfg.actionDecisionEnabled !== false;
+  if (!askAction && !askScreen) return null;
+  const questions = { ...(askAction ? ACTION_QUESTIONS : {}), ...(askScreen ? { about_screen: SCREEN_QUESTION } : {}) };
   const key = geminiKeyOf(cfg);
   if (!key || !String(userText || '').trim() || typeof fetchImpl !== 'function') return null;
   const t0 = Date.now();
@@ -83,7 +103,7 @@ async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl =
     const call = fetchImpl(DECISIONS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ model: DECISION_MODEL, input: buildDecisionInput({ history, userText }), questions: ACTION_QUESTIONS }),
+      body: JSON.stringify({ model: DECISION_MODEL, input: buildDecisionInput({ history, userText }), questions }),
       signal: ctrl?.signal
     });
     const timeout = new Promise((resolve) => {
@@ -99,8 +119,10 @@ async function decideAction({ cfg = {}, history = [], userText = '', fetchImpl =
     }
     if (!res || !res.ok) return null;
     const json = await Promise.race([res.json(), timeout]);
-    const parsed = parseActionDecision(json?.answers);
-    return parsed ? { ...parsed, ms: Date.now() - t0 } : null;
+    const action = askAction ? parseActionDecision(json?.answers) : null;
+    const screen = askScreen ? parseScreenDecision(json?.answers) : null;
+    if (!action && !screen) return null;
+    return { ...(action || {}), actionAsked: Boolean(action), screen, ms: Date.now() - t0 };
   } catch {
     return null;
   } finally {
@@ -113,8 +135,11 @@ module.exports = {
   ASK_THRESHOLD,
   TOOL_FAMILIES,
   ACTION_QUESTIONS,
+  SCREEN_THRESHOLD,
+  SCREEN_QUESTION,
   buildDecisionInput,
   parseActionDecision,
+  parseScreenDecision,
   geminiKeyOf,
   decideAction
 };
