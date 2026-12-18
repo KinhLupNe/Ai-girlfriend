@@ -455,7 +455,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   3. Gõ "hôm nay anh mệt quá" (khoảng 3 phút sau câu khen).
   4. Gõ "nhảy cho anh xem đi".
   5. Gõ "xoay một vòng cho anh xem".
-  6. Không gõ gì khoảng 3–5 phút.
+  6. Không gõ gì khoảng 1 phút, nhìn nhân vật.
   7. Bật mục Người thân, chọn có khách đang nghe, rồi gõ "nhảy cho anh xem đi".
 - **Đúng khi:**
   - Bước 1: Lym làm động tác chào rồi về đứng chờ.
@@ -463,9 +463,11 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Bước 3: Lym làm động tác cổ vũ.
   - Bước 4: Lym nhảy hết bài (khoảng 33 giây). Lúc nhảy nhân vật thu nhỏ lại cho khỏi tràn khung, xong thì trả lại cỡ cũ. Đầu không vặn theo chuột lúc đang nhảy.
   - Bước 5: Lym xoay một vòng.
-  - Bước 6: thỉnh thoảng Lym nghịch điện thoại hoặc uống nước.
+  - Bước 6: khoảng 20 giây sau câu chat cuối, nhân vật bắt đầu đổi động tác. Mỗi lần đứng yên chỉ 5–10 giây rồi làm một động tác ngẫu nhiên (đi lại tạo dáng, tạo dáng, khoe toàn thân, nghịch điện thoại, uống nước), không lặp lại ngay động tác vừa làm. Anh gõ chat thì đang làm dở vẫn chuyển mượt sang phản ứng.
   - Bước 7: Lym không nhảy.
   - Lym không làm động tác ở mọi câu: hai phản ứng tự phát cách nhau ít nhất 2,5 phút.
+- **Đặt lại vị trí:** Cài đặt → Cửa sổ và hiển thị → **Đặt lại vị trí nhân vật**: nhân vật về giữa khung và lưu luôn. Menu → Chỉnh vị trí → **Mặc định** cũng lưu ngay, không cần bấm Xong.
+- **Muốn thêm động tác rảnh** (ví dụ lắc lư, đổi chân): thả file `.vrma` vào `data\dong-tac\dung-cho\`, mở lại app là tự có trong danh sách.
 - **Sai khi:** động tác cắt ngang giật cục; tay bật về chữ T; nhân vật trôi khỏi khung và không về; câu nào cũng làm động tác; có khách mà vẫn nhảy.
 - **Lưu ý:**
   - Tắt công tắc "Nhân vật tự đổi biểu cảm / cử chỉ" (Công cụ) là tắt luôn động tác tự phát.
