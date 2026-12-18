@@ -45,7 +45,7 @@ function renderState(res = {}) {
   if (appBlockedNote) {
     const appList = String(cfg.appBlockedDomains || '').trim();
     appBlockedNote.style.display = appList ? 'block' : 'none';
-    appBlockedNote.textContent = appList ? `App Lym Companion chặn thêm: ${appList}` : '';
+    appBlockedNote.textContent = appList ? `App Yuiism chặn thêm: ${appList}` : '';
   }
 
   const dbgCount = Number(res.debuggerAttachedCount || 0);
@@ -59,7 +59,7 @@ function renderState(res = {}) {
   if (!cfg.token) {
     statusPill.textContent = 'Thiếu Token';
     statusPill.className = 'pill';
-    statusNote.textContent = 'Mở Cài đặt Lym Companion → Công cụ để copy Bridge Token rồi dán vào đây.';
+    statusNote.textContent = 'Mở Cài đặt Yuiism → Công cụ để copy Bridge Token rồi dán vào đây.';
     return;
   }
 
@@ -71,14 +71,14 @@ function renderState(res = {}) {
     } else {
       statusPill.textContent = 'Đã kết nối';
       statusPill.className = 'pill ok';
-      statusNote.textContent = `Đang kết nối Lym Companion tại cổng ${cfg.port}.`;
+      statusNote.textContent = `Đang kết nối Yuiism tại cổng ${cfg.port}.`;
     }
   } else {
     statusPill.textContent = 'Chưa kết nối';
     statusPill.className = 'pill err';
     statusNote.className = 'status-note err';
     statusNote.textContent =
-      res.lastError || `Chưa nối được cổng ${cfg.port}. Hãy mở Lym Companion trước nhé.`;
+      res.lastError || `Chưa nối được cổng ${cfg.port}. Hãy mở Yuiism trước nhé.`;
   }
 }
 

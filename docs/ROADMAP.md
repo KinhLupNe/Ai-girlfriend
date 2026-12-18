@@ -1,4 +1,4 @@
-# ✅ Kế hoạch tổng và checklist tiến độ — Lym Companion
+# ✅ Kế hoạch tổng và checklist tiến độ — Yuiism (trước đây: Lym Companion)
 
 > **Claude: đọc file này đầu tiên** khi bắt đầu phiên mới hoặc sau khi nén ngữ cảnh. Phần "Đang làm" cho biết việc đang dở. Mỗi chặng có link tới thiết kế, kế hoạch và báo cáo. Quy trình làm việc nằm trong `CLAUDE.md` ở gốc repo.
 >
@@ -475,6 +475,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-18: anh chốt **đổi tên dự án thành Yuiism**, lấy cảm hứng từ Yui (Sword Art Online): hành trình biến một cô gái ảo thành hiện thực. Đổi tên trong `package.json`, tiêu đề cửa sổ, extension Opera, header gửi OpenRouter, báo cáo chẩn đoán, README. Giữ thư mục dữ liệu Electron cũ (`lym-companion`) để không mất cài đặt. Nhân vật mặc định vẫn là Lym; tên thư mục trên máy và tên repo GitHub chưa đổi.
 - 2026-12-18: anh bảo push: đẩy `main` lên GitHub (59 commit: 2.3h Duplex, 2.3i giao diện gọn, 2.1g bỏ VieNeu, 2.3g con mắt tự quyết, 2.3j, 2.3k). Đã quét trước: không có API key, không có file trong `data/`.
 - 2026-12-18: anh bảo merge: `feat/dong-tac` (gồm 2.3j `feat/nhan-vat-tu-nhien` và 2.3k) vào `main`, fast-forward, 1453/1453 test qua, chưa push. Sau duyệt, 2.3k thêm theo ý anh: động tác để ở `data/dong-tac` làm mặc định; vòng rảnh (đứng yên 5–10 giây rồi động tác ngẫu nhiên); nhìn quanh và đầu cử động nhẹ theo AIRI; dáng lắng nghe khi anh nói hay gõ; nút đặt lại vị trí lưu ngay; sửa động tác chào bị nhấc lơ lửng.
 - 2026-12-18: anh duyệt 2.3k (gán ô như bảng, dùng Decision, làm cả Live). Code xong trên `feat/dong-tac`; rà soát sửa 3 lỗi quan trọng (từ khoá bắt nhầm câu kể chuyện và lấn Decision, file hỏng thử lại mỗi 15 giây, gọi lại cùng động tác thì giật) và 8 lỗi nhỏ. Chờ anh thử.

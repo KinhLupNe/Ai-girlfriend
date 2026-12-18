@@ -2,9 +2,9 @@
   <img width="320" src="docs/images/readme/companion.jpg" alt="Lym standing on the desktop with a speech bubble">
 </p>
 
-<h1 align="center">Lym Companion</h1>
+<h1 align="center">Yuiism</h1>
 
-<p align="center">A 3D desktop girlfriend who lives on your screen, talks with you in Vietnamese, remembers you, and moves like she's alive.</p>
+<p align="center">The journey of bringing a virtual girl to life: a 3D desktop companion who lives on your screen, talks with you in Vietnamese, remembers you, and moves like she's alive.</p>
 
 <p align="center">
   [<a href="#getting-started">Get started</a>] [<a href="docs/ROADMAP.md">Roadmap (Tiếng Việt)</a>] [<a href="docs/bo-nao/README.md">Brain architecture (Tiếng Việt)</a>]
@@ -18,10 +18,10 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-1450%2B%20passing-1fa669?style=flat&colorA=080f12">
 </p>
 
-> Heavily inspired by [Project AIRI](https://github.com/moeru-ai/airi)
+> Heavily inspired by **Yui (ユイ)** from *Sword Art Online*, and built in the spirit of [Project AIRI](https://github.com/moeru-ai/airi)
 
 > [!NOTE]
-> Lym speaks **Vietnamese**. Her personality, voice and the app UI are all Vietnamese: she calls herself *em* and calls you *anh*.
+> The character speaks **Vietnamese**. Her personality, voice and the app UI are all Vietnamese: she calls herself *em* and calls you *anh*. Her default name is **Lym**, and you can rename her in Settings.
 
 > [!TIP]
 > The only thing you need to start is a **free Gemini API key** from [Google AI Studio](https://aistudio.google.com/). The whole brain is designed around the free tier's limits.
@@ -29,11 +29,13 @@
 > [!WARNING]
 > Exported config files contain your API keys. Share them only with people you trust.
 
+In *Sword Art Online*, Yui begins as a program, a mental-health counseling AI inside a game, and ends up as Kirito and Asuna's daughter: someone who remembers, cares, and is loved back. I have always loved that character. **Yuiism** is my attempt to make that story real, one piece at a time.
+
 Have you ever wanted a companion who actually stays with you on your desktop? Not a chat tab you open and close, but someone who stands next to your windows, notices when you come back, asks how your day went, and remembers what you told her last week.
 
 Chatting with an LLM in character is easy today. Making it feel like *someone* is harder: she needs a voice that doesn't lag, a memory that doesn't forget you between sessions, a mood that carries over, and a body that doesn't stand there like a plank of wood.
 
-**Lym** is my attempt at that: a VRM character in a transparent, always-on-top window, with a two-way voice, a layered memory, a stable personality, eyes on your screen, and a body that keeps moving on its own.
+**Yuiism** is that companion: a VRM character in a transparent, always-on-top window, with a two-way voice, a layered memory, a stable personality, eyes on your screen, and a body that keeps moving on its own.
 
 ## What's So Special About This Project?
 
@@ -114,8 +116,8 @@ Capable of
 You need Windows 10 or 11, [Node.js](https://nodejs.org/) 20+, Git, a free Gemini key, and a `.vrm` model (for example one made with [VRoid Studio](https://vroid.com/en/studio)).
 
 ```powershell
-git clone https://github.com/KinhLupNe/Ai-girlfriend.git lym-companion
-cd lym-companion
+git clone https://github.com/KinhLupNe/Ai-girlfriend.git yuiism
+cd yuiism
 npm install
 npm run build
 .\start.bat
@@ -182,7 +184,8 @@ Real-time voice
 
 ## Acknowledgements
 
-- [Project AIRI](https://github.com/moeru-ai/airi): the inspiration, and the reference for natural VRM motion.
+- **Yui** from *Sword Art Online* by Reki Kawahara: the character who inspired this project. Yuiism is a personal fan project; it is not affiliated with or endorsed by the authors or publishers of *Sword Art Online*, and it ships no assets from it.
+- [Project AIRI](https://github.com/moeru-ai/airi): the model for how this project is built, and the reference for natural VRM motion.
 - [`@pixiv/three-vrm`](https://github.com/pixiv/three-vrm) and [three.js](https://threejs.org/).
 - `idle_loop.vrma` from [pixiv/ChatVRM](https://github.com/pixiv/ChatVRM) (MIT, © 2023 pixiv Inc.).
 - CC0 motions from the *VRMA animation pack* by へすい / rerofumi ([@rerofumi](https://x.com/rerofumi)).

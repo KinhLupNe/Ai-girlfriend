@@ -530,7 +530,7 @@ async function enterLiveMode(kind = 'live') {
   }
   const duplex = kind === 'duplex';
   if (typeof (duplex ? api.duplexConnect : api.liveConnect) !== 'function') {
-    showBubble('Cần đóng và mở lại app Lym Companion để nạp backend Live Mode mới.', 'Live');
+    showBubble('Cần đóng và mở lại app Yuiism để nạp backend Live Mode mới.', 'Live');
     scheduleBubbleFade(6000);
     return;
   }

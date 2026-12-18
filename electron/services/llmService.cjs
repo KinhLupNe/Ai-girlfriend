@@ -108,7 +108,7 @@ async function fetchWeatherFromNetwork(normalizedCity) {
     const url = `https://wttr.in/${encodeURIComponent(normalizedCity)}?format=j1`;
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'lym-companion/1.0' }
+      headers: { 'User-Agent': 'yuiism/1.0' }
     });
     clearTimeout(timer);
     if (!res.ok) return '';
@@ -385,8 +385,8 @@ function buildRequestHeaders(baseUrl, apiKey) {
     'Content-Type': 'application/json'
   };
   if (baseUrl.includes('openrouter.ai')) {
-    headers['HTTP-Referer'] = 'https://localhost/lym-companion';
-    headers['X-Title'] = 'Lym Companion';
+    headers['HTTP-Referer'] = 'https://localhost/yuiism';
+    headers['X-Title'] = 'Yuiism';
   }
   return headers;
 }

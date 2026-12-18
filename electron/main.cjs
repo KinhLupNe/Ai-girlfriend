@@ -1167,7 +1167,7 @@ function openSettingsWindow(options = null) {
     height: 660,
     minWidth: 760,
     minHeight: 520,
-    title: 'Cài đặt Lym Companion',
+    title: 'Cài đặt Yuiism',
     backgroundColor: '#11131a',
     autoHideMenuBar: true,
     show: false,
@@ -1592,7 +1592,7 @@ function registerIpcHandlers() {
   ipcMain.handle('config:export', async (event) => {
     const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
     const res = await dialog.showSaveDialog(owner, {
-      title: 'Xuất cấu hình Lym Companion',
+      title: 'Xuất cấu hình Yuiism',
       defaultPath: 'lym-cau-hinh.json',
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
@@ -1610,7 +1610,7 @@ function registerIpcHandlers() {
   ipcMain.handle('config:import', async (event) => {
     const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
     const res = await dialog.showOpenDialog(owner, {
-      title: 'Nhập cấu hình Lym Companion',
+      title: 'Nhập cấu hình Yuiism',
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile']
     });
@@ -2766,7 +2766,7 @@ function registerIpcHandlers() {
     const owner = BrowserWindow.fromWebContents(event.sender) || settingsWindow || mainWindow;
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const res = await dialog.showSaveDialog(owner, {
-      title: 'Xuất báo cáo chẩn đoán Lym Companion',
+      title: 'Xuất báo cáo chẩn đoán Yuiism',
       defaultPath: `lym-diagnostics-${today}.txt`,
       filters: [{ name: 'Text Log', extensions: ['txt', 'log'] }]
     });
@@ -3182,6 +3182,10 @@ function registerIpcHandlers() {
   });
 }
 
+// Đổi tên dự án thành Yuiism (18/12/2026): giữ thư mục dữ liệu Electron cũ (lưu cài đặt của
+// trình duyệt nội bộ, quyền mic...), để đổi tên trong package.json không làm mất gì.
+app.setPath('userData', path.join(app.getPath('appData'), 'lym-companion'));
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -3228,7 +3232,7 @@ if (!gotLock) {
       { useSystemPicker: false }
     );
 
-    telemetry.recordEvent('app', 'Lym Companion started', 'info');
+    telemetry.recordEvent('app', 'Yuiism started', 'info');
     let bootCfg = loadConfig();
     if (!bootCfg.operaBridgeToken) {
       bootCfg.operaBridgeToken = generateBridgeToken();

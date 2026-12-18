@@ -1,7 +1,7 @@
 {
-  "name": "lym-companion",
+  "name": "yuiism",
   "version": "1.0.0",
-  "description": "Desktop 3D VRM AI Companion with Game Watch Mode, MiniMax TTS, and Persistent Memory",
+  "description": "Yuiism: the journey of bringing a virtual girl to life. A Vietnamese-speaking 3D VRM desktop companion inspired by Yui from Sword Art Online.",
   "main": "electron/main.cjs",
   "scripts": {
     "build": "vite build",

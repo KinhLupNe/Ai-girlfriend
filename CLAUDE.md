@@ -1,6 +1,6 @@
-# Lym Companion: hướng dẫn cho Claude
+# Yuiism: hướng dẫn cho Claude
 
-App bạn gái ảo trên desktop (Electron 45). Nhân vật VRM, giọng nói hai chiều, trí nhớ, tâm trạng, công cụ điều khiển máy. Người dùng nói tiếng Việt.
+Dự án **Yuiism** (đổi tên từ "Lym Companion" ngày 18/12/2026, lấy cảm hứng từ Yui của Sword Art Online): hành trình biến một cô gái ảo thành hiện thực. App bạn gái ảo trên desktop (Electron 45). Nhân vật mặc định vẫn tên **Lym**. Nhân vật VRM, giọng nói hai chiều, trí nhớ, tâm trạng, công cụ điều khiển máy. Người dùng nói tiếng Việt.
 
 ## Đọc trước tiên
 

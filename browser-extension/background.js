@@ -290,7 +290,7 @@ async function connectWebSocket(force = false) {
   updateBadge();
 
   if (!bridgeConfig.token) {
-    lastError = 'Chưa nhập Bridge Token từ Cài đặt của Lym Companion.';
+    lastError = 'Chưa nhập Bridge Token từ Cài đặt của Yuiism.';
     if (ws) {
       try {
         ws.close();
@@ -388,9 +388,9 @@ async function connectWebSocket(force = false) {
       }
       stopTimers();
       if (ev.code === 4001 || ev.code === 1008) {
-        lastError = 'Token không khớp với Lym Companion.';
+        lastError = 'Token không khớp với Yuiism.';
       } else if (!lastError && ev.code !== 1000) {
-        lastError = 'Mất kết nối tới Lym Companion, đang thử nối lại...';
+        lastError = 'Mất kết nối tới Yuiism, đang thử nối lại...';
       }
       updateBadge();
       if (bridgeConfig.token && ev.code !== 4000) {

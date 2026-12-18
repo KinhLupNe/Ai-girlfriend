@@ -131,8 +131,8 @@ function buildHeaders(baseUrl, apiKey) {
     'Content-Type': 'application/json'
   };
   if (baseUrl.includes('openrouter.ai')) {
-    headers['HTTP-Referer'] = 'https://localhost/lym-companion';
-    headers['X-Title'] = 'Lym Companion';
+    headers['HTTP-Referer'] = 'https://localhost/yuiism';
+    headers['X-Title'] = 'Yuiism';
   }
   return headers;
 }

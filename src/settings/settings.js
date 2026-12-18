@@ -1424,7 +1424,7 @@ $('btn-test-live')?.addEventListener('click', async () => {
   const btn = $('btn-test-live');
   const st = $('status-test-live');
   if (typeof api.liveTest !== 'function') {
-    setStatus(st, false, 'Cần đóng và mở lại app Lym Companion để nạp backend Live Mode mới.');
+    setStatus(st, false, 'Cần đóng và mở lại app Yuiism để nạp backend Live Mode mới.');
     return;
   }
   btn.disabled = true;

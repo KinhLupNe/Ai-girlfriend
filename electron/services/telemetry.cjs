@@ -219,7 +219,7 @@ function createTelemetry(logsDir = path.join(DATA_DIR, 'logs'), options = {}) {
     const snap = getSnapshot();
     const recentLogs = readTailLines(appLogPath, 150);
     const sections = [
-      '=== LYM COMPANION DIAGNOSTIC REPORT ===',
+      '=== YUIISM DIAGNOSTIC REPORT ===',
       `Exported At: ${new Date().toISOString()}`,
       `Platform: ${process.platform} ${process.arch} (${os.release()})`,
       `Node: ${process.versions.node} | Electron: ${process.versions.electron || 'N/A'}`,
