@@ -1,122 +1,117 @@
-<div align="center">
-
-# Lym Companion
-
-**A 3D desktop companion that lives on your screen, talks with you by voice, remembers you, and moves like she's alive.**
-
-<p>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white">
-  <img alt="Electron" src="https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white">
-  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-VRM-000000?logo=threedotjs&logoColor=white">
-  <img alt="Gemini" src="https://img.shields.io/badge/brain-Gemini%20(free%20tier)-8E75B2?logo=googlegemini&logoColor=white">
-  <img alt="Language" src="https://img.shields.io/badge/speaks-Vietnamese-DA251D">
+<p align="center">
+  <img width="320" src="docs/images/readme/companion.jpg" alt="Lym standing on the desktop with a speech bubble">
 </p>
 
-<img src="docs/images/readme/companion.jpg" alt="Lym standing on the desktop with a speech bubble and the chat bar" width="360">
+<h1 align="center">Lym Companion</h1>
 
-</div>
+<p align="center">A 3D desktop girlfriend who lives on your screen, talks with you in Vietnamese, remembers you, and moves like she's alive.</p>
 
----
+<p align="center">
+  [<a href="#getting-started">Get started</a>] [<a href="docs/ROADMAP.md">Roadmap (Tiếng Việt)</a>] [<a href="docs/bo-nao/README.md">Brain architecture (Tiếng Việt)</a>]
+</p>
 
-Lym is a VRM character that floats on top of your desktop in a transparent, always-on-top window. You talk to her by typing or speaking; she answers in a natural Vietnamese voice, lip-syncs, reacts with her face and body, glances around while you're quiet, and remembers what you told her days ago. She can watch your screen with you, play music, search the web and message people for you.
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078D6?style=flat&logo=windows&logoColor=white&colorA=080f12">
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-45-47848F?style=flat&logo=electron&logoColor=white&colorA=080f12">
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-VRM-1fa669?style=flat&logo=threedotjs&logoColor=white&colorA=080f12">
+  <img alt="Gemini" src="https://img.shields.io/badge/runs%20on-Gemini%20free%20tier-8E75B2?style=flat&logo=googlegemini&logoColor=white&colorA=080f12">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-1450%2B%20passing-1fa669?style=flat&colorA=080f12">
+</p>
 
-The project is inspired by [Project AIRI](https://github.com/moeru-ai/airi) and is built around one constraint: **everything should run on the free Gemini tier**, so the "brain" is designed to make one chat call per reply and push the rest onto cheaper side models.
+> Heavily inspired by [Project AIRI](https://github.com/moeru-ai/airi)
 
-> **Note:** Lym's personality, voice and UI are Vietnamese. She calls herself *em* and the user *anh*.
+> [!NOTE]
+> Lym speaks **Vietnamese**. Her personality, voice and the app UI are all Vietnamese: she calls herself *em* and calls you *anh*.
 
-## ✨ Features
+> [!TIP]
+> The only thing you need to start is a **free Gemini API key** from [Google AI Studio](https://aistudio.google.com/). The whole brain is designed around the free tier's limits.
 
-### 🗣️ Conversation
-- **Text and voice chat** with streamed replies: Lym starts talking while the model is still writing.
-- **Barge-in**: speak over her and she stops immediately; unsaid sentences are dropped, not stored.
-- **Live mode** (Gemini Live) for low-latency real-time voice, and **Live Duplex** for full-duplex talk where she listens, watches your screen and speaks at the same time.
-- **Speech-to-text** via Groq Whisper or Gemini, with on-device **Silero VAD**, push-to-talk, and a global mic hotkey (`Alt+V` by default).
-- **Voices**: Fish Audio and MiniMax (including cloned voices) back each other up; if both fail, the error is shown on screen instead of silence. Fish understands directions like `[sigh]` or `<whisper>…</whisper>`.
+> [!WARNING]
+> Exported config files contain your API keys. Share them only with people you trust.
 
-### 🧠 A brain that remembers
-- **Layered memory**: recent turns, rolling summaries, a core profile of you, and an event diary, extracted in the background after each reply.
-- **Her own memories**: promises, nicknames, opinions and small stories about herself.
-- **Mood and relationship**: mood with inertia, closeness that grows over days, sulking and making up, anniversaries.
-- **A stable persona core** with boundaries, so long chats don't drift into "assistant voice".
-- **Proactive**: she may start a conversation when you're free, and stays quiet when you're busy or in fullscreen.
-- **Decides before speaking**: a fast side model (Gemini Decision) reads your line in parallel and decides whether a tool is needed, whether to look at the screen, or whether you asked her to perform a motion.
-- **Family mode**: she can talk to other people in the room with the right forms of address, and keeps your private matters private.
-- **Small safety pack**: late-night sleep nudges, eye-break reminders, daily usage stats, and a support card with verified hotlines when someone shows signs of crisis.
+Have you ever wanted a companion who actually stays with you on your desktop? Not a chat tab you open and close, but someone who stands next to your windows, notices when you come back, asks how your day went, and remembers what you told her last week.
 
-### 🧍 A character that feels alive
-- **Natural idle body** from a motion-captured `.vrma` loop instead of hand-written bone math.
-- **Never frozen**: when you're not chatting she stands still for only 5–10 s, then plays a random idle motion (posing, checking her phone, drinking water…).
-- **Reacts with her body**: a peace sign when praised, a finger-gun when teasing, cheering you up when you're tired, a greeting when you open the app. Rate-limited so it never feels spammy.
-- **Performs on request**: "dance for me", "spin around", "let's exercise".
-- **Glances around** when your mouse is idle, with her head following part of the turn; **looks at you** while either of you is talking.
-- **Listening pose**: when you start speaking or typing she stops what she's doing, turns to you and tilts her head.
-- **Capped lip-sync**, eye blinks that pause during smiles, one clear expression per emotion that fades back after a few seconds, and subtle head motion that gets livelier while she talks.
+Chatting with an LLM in character is easy today. Making it feel like *someone* is harder: she needs a voice that doesn't lag, a memory that doesn't forget you between sessions, a mood that carries over, and a body that doesn't stand there like a plank of wood.
 
-### 👀 Screen and tools
-- **Eye toggle**: pick a screen or window; she looks only when you're talking about something on it.
-- **Desktop tools**: media control, web search and page reading, PowerShell (with a confirmation dialog for every command).
-- **Browser tools** through an Opera extension (`browser-extension/`): YouTube, Messenger and Zalo Web.
+**Lym** is my attempt at that: a VRM character in a transparent, always-on-top window, with a two-way voice, a layered memory, a stable personality, eyes on your screen, and a body that keeps moving on its own.
 
-### ⚙️ Settings and debugging
-- A **Settings window** grouped into *Connections, Lym, Conversation, Abilities, System*, with synonym-aware search.
-- **Share your setup**: export one config file (API keys and the character's personality, never memories or chats) and import it on another machine.
-- **Turn-flow window**: inspect every step of a turn, including which model ran, how long it took, and which tool failed and why.
+## What's So Special About This Project?
 
-## 🔌 Supported providers and models
+- **One chat call per reply.** The free Gemini tier allows about 500 chat calls a day, so everything else runs on cheaper side models: memory extraction, summaries, and a fast *decision* model (`gemini-decision-1`) that reads your line in parallel and decides whether she needs a tool, should look at your screen, or was asked to dance.
+- **A brain built from research.** Memory, mood, persona and the "many listeners" logic follow a nine-block architecture distilled from work such as Generative Agents, Letta, Mem0, PersonaOS and ConfAIde. The design notes live in [`docs/bo-nao/`](docs/bo-nao/README.md).
+- **She never stands still.** A motion-captured idle loop, random idle motions every 5–10 seconds, reactions to what you say, glances around the room, a listening pose when you talk, and subtle head motion while she speaks.
+- **Her body follows the conversation.** The same emotion and situation labels the brain already produces pick her motions, so moving her costs zero extra model calls.
+- **Safety first.** Every PowerShell command needs your confirmation, private stories never leak to other listeners, and a small safety pack nudges you to sleep, rest your eyes, and shows verified hotlines when someone is in crisis.
 
-Everything is picked from drop-downs in **Settings → Keys and AI services**. The only required key is a free Gemini key; the rest is optional.
+## Current Progress & Roadmap
 
-### Chat (the brain)
-| Provider | Notes |
-|---|---|
-| **Google Gemini** (OpenAI-compatible API) | Recommended. Default chat model `gemini-3.5-flash-lite`, fallback `gemini-3.1-flash-lite`. Several keys can be listed; when one runs out the app switches to the next. |
-| **OpenRouter** | Any model OpenRouter offers. |
-| **OpenAI** | Any chat model on your account. |
-| **Custom / local** | Any OpenAI-compatible URL (e.g. a local server). |
+Capable of
 
-Side models run in the background so they don't eat the chat quota:
-- **Memory and summaries:** `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`
-- **Decide before speaking** (tool use, screen, motions): `gemini-decision-1`
-- **Screen understanding:** the chat model, or a separate vision model of your choice
+- [x] Brain
+  - [x] Streamed replies, one chat call per reply
+  - [x] Memory
+    - [x] Recent turns, rolling summaries, a profile of you, an event diary
+    - [x] Her own memories: promises, nicknames, opinions, stories about herself
+    - [x] Background fact extraction (add / update / delete, pinned facts never lost)
+    - [ ] Semantic search over memories (embeddings)
+  - [x] Mood, closeness and relationship (sulking, making up, anniversaries)
+  - [x] Stable persona core with boundaries
+  - [x] Proactive: starts conversations when you're free, stays quiet when you're busy
+  - [x] Reflects on your relationship and proposes insights for you to approve
+  - [x] Decides before speaking (tools, screen, motions)
+  - [x] Many listeners: talks to your family with the right forms of address
+    - [ ] Separate memories per person
+  - [ ] More natural voice: Q&A bank about herself, dialogue samples from Vietnamese films and novels (WIP)
+- [x] Ears
+  - [x] Speech-to-text with a fallback provider
+  - [x] On-device voice activity detection (Silero VAD)
+  - [x] Push-to-talk and a global mic hotkey
+  - [x] Barge-in: talk over her and she stops
+  - [x] Ignores music and videos playing on your PC
+- [x] Mouth
+  - [x] Multi-provider voice (Fish Audio, MiniMax) with automatic fallback
+  - [x] Cloned voices, per-character voices
+  - [x] Pronunciation dictionary for English and technical words
+  - [x] Gemini Live (real-time voice)
+  - [x] Gemini Live Duplex (listens, watches and talks at the same time)
+  - [ ] Expressive tags (sighs, laughs, pauses) with MiniMax 2.8
+  - [ ] Singing
+- [x] Eyes
+  - [x] Watch a screen or window you pick
+  - [x] Looks only when you talk about what's on screen
+  - [x] Cheers you on while you play
+  - [ ] Webcam
+- [x] Hands
+  - [x] Media control, web search and page reading
+  - [x] PowerShell with confirmation
+  - [x] YouTube, Messenger and Zalo through an Opera extension
+  - [ ] MCP servers as tool sources
+  - [ ] Discord voice chat
+  - [ ] Play Minecraft
+- [x] Body
+  - [x] VRM 0.x and 1.0 support
+  - [x] VRM model animations
+    - [x] Motion-captured idle loop
+    - [x] Random idle motions when you're not talking
+    - [x] Reactions and on-request performances (`.vrma` motion slots)
+    - [x] Auto blink (paused during smiles)
+    - [x] Auto look at, idle glances
+    - [x] Listening pose
+    - [x] Capped lip-sync and subtle head motion while talking
+  - [ ] Phoneme-based lip-sync
+  - [ ] Dancing to the music playing on your PC
+- [x] App
+  - [x] Settings grouped by purpose, with synonym-aware search
+  - [x] Export / import your whole setup in one file (keys and personality, never memories)
+  - [x] Turn-flow window to debug every step of a reply
+  - [ ] Installer for the latest version
+  - [ ] Android
 
-### Speech-to-text
-| Provider | Notes |
-|---|---|
-| **Google Gemini** | Uses the same Gemini key. |
-| **Groq Whisper** | Very fast, generous free tier. |
-| **OpenAI Whisper** | |
-| **Custom / local Whisper** | Any Whisper-compatible server. |
-| **Web Speech API** | Browser speech recognition, no key. |
+<a id="getting-started"></a>
 
-A second provider can be set as a fallback. Voice activity detection runs on-device with **Silero VAD**.
+## Getting Started
 
-### Text-to-speech (her voice)
-| Provider | Models | Voices |
-|---|---|---|
-| **Fish Audio** | `s3-pro-free` (free), `s3-pro`, `drama-3`, `s2.1-pro` | Any Fish voice ID, including your own cloned voice; voices can be browsed and named in Settings. Understands directions like `[sigh]`, `<whisper>…</whisper>`. |
-| **MiniMax** | `speech-2.6-turbo`, `speech-2.8-turbo`, `speech-2.6-hd`, `speech-02-hd`, `speech-02-turbo` | Any MiniMax voice ID, including cloned voices; searchable by name in Settings. |
-
-Fish Audio and MiniMax back each other up; each character can also have its own voice.
-
-### Real-time voice
-| Mode | Models | Voices |
-|---|---|---|
-| **Live** | `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` (low / medium / high thinking), `gemini-live-1` | Gemini voices: Aoede, Kore, Leda, Zephyr, Puck, Charon, Fenrir, Orus, or re-voiced with Fish Audio / MiniMax |
-| **Live Duplex** | `gemini-live-duplex-1` (full-duplex: listens, watches the screen and talks at once) | ~40 Vietnamese voices loaded from Google, or re-voiced with Fish Audio / MiniMax |
-
-### Character
-- Any **VRM 0.x or 1.0** model.
-- Motions in **VRM Animation (`.vrma`)** format.
-
-## 🚀 Getting started
-
-### Requirements
-- Windows 10 or 11
-- [Node.js](https://nodejs.org/) 20 or newer, and Git
-- A free **Gemini API key** from [Google AI Studio](https://aistudio.google.com/) (the only required key)
-- A `.vrm` character model, for example one made with [VRoid Studio](https://vroid.com/en/studio)
-
-### Install and run
+You need Windows 10 or 11, [Node.js](https://nodejs.org/) 20+, Git, a free Gemini key, and a `.vrm` model (for example one made with [VRoid Studio](https://vroid.com/en/studio)).
 
 ```powershell
 git clone https://github.com/KinhLupNe/Ai-girlfriend.git lym-companion
@@ -126,52 +121,73 @@ npm run build
 .\start.bat
 ```
 
-### First launch
-1. Open **Settings** from the ☰ menu (*Cài đặt…*).
-2. Go to **Keys and AI services** (*Key và dịch vụ AI*) and paste your **Gemini key**.
-3. Go to **Lym → Character** (*Nhân vật*) and pick your `.vrm` file.
-4. Optional:
-   - a **Fish Audio** or **MiniMax** key for her voice,
-   - a **Groq** key for speech recognition,
-   - the Opera extension for YouTube, Messenger and Zalo: load `browser-extension/` as an *unpacked* extension, then enable it under **Abilities → Tools**.
+Then open **☰ → Cài đặt… (Settings)**:
 
-### Optional: more motions
-Six CC0 motions ship with the app. For more, drop `.vrma` files into `data/dong-tac/` (the folder is git-ignored). Files placed under `data/dong-tac/dung-cho/` join the random idle motions automatically; other slots can be assigned in **Settings → Character → Motions** (*Động tác*). The free [VRoid motion pack](https://vroid.booth.pm/items/5512385) works well; its license does not allow redistribution, so keep it local.
+1. **Key và dịch vụ AI** (Keys and AI services): paste your Gemini key.
+2. **Nhân vật** (Character): pick your `.vrm` file.
+3. Optional: a Fish Audio or MiniMax key for her voice, a Groq key for speech recognition, and the Opera extension (`browser-extension/`, loaded unpacked) for YouTube, Messenger and Zalo.
 
-## 🛠️ Development
+> [!TIP]
+> Want more motions? Drop `.vrma` files into `data/dong-tac/`. Files under `data/dong-tac/dung-cho/` join her random idle motions automatically, and every motion slot can be reassigned in **Nhân vật → Động tác**. The free [VRoid motion pack](https://vroid.booth.pm/items/5512385) works well, but its license forbids redistribution, so keep it local.
+
+## Development
 
 | Task | Command |
 |---|---|
-| Run the app from source | `.\start.bat` |
+| Run from source | `.\start.bat` |
 | Rebuild the UI after editing `src/` or `*.html` | `npm run build` |
-| Run all tests (offline, never touches `data/`) | `npm test` |
-| Evaluate the persona with a real model (**uses Gemini quota**) | `npm run eval:persona -- --model gemini-3.1-flash-lite` |
+| Run all tests (offline, never touch `data/`) | `npm test` |
+| Evaluate the persona against a real model (**uses quota**) | `npm run eval:persona -- --model gemini-3.1-flash-lite` |
 
 ```
-electron/            main process: IPC, windows, services (LLM, TTS, STT, Live, memory, mood, persona, tools)
+electron/            main process: IPC, windows and services (LLM, TTS, STT, Live, memory, mood, persona, tools)
 src/                 renderer (Vite): VRM stage, motion system, voice, chat, HUD, Settings, turn-flow window
 browser-extension/   Opera extension for YouTube, Messenger and Zalo
 public/animations/   bundled motions (idle loop + CC0 pack)
-tests/               node:test suites (1,450+ tests)
-docs/                roadmap, design docs, research and reports (Vietnamese)
+tests/               node:test suites
+docs/                roadmap, brain architecture, research, designs and reports (Vietnamese)
 ```
 
-The project roadmap, the "brain" architecture and every feature's design, plan and report live in [`docs/`](docs/ROADMAP.md) (in Vietnamese).
+The workflow (design → plan → tests first → review → report) is described in [`CLAUDE.md`](CLAUDE.md).
 
-## 🔒 Privacy
+## Support of LLM API Providers
 
-- API keys, chat history, memories and logs stay in `data/` on your machine. The folder is git-ignored and never committed.
-- Exported config files contain your API keys, so share them only with people you trust. They never contain memories or chats.
-- Logs and the turn-flow window record lengths and kinds of actions, not message contents.
+- [x] [Google Gemini](https://ai.google.dev/) (recommended, several keys with automatic rotation)
+- [x] [OpenRouter](https://openrouter.ai/)
+- [x] [OpenAI](https://platform.openai.com/)
+- [x] Any OpenAI-compatible URL (local servers included)
 
-## 🙏 Acknowledgements
+Side models: `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it` for memory and summaries, and `gemini-decision-1` for deciding before speaking.
 
-- [Project AIRI](https://github.com/moeru-ai/airi): the inspiration for this project, and a reference for natural motion.
-- [`@pixiv/three-vrm`](https://github.com/pixiv/three-vrm) and [three.js](https://threejs.org/) for VRM rendering and animation.
+## Support of Speech Providers
+
+Speech-to-text
+
+- [x] [Google Gemini](https://ai.google.dev/)
+- [x] [Groq Whisper](https://groq.com/)
+- [x] [OpenAI Whisper](https://platform.openai.com/docs/guides/speech-to-text)
+- [x] Any Whisper-compatible server
+- [x] Web Speech API (no key)
+
+Text-to-speech
+
+- [x] [Fish Audio](https://fish.audio/): `s3-pro-free`, `s3-pro`, `drama-3`, `s2.1-pro`, any voice ID or cloned voice, directions like `[sigh]` and `<whisper>…</whisper>`
+- [x] [MiniMax](https://www.minimax.io/): `speech-2.6-turbo`, `speech-2.8-turbo`, `speech-2.6-hd`, `speech-02-hd`, `speech-02-turbo`, any voice ID or cloned voice
+
+Real-time voice
+
+- [x] Gemini Live: `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-live-1`, with voices Aoede, Kore, Leda, Zephyr, Puck, Charon, Fenrir and Orus
+- [x] Gemini Live Duplex: `gemini-live-duplex-1`, with about 40 Vietnamese voices
+- [x] Re-voice Live and Duplex with Fish Audio or MiniMax
+
+## Acknowledgements
+
+- [Project AIRI](https://github.com/moeru-ai/airi): the inspiration, and the reference for natural VRM motion.
+- [`@pixiv/three-vrm`](https://github.com/pixiv/three-vrm) and [three.js](https://threejs.org/).
 - `idle_loop.vrma` from [pixiv/ChatVRM](https://github.com/pixiv/ChatVRM) (MIT, © 2023 pixiv Inc.).
-- The bundled CC0 motions from the *VRMA animation pack* by へすい / rerofumi ([@rerofumi](https://x.com/rerofumi)).
-- [Silero VAD](https://github.com/snakers4/silero-vad) for on-device voice activity detection.
+- CC0 motions from the *VRMA animation pack* by へすい / rerofumi ([@rerofumi](https://x.com/rerofumi)).
+- [Silero VAD](https://github.com/snakers4/silero-vad).
 
-## 📄 License
+## License
 
-No license has been chosen for this repository yet. Bundled third-party assets keep their own licenses (see `public/animations/README.md` and `public/animations/cc0/README.md`).
+No license has been chosen for this repository yet. Bundled third-party assets keep their own licenses (see `public/animations/`).
