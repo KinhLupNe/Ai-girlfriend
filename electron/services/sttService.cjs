@@ -31,6 +31,26 @@ function filterHallucination(text) {
   return cleaned;
 }
 
+// 10/12/2026: câu Lym vừa nói làm câu gợi ý cho bộ nhận giọng ("anh có nhớ em không"
+// giúp nghe đúng "có chứ" thay vì "có chú"). Bỏ thẻ, emoji; lấy 200 ký tự cuối.
+function buildSttContext(text) {
+  return String(text || '')
+    .replace(/\[[a-z_]+:[^\]]*\]/gi, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    // Câu hỏi của Lym thường nằm ở cuối: lấy phần cuối.
+    .slice(-200)
+    .trim();
+}
+
+// Lúc im lặng, Whisper hay chép lại nguyên câu gợi ý: coi như không nói gì.
+function dropEchoedContext(text, context) {
+  const norm = (s) => String(s || '').toLowerCase().replace(/[\s.,!?;:…"'~-]+/g, ' ').trim();
+  const t = norm(text);
+  return t && context && t === norm(context) ? '' : text;
+}
+
 function getSttEndpoint(cfg) {
   let baseUrl = (cfg.sttBaseUrl || '').trim().replace(/\/+$/, '');
   if (!baseUrl) {
@@ -126,7 +146,7 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
             content: [
               {
                 type: 'text',
-                text: `Transcribe the spoken audio accurately in ${langHint}. Return ONLY the exact transcribed words with no quotes, markdown, or extra explanation. If there is only noise or silence with no clear speech, reply exactly [SILENCE].`
+                text: `Transcribe the spoken audio accurately in ${langHint}. Return ONLY the exact transcribed words with no quotes, markdown, or extra explanation. If there is only noise or silence with no clear speech, reply exactly [SILENCE].${cfg.sttContextText ? ` Context (do not transcribe it): the speaker is answering this line: "${cfg.sttContextText}". Use it only to pick the right words for unclear sounds.` : ''}`
               },
               {
                 type: 'input_audio',
@@ -150,7 +170,7 @@ async function transcribeWithGemini(buffer, cfg, externalSignal) {
 
     const json = await res.json();
     const rawText = json?.choices?.[0]?.message?.content || '';
-    const text = filterHallucination(rawText);
+    const text = dropEchoedContext(filterHallucination(rawText), cfg.sttContextText);
     return {
       ok: true,
       text,
@@ -196,6 +216,9 @@ async function transcribeSingleTarget(buffer, targetCfg, externalSignal) {
   if (language) {
     form.append('language', language);
   }
+  if (targetCfg.sttContextText) {
+    form.append('prompt', targetCfg.sttContextText);
+  }
   form.append('temperature', '0');
   form.append('response_format', 'json');
 
@@ -239,7 +262,7 @@ async function transcribeSingleTarget(buffer, targetCfg, externalSignal) {
 
     const json = await res.json();
     const rawText = json?.text || '';
-    const text = filterHallucination(rawText);
+    const text = dropEchoedContext(filterHallucination(rawText), targetCfg.sttContextText);
     return {
       ok: true,
       text,
@@ -361,7 +384,9 @@ async function transcribeWav(wavBytes, cfg, externalSignal) {
           usageTracker.recordFallback();
         }
       },
-      execute: (target) => transcribeSingleTarget(buffer, target.cfg, externalSignal)
+      // Dự phòng cũng nhận câu gợi ý.
+      execute: (target) =>
+        transcribeSingleTarget(buffer, { ...target.cfg, sttContextText: cfg.sttContextText || '' }, externalSignal)
     });
 
     usageTracker.recordSttUsage({ audioSec: estimateWavDurationSec(buffer) });
@@ -471,6 +496,7 @@ async function testSttFallbackConnection(cfg = {}) {
 }
 
 module.exports = {
+  buildSttContext,
   filterHallucination,
   getSttEndpoint,
   estimateWavDurationSec,

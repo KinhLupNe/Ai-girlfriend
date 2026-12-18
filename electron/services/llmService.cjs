@@ -979,7 +979,7 @@ async function streamChatTurn({
       }
     ];
   } else {
-    userContent = `[${nowInfo.time}] ${savedUserText}`;
+    userContent = userLineContent({ time: nowInfo.time, text: savedUserText, inputSource: payload.inputSource });
   }
 
   // While he is chatting with her (or she keeps him company at work), a line
@@ -2298,7 +2298,15 @@ async function testLlmFallbackConnection(cfg = {}) {
   });
 }
 
+// 10/12/2026: câu nói qua mic có thể bị nhận sai vài chữ ("chứ" thành "chú"):
+// báo model hiểu theo ý. Chỉ trong lời gửi model; câu lưu vào lịch sử giữ nguyên.
+function userLineContent({ time, text, inputSource } = {}) {
+  const note = inputSource === 'voice' ? '(anh nói qua mic. Chữ nào lạc nghĩa so với câu trước là máy nghe nhầm: hiểu và trả lời theo ý đúng, không nhắc hay đùa về chữ đó. Kiểu nói ngọng cho vui như "hông", "iu" thì là anh cố ý: hiểu đúng ý, đùa theo cũng được) ' : '';
+  return `[${time}] ${note}${text}`;
+}
+
 module.exports = {
+  userLineContent,
   formatNow,
   fetchWeatherSummary,
   buildStreamingSystemInstruction,

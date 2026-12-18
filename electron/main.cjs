@@ -2202,7 +2202,15 @@ function registerIpcHandlers() {
 
   // STT
   ipcMain.handle('stt:transcribe', async (_event, payload = {}) => {
-    const cfg = loadConfig();
+    // 10/12/2026: câu Lym vừa nói làm câu gợi ý cho bộ nhận giọng.
+    let lastLym = '';
+    try {
+      const rows = memoryStore.loadMemory().recentMessages || [];
+      lastLym = [...rows].reverse().find((r) => r.role === 'assistant')?.content || '';
+    } catch {
+      lastLym = '';
+    }
+    const cfg = { ...loadConfig(), sttContextText: sttService.buildSttContext(lastLym) };
     const controller = getOrCreateTurnController(payload.turnId);
     try {
       const res = await sttService.transcribeWav(payload.wavBytes, cfg, controller.signal);
