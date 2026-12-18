@@ -427,6 +427,24 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Bước 4: không còn chữ VieNeu, không còn ô chọn giọng VieNeu hay khung clone giọng.
 - **Sai khi:** có tiếng mà không phải Fish hay MiniMax; không có tiếng mà màn hình không báo gì; HUD báo lỗi ở mỗi câu.
 
+### 2.21 Nhân vật cử động tự nhiên (2.3j)
+
+- **Để làm gì:** nhân vật đứng, thở, buông tay như người thật (theo file hoạt họa mà AIRI cũng dùng). Miệng mấp máy vừa phải. Mắt nhìn anh, chớp đúng lúc, thỉnh thoảng liếc nhẹ. Cảm xúc hiện vừa phải rồi về bình thường.
+- **Làm:** tắt hẳn app rồi mở lại. Nếu dùng được, thử lần lượt với 2 model, trong đó có một model cũ (VRM 0.x), đổi qua menu → Đổi model VRM.
+  1. Nhìn nhân vật đứng yên khoảng 20 giây.
+  2. Gõ "kể anh nghe chuyện gì vui đi" rồi nghe Lym nói.
+  3. Rê chuột sang trái, sang phải, lên góc trên màn hình. Rồi để chuột yên khoảng 5 giây.
+  4. Gõ "em giỏi quá" (để Lym vui).
+  5. Menu → Phát cử chỉ ngẫu nhiên, bấm 3 lần cách nhau vài giây.
+- **Đúng khi:**
+  - Bước 1: tay buông xuôi tự nhiên, khuỷu không bẻ ra sau. Người thở và đung đưa nhẹ, không giật.
+  - Bước 2: miệng mấp máy theo tiếng, không há to hết cỡ. Lúc ngắt câu ngắn thì miệng không đóng mở giật cục.
+  - Bước 3: mắt và đầu quay theo chuột một chút, không trợn hết cỡ sang mép. Chuột đứng yên thì Lym từ từ quay về nhìn thẳng anh. Thỉnh thoảng mắt liếc rất nhẹ.
+  - Bước 4: mặt cười vừa phải, mắt không vừa nhắm vừa trợn, không chớp mắt lúc đang cười. Khoảng 4 giây sau về nét mặt thường.
+  - Bước 5: lần lượt gật đầu, nghiêng đầu, lắc đầu. Tay không cử động lạ.
+- **Sai khi:** tay giơ lên hay bẻ ngược; nhân vật bị nhấc lơ lửng hoặc lún xuống; đầu xoay mãi không dừng; miệng há to; mắt trợn sang mép màn hình.
+- **Lưu ý:** vẫy tay và nhún tự viết đã bỏ (chính chúng làm gãy tay). Anh nạp file `.vrma` riêng ở menu thì file đó chạy một lần rồi chuyển mượt về dáng đứng chờ.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

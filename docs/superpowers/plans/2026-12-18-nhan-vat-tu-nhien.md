@@ -1,6 +1,6 @@
 # 2.3j: Nhân vật 3D cử động tự nhiên
 
-> Trạng thái: 📝 **chờ anh duyệt**. Anh yêu cầu ngày 18/12/2026. Bản này gộp nghiên cứu, thiết kế và kế hoạch vào một file cho gọn.
+> Trạng thái: ✅ **code xong 18/12**, chờ anh thử ([báo cáo](../../bao-cao/2026-12-18-2.3j-nhan-vat-tu-nhien.md)). Anh duyệt và cho tải `idle_loop.vrma` ngày 18/12. Anh yêu cầu ngày 18/12/2026. Bản này gộp nghiên cứu, thiết kế và kế hoạch vào một file cho gọn.
 
 ## Vì sao
 
