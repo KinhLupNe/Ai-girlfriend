@@ -101,6 +101,8 @@ let isLiveConnecting = false;
 // 2.3h: phiên đang bật là Live thường hay Live Duplex. isLiveModeActive đúng cho cả hai.
 let liveKind = 'live';
 const duplexDropped = new Set();
+// Rà soát 2.3h: mỗi lần bật/tắt đổi số; lần bật cũ thấy số lệch thì tự dọn và thôi.
+let liveSeq = 0;
 let liveMicMuted = false;
 let liveVadSpeaking = false;
 let liveTurnSeq = 0;
@@ -373,9 +375,9 @@ function syncLiveButtonUi() {
   const liveOn = liveKind === 'live';
   btnLiveMode.classList.toggle('live-active', liveOn && isLiveModeActive);
   btnLiveMode.classList.toggle('live-connecting', liveOn && isLiveConnecting);
-  btnLiveMode.title = isLiveConnecting
+  btnLiveMode.title = liveOn && isLiveConnecting
     ? 'Đang kết nối Gemini 3.8 Live...'
-    : isLiveModeActive
+    : liveOn && isLiveModeActive
       ? 'Đang bật Gemini 3.8 Live — bấm để quay về Standard Mode'
       : 'Bật chế độ Live Mode (Gemini 3.8 Live thời gian thực)';
 }
@@ -431,16 +433,25 @@ async function enterLiveMode(kind = 'live') {
   }
   liveKind = duplex ? 'duplex' : 'live';
   isLiveConnecting = true;
+  const my = ++liveSeq;
+  const stale = () => my !== liveSeq;
+  const dropSession = () => (duplex ? api.duplexDisconnect?.() : api.liveDisconnect())?.catch?.(() => {});
   syncLiveButtonUi();
 
   turnManager.interruptCurrentTurn('live_switch');
   await turnManager.applyConfig({ ...config, micMode: 'off' });
+  if (stale()) return;
 
   let res;
   try {
     res = await (duplex ? api.duplexConnect() : api.liveConnect());
   } catch (err) {
     res = { ok: false, error: err?.message || 'Không kết nối được Gemini 3.8 Live.' };
+  }
+  // Anh bấm tắt trong lúc đang nối: dọn phiên vừa mở (nếu có) rồi thôi.
+  if (stale() || res?.cancelled) {
+    if (res?.ok) dropSession();
+    return;
   }
   if (!res?.ok) {
     isLiveConnecting = false;
@@ -471,6 +482,21 @@ async function enterLiveMode(kind = 'live') {
           vadSilenceMs: config.vadSilenceMs ?? 750
         }
   );
+  if (stale()) {
+    liveAudioClient.destroy();
+    dropSession();
+    return;
+  }
+  // Duplex dễ đứt (hết lượt): lỗi tới trong lúc mở mic thì giao diện chưa nghe thấy.
+  if (duplex) {
+    const st = await api.duplexStatus?.().catch?.(() => null);
+    if (stale()) return;
+    if (st && st.status !== 'connected') {
+      isLiveModeActive = true;
+      await exitLiveMode('Live Duplex vừa mất kết nối, anh bấm lại thử nhé.');
+      return;
+    }
+  }
   isLiveConnecting = false;
   isLiveModeActive = true;
   syncLiveButtonUi();
@@ -485,6 +511,8 @@ async function enterLiveMode(kind = 'live') {
 }
 
 async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình thường.') {
+  liveSeq += 1;
+  const my = liveSeq;
   isLiveModeActive = false;
   isLiveConnecting = false;
   liveMicMuted = false;
@@ -493,12 +521,13 @@ async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình
   liveAudioClient.destroy();
   liveAudioClient.setPlaybackMode('live');
   const wasDuplex = liveKind === 'duplex';
-  liveKind = 'live';
   try {
+    // liveKind giữ nguyên trong lúc ngắt để lượt cuối (turn_complete) vẫn lên khung chat.
     await (wasDuplex ? api.duplexDisconnect?.() : api.liveDisconnect());
   } catch {
     // đã ngắt hoặc chưa nối
   }
+  if (my === liveSeq) liveKind = 'live';
   btnStopTurn.classList.add('hidden');
   syncLiveButtonUi();
   await applyRuntimeConfig(config, false);
@@ -632,7 +661,8 @@ function handleLiveEvent(evt = {}) {
       isLiveConnecting = true;
       syncLiveButtonUi();
       showBubble('Đang nối lại phiên Gemini Live...', 'Live');
-    } else if (evt.status === 'connected') {
+    } else if (evt.status === 'connected' && isLiveModeActive) {
+      // Chỉ khi nối lại; lần nối đầu do enterLiveMode tự xử lý.
       isLiveConnecting = false;
       syncLiveButtonUi();
     } else if (evt.status === 'error' && isLiveModeActive && liveKind === 'duplex') {
@@ -962,12 +992,14 @@ if (SpeechRecognition) {
 function syncMicUi() {
   if (isLiveModeActive) {
     const liveActive = !liveMicMuted;
-    const gateOpen = config.liveVadGateEnabled === false || liveVadSpeaking;
+    const gateOpen = liveKind === 'duplex' || config.liveVadGateEnabled === false || liveVadSpeaking;
     btnMic.classList.toggle('vad-ready', liveActive);
     btnMic.classList.toggle('listening', liveActive && gateOpen);
     btnMic.title = liveMicMuted
       ? 'Mic Live đang tắt — bấm để bật lại'
-      : config.liveVadGateEnabled !== false
+      : liveKind === 'duplex'
+        ? 'Live Duplex đang nghe liên tục — bấm để tắt tiếng mic'
+        : config.liveVadGateEnabled !== false
         ? 'Live Mode (Silero VAD bảo vệ) — chỉ gửi khi anh nói'
         : 'Gemini 3.8 Live đang nghe trực tiếp — bấm để tắt tiếng mic';
     api.pushChatLive({
@@ -1032,6 +1064,8 @@ async function toggleMicFromUi() {
   if (isLiveModeActive) {
     liveMicMuted = !liveMicMuted;
     liveAudioClient.setMuted(liveMicMuted);
+    // Duplex: mic tắt thì tiến trình chính gửi tiếng câm ngay (phiên không đứng).
+    if (liveKind === 'duplex') api.duplexMic?.(!liveMicMuted);
     syncMicUi();
     return;
   }

@@ -114,12 +114,13 @@ test('giữ tiếng liên tục: im thì tự gửi gói câm 100 ms; có tiến
   const { m } = make(sdk);
   await m.connect(CFG);
   const s = sdk.sessions[0];
-  await tick(650);
+  await tick(1050);
   const silent = s.sent.filter((x) => x.event_type === 'input.audio.append');
-  assert.ok(silent.length >= 4, `chỉ có ${silent.length} gói`);
+  assert.ok(silent.length >= 3, `chỉ có ${silent.length} gói`);
   assert.equal(Buffer.from(silent[0].data, 'base64').length, 3200);
-  s.sent.length = 0;
   const mic = Buffer.alloc(3200, 1).toString('base64');
+  m.sendAudio(mic);
+  s.sent.length = 0;
   const timer = setInterval(() => m.sendAudio(mic), 50);
   await tick(400);
   clearInterval(timer);
@@ -307,4 +308,114 @@ test('Task 5: lời anh tới thì báo số từ của đoạn đang nói (giao
   assert.deepEqual(w.map((e) => e.words), [1, 4]);
   assert.equal(w[0].id, 'tr_5');
   await m.disconnect();
+});
+
+// ---- rà soát 2.3h ----
+
+test('rà soát 1: huỷ lúc đang nối thì connect trả ok:false (cancelled), không để phiên sống', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  // connect chậm để kịp huỷ giữa chừng
+  const realLoad = sdk.loadSdk;
+  m.loadSdk = async () => {
+    const mod = await realLoad();
+    return {
+      GoogleGenAI: class extends mod.GoogleGenAI {
+        constructor(o) {
+          super(o);
+          const c = this.interactions.connect;
+          this.interactions.connect = async (...args) => {
+            await tick(50);
+            return c(...args);
+          };
+        }
+      }
+    };
+  };
+  const p = m.connect(CFG);
+  await tick(20);
+  await m.disconnect();
+  const r = await p;
+  assert.equal(r.ok, false);
+  assert.equal(r.cancelled, true);
+  await tick(20);
+  assert.equal(m.session, null);
+  assert.equal(sdk.sessions[0].completed, true, 'phiên bị thay chỗ được complete trên server');
+  assert.equal(m.keepAliveTimer, null);
+});
+
+test('rà soát 2: mic đang gửi đều (khung 256 ms) thì không chèn câm; mic tắt thì gửi câm ngay', async (t) => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  t.after(() => m.disconnect());
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  const mic = Buffer.alloc(8192, 1).toString('base64');
+  m.sendAudio(mic);
+  s.sent.length = 0;
+  const timer = setInterval(() => m.sendAudio(mic), 256);
+  await tick(900);
+  clearInterval(timer);
+  assert.equal(s.sent.filter((x) => x.event_type === 'input.audio.append' && x.data !== mic).length, 0);
+  m.setMicActive(false);
+  s.sent.length = 0;
+  await tick(350);
+  assert.ok(s.sent.filter((x) => x.data !== mic).length >= 2, 'mic tắt: gửi câm đều');
+});
+
+test('rà soát 3: ngắt kết nối thì complete rồi chờ vòng nhận kết thúc (tối đa 1,5 s) mới detach', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  const order = [];
+  s.complete = async () => {
+    order.push('complete');
+    setTimeout(() => {
+      s.push({ event_type: 'interaction.completed', usage: {} });
+      s.end();
+    }, 30);
+  };
+  const det = s.detach;
+  s.detach = () => (order.push('detach'), det());
+  await m.disconnect();
+  assert.deepEqual(order, ['complete', 'detach']);
+});
+
+test('rà soát 3: báo 429 nói cả trường hợp phiên trước chưa đóng', () => {
+  assert.match(friendlyDuplexError({ status: 429, message: 'x' }), /chờ khoảng 1 phút/);
+});
+
+test('rà soát 5–6: đếm nối lại đặt lại khi phiên chạy ổn; socket đóng lỗi sau requires_reconnection vẫn nối lại', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  for (let i = 0; i < 4; i += 1) {
+    const s = sdk.sessions.at(-1);
+    s.push({ event_type: 'interaction.connected' });
+    s.push({ event_type: 'interaction.requires_reconnection' });
+    s.end();
+    await tick(20);
+  }
+  assert.equal(sdk.calls.connect.length, 5, 'nối lại cả 4 lần vì mỗi lần đều chạy ổn');
+  const s = sdk.sessions.at(-1);
+  s.push({ event_type: 'interaction.requires_reconnection' });
+  await tick(5);
+  s.receive = async function* () {
+    throw new Error('closed 1006');
+  };
+  // mô phỏng vòng nhận ném lỗi: gọi thẳng nhánh kết thúc có lỗi
+  await m._afterReceive(m.sessionSeq, new Error('closed 1006'));
+  await tick(20);
+  assert.equal(sdk.calls.connect.length, 6);
+  assert.equal(m.getStatus().status, 'connected');
+  await m.disconnect();
+});
+
+test('rà soát 10: không có phiên thì không bật luồng màn hình', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  m.configureCallbacks({ captureFrame: async () => 'SU1H' });
+  assert.equal(m.setScreenStreaming(true), false);
+  assert.equal(m.screenTimer, null);
 });

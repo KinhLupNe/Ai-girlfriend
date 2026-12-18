@@ -157,3 +157,13 @@ test('chữ đang nói cho HUD: lời anh và lời Lym cộng dồn trong lư�
   a.onTranscript({ id: 'u1', source: 'user', text: ' ơi', final: true });
   assert.equal(a.current().userText, 'Em ơi');
 });
+
+test('rà soát 8: câu của anh bắt đầu trước khi Lym nói, chốt chữ trễ sau khi Lym đã đáp, vẫn là câu mở lượt', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  a.onTranscript({ id: 'u1', source: 'user', text: ' Hôm nay em làm gì', final: true });
+  a.onTranscript({ id: 'm1', source: 'model', text: ' Em đọc sách anh ạ', final: true });
+  assert.deepEqual(a.onTranscriptEnd({ id: 'u1', source: 'user' }), []);
+  const [t] = a.onSpeaking(false);
+  assert.equal(t.userText, 'Hôm nay em làm gì');
+  assert.equal(t.modelText, 'Em đọc sách anh ạ');
+});

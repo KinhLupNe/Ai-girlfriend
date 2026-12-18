@@ -37,11 +37,11 @@ function computeGrayscaleDiffPercent(prevBuf, currBuf) {
   return (changedPixels / pixels) * 100;
 }
 
-async function pickTargetSource(preferredSourceId, thumbnailSize = { width: 1024, height: 576 }) {
+async function pickTargetSource(preferredSourceId, thumbnailSize = { width: 1024, height: 576 }, types = null) {
   const sources = await desktopCapturer.getSources({
-    types: preferredSourceId && preferredSourceId.startsWith('window:')
+    types: types || (preferredSourceId && preferredSourceId.startsWith('window:')
       ? ['window', 'screen']
-      : ['screen', 'window'],
+      : ['screen', 'window']),
     thumbnailSize
   });
 
@@ -93,7 +93,9 @@ async function captureOnce(preferredSourceId) {
 // 2.3h Live Duplex: khung cho luồng hình liên tục. Google khuyên cạnh dài tối đa
 // 1280 px, JPEG chất lượng 0,8 khi chia sẻ màn hình. Trả base64 JPEG.
 async function captureForStream(preferredSourceId) {
-  const { source } = await pickTargetSource(preferredSourceId, { width: 1280, height: 1280 });
+  // Mỗi giây một lần: chỉ dựng ảnh cho đúng loại nguồn đã chọn, không cho mọi cửa sổ (rà soát 2.3h).
+  const kind = preferredSourceId && preferredSourceId.startsWith('window:') ? ['window'] : ['screen'];
+  const { source } = await pickTargetSource(preferredSourceId, { width: 1280, height: 1280 }, kind);
   let img = source.thumbnail;
   const { width, height } = img.getSize();
   const longest = Math.max(width, height);

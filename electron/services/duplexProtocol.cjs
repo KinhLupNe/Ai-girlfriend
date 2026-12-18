@@ -163,6 +163,9 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
   let modelText = '';
   let lastAppraiseAt = -Infinity;
   const userSegs = new Map();
+  // Rà soát 2.3h: câu của anh bắt đầu lúc Lym đã nói chưa (xét lúc bắt đầu, không
+  // phải lúc Google chốt chữ, vì chốt có thể trễ sau khi Lym đã đáp).
+  const segAfterModel = new Map();
 
   const activeUser = () => Array.from(userSegs.values()).join(' ').trim();
 
@@ -183,6 +186,7 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
       if (source === 'model') {
         modelText = join(modelText, text);
       } else {
+        if (!userSegs.has(id)) segAfterModel.set(id, Boolean(modelText));
         userSegs.set(id, join(userSegs.get(id), text));
       }
       return [];
@@ -190,9 +194,11 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
     onTranscriptEnd({ id = '', source = 'user' } = {}) {
       if (source === 'model') return [];
       const seg = String(userSegs.get(id) || '').trim();
+      const afterModel = segAfterModel.get(id) === true;
       userSegs.delete(id);
+      segAfterModel.delete(id);
       if (!seg) return [];
-      if (!modelText) {
+      if (!modelText || !afterModel) {
         userText = join(userText, seg);
         return [];
       }
@@ -212,6 +218,7 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
     flush() {
       userText = join(userText, activeUser());
       userSegs.clear();
+      segAfterModel.clear();
       if (!modelText && words(userText) < minUserWords) {
         userText = '';
         return [];

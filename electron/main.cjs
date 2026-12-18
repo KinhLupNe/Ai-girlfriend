@@ -2870,6 +2870,8 @@ function registerIpcHandlers() {
   ipcMain.on('duplex:send-audio', (_event, base64Pcm16k) => {
     duplexService.sendAudio(base64Pcm16k);
   });
+  // Mic tắt/bật trong Duplex: tắt thì gửi tiếng câm ngay.
+  ipcMain.on('duplex:mic', (_event, on) => duplexService.setMicActive(Boolean(on)));
   // Con mắt bật/tắt: bật/tắt luồng hình. Có khách thì không gửi màn hình (màn hình là của anh).
   ipcMain.handle('duplex:screen', (_event, on) => {
     const restricted = tickAudience(loadEffectiveConfig()).mode !== 'solo';

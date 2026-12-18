@@ -24,7 +24,11 @@ const {
 // ngừng gửi thì model đứng, im 60 giây thì phiên đóng (tài liệu Google, đo 18/12).
 const SILENCE_B64 = Buffer.alloc(3200).toString('base64');
 const KEEPALIVE_TICK_MS = 100;
-const KEEPALIVE_AFTER_MS = 200;
+// Rà soát 2.3h: khung mic có thể dài 256 ms (AudioContext 16 kHz, tai nghe
+// Bluetooth) hay tiến trình chính khựng: chỉ chèn câm khi mic im quá 600 ms.
+// Mic tắt (giao diện báo) thì gửi câm ngay.
+const KEEPALIVE_AFTER_MS = 600;
+const DISCONNECT_WAIT_MS = 1500;
 const MAX_RECONNECTS = 3;
 const TEXT_BLOCKED = 'Live Duplex chỉ nghe giọng nói, chưa nhận chữ gõ. Anh nói với em nhé, hoặc tắt DUPLEX để gõ.';
 
@@ -36,7 +40,7 @@ function friendlyDuplexError(err) {
   const msg = String(err?.message || err || '');
   const status = Number(err?.status || err?.code || err?.httpStatus);
   if (status === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
-    return 'Hết lượt Live Duplex rồi anh (gói miễn phí 5 phiên/ngày, 1 phiên cùng lúc). Anh dùng nút LIVE nhé.';
+    return 'Live Duplex đang bị giới hạn: hoặc đã hết 5 phiên/ngày của gói miễn phí, hoặc phiên trước chưa đóng hẳn (chỉ 1 phiên cùng lúc, chờ khoảng 1 phút rồi thử lại). Tạm thời anh dùng nút LIVE nhé.';
   }
   if (status === 401 || status === 403 || /API key|permission|PERMISSION_DENIED/i.test(msg)) {
     return `Key Gemini không mở được Live Duplex (${msg.slice(0, 120)}).`;
@@ -64,7 +68,16 @@ class DuplexSessionManager extends LiveSessionManager {
     // Luồng màn hình (Task 4).
     this.screenTimer = null;
     this.screenBusy = false;
+    this.screenWanted = false;
     this.captureFrame = null;
+    // Rà soát 2.3h: mỗi lần connect/disconnect đổi vé; connect cũ thấy vé lệch là huỷ.
+    this.connectTicket = 0;
+    this.micActive = true;
+    this.receivePromise = null;
+  }
+
+  setMicActive(on) {
+    this.micActive = Boolean(on);
   }
 
   configureCallbacks(cbs = {}) {
@@ -108,7 +121,10 @@ class DuplexSessionManager extends LiveSessionManager {
       return { ok: false, error: 'Chưa có Gemini API Key cho Live Duplex. Anh nhập Live API Key trong Cài đặt nhé.' };
     }
     await this.disconnect({ silent: true });
+    const ticket = ++this.connectTicket;
+    const cancelled = () => ticket !== this.connectTicket || this.manualDisconnect;
     this.manualDisconnect = false;
+    this.micActive = true;
     this.activeCfg = { ...cfg };
     this.activeModel = DUPLEX_MODEL;
     this.reconnects = 0;
@@ -142,18 +158,20 @@ class DuplexSessionManager extends LiveSessionManager {
     });
 
     this._setStatus('connecting');
-    const seq = ++this.sessionSeq;
     try {
       const { GoogleGenAI } = await this.loadSdk();
-      this.ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
-      const interaction = await this.ai.interactions.create(params, { api_version: 'v1beta' });
-      if (seq !== this.sessionSeq || this.manualDisconnect) return { ok: false, error: 'Đã huỷ.' };
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
+      const interaction = await ai.interactions.create(params, { api_version: 'v1beta' });
+      if (cancelled()) return { ok: false, cancelled: true, error: 'Đã huỷ.' };
+      this.ai = ai;
       this.interactionId = String(interaction?.id || '');
       if (!this.interactionId) throw new Error('Google không trả id phiên');
-      await this._attach();
+      const attached = await this._attach(ticket);
+      if (!attached || cancelled()) return { ok: false, cancelled: true, error: 'Đã huỷ.' };
       telemetry.recordEvent('live', `Duplex connected (${DUPLEX_MODEL}, giọng ${duplexSettings(cfg).voice})`, 'info');
       return { ok: true, model: DUPLEX_MODEL };
     } catch (err) {
+      if (cancelled()) return { ok: false, cancelled: true, error: 'Đã huỷ.' };
       const error = friendlyDuplexError(err);
       telemetry.recordError({ module: 'live', message: `Duplex: ${String(err?.message || err).slice(0, 300)}` });
       this._stopTimers();
@@ -163,34 +181,58 @@ class DuplexSessionManager extends LiveSessionManager {
     }
   }
 
-  async _attach() {
+  // Nối WebSocket vào phiên. Trả false nếu đã bị huỷ (phiên vừa mở được đóng
+  // hẳn trên server để khỏi chiếm chỗ "1 phiên cùng lúc").
+  async _attach(ticket = this.connectTicket) {
     const seq = ++this.sessionSeq;
-    const session = await this.ai.interactions.connect(this.interactionId, { transport: 'websocket', api_version: 'v1beta' });
-    if (seq !== this.sessionSeq || this.manualDisconnect) {
-      try {
-        session.detach();
-      } catch {
-        // ignore
-      }
-      return;
+    const ai = this.ai;
+    const session = await ai.interactions.connect(this.interactionId, { transport: 'websocket', api_version: 'v1beta' });
+    if (seq !== this.sessionSeq || ticket !== this.connectTicket || this.manualDisconnect) {
+      this._closeRemote(session);
+      return false;
     }
     this.session = session;
     this.reconnectRequested = false;
     this._setStatus('connected');
     this._startKeepAlive();
-    this._receiveLoop(session, seq);
+    this.receivePromise = this._receiveLoop(session, seq);
+    return true;
+  }
+
+  // Đóng phiên trên server (complete) rồi nhả kết nối; không chờ.
+  _closeRemote(session) {
+    if (!session) return;
+    try {
+      const p = session.complete?.();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      try {
+        session.detach?.();
+      } catch {
+        // ignore
+      }
+    }, 300).unref?.();
   }
 
   async _receiveLoop(session, seq) {
+    let error = null;
     try {
       for await (const evt of session.receive()) {
         if (seq !== this.sessionSeq) return;
         this._handleDuplexEvent(evt);
       }
     } catch (err) {
-      if (seq === this.sessionSeq && !this.manualDisconnect) this._fail(err);
-      return;
+      error = err;
     }
+    await this._afterReceive(seq, error);
+  }
+
+  // Vòng nhận kết thúc (bình thường hay lỗi). Google đã báo cần nối lại thì nối
+  // lại cùng id, kể cả khi socket đóng mã khác 1000 (rà soát 2.3h).
+  async _afterReceive(seq, error = null) {
     if (seq !== this.sessionSeq || this.manualDisconnect) return;
     this.session = null;
     this._stopKeepAlive();
@@ -198,11 +240,15 @@ class DuplexSessionManager extends LiveSessionManager {
       this.reconnects += 1;
       this._setStatus('reconnecting');
       try {
-        await this._attach();
-        if (this.screenWanted) this.setScreenStreaming(true);
+        const ok = await this._attach();
+        if (ok && this.screenWanted) this.setScreenStreaming(true);
       } catch (err) {
         this._fail(err);
       }
+      return;
+    }
+    if (error) {
+      this._fail(error);
       return;
     }
     this._persistTurns(this.assembler?.flush() || []);
@@ -213,6 +259,10 @@ class DuplexSessionManager extends LiveSessionManager {
   _handleDuplexEvent(raw) {
     for (const e of this.reader.read(raw)) {
       switch (e.type) {
+        case 'connected':
+          // Phiên chạy ổn: đếm nối lại từ đầu (phiên dài có thể nối lại nhiều lần).
+          this.reconnects = 0;
+          break;
         case 'audio':
           this._liveTracer().onOutput('audio');
           this._emit({ type: 'audio', base64: e.base64, mimeType: e.mimeType });
@@ -297,11 +347,7 @@ class DuplexSessionManager extends LiveSessionManager {
     this.sessionSeq += 1;
     this._stopTimers();
     this._persistTurns(this.assembler?.flush() || []);
-    try {
-      s?.detach();
-    } catch {
-      // ignore
-    }
+    this._closeRemote(s);
     this._setStatus('error', { error });
   }
 
@@ -320,10 +366,11 @@ class DuplexSessionManager extends LiveSessionManager {
     this._stopKeepAlive();
     this.lastAudioAt = this.now();
     this.keepAliveTimer = setInterval(() => {
-      if (this.now() - this.lastAudioAt >= KEEPALIVE_AFTER_MS) {
+      if (!this.micActive || this.now() - this.lastAudioAt >= KEEPALIVE_AFTER_MS) {
         this._send({ event_type: 'input.audio.append', data: SILENCE_B64 });
       }
     }, KEEPALIVE_TICK_MS);
+    this.keepAliveTimer.unref?.();
   }
 
   _stopKeepAlive() {
@@ -339,6 +386,7 @@ class DuplexSessionManager extends LiveSessionManager {
 
   sendAudio(base64Pcm16k) {
     if (!base64Pcm16k) return false;
+    this.micActive = true;
     const ok = this._send({ event_type: 'input.audio.append', data: String(base64Pcm16k) });
     if (ok) this.lastAudioAt = this.now();
     return ok;
@@ -364,7 +412,8 @@ class DuplexSessionManager extends LiveSessionManager {
     this.screenWanted = Boolean(on);
     clearInterval(this.screenTimer);
     this.screenTimer = null;
-    if (!on || !this.captureFrame) return false;
+    // Không có phiên thì không bật (khỏi chạy mồ côi); nối xong sẽ bật lại theo screenWanted.
+    if (!on || !this.captureFrame || !this.session || !['connected', 'reconnecting'].includes(this.status)) return false;
     const every = duplexSettings(this.activeCfg).frameMs;
     this.screenTimer = setInterval(async () => {
       if (this.screenBusy || !this.session || this.status !== 'connected') return;
@@ -378,23 +427,33 @@ class DuplexSessionManager extends LiveSessionManager {
         this.screenBusy = false;
       }
     }, every);
+    this.screenTimer.unref?.();
     return true;
   }
 
   async disconnect({ silent = false } = {}) {
     this.manualDisconnect = true;
+    this.connectTicket += 1;
     this.sessionSeq += 1;
     this.screenWanted = false;
     this._stopTimers();
     if (this.assembler) this._persistTurns(this.assembler.flush());
     const s = this.session;
+    const receiving = this.receivePromise;
     this.session = null;
+    this.receivePromise = null;
     this.interactionId = '';
     if (s) {
+      // complete() của SDK chỉ gửi rồi xong ngay: chờ vòng nhận kết thúc
+      // (interaction.completed) tối đa 1,5 giây rồi mới nhả kết nối.
+      let timer = null;
       try {
-        await Promise.race([s.complete(), new Promise((r) => setTimeout(r, 1500))]);
+        await s.complete();
+        await Promise.race([receiving, new Promise((r) => (timer = setTimeout(r, DISCONNECT_WAIT_MS)))]);
       } catch {
         // ignore
+      } finally {
+        clearTimeout(timer);
       }
       try {
         s.detach();
@@ -427,5 +486,6 @@ module.exports = {
   sendText: (t) => duplexSession.sendText(t),
   sendVideoFrame: (b64) => duplexSession.sendVideoFrame(b64),
   setScreenStreaming: (on) => duplexSession.setScreenStreaming(on),
+  setMicActive: (on) => duplexSession.setMicActive(on),
   getStatus: () => duplexSession.getStatus()
 };
