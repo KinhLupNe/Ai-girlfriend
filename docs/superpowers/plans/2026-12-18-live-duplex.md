@@ -20,7 +20,9 @@ Nhánh: `feat/live-duplex`, tách từ `main`. Lưu ý: nhánh `feat/con-mat-tu-
 
 Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, commit. Test không gọi mạng.
 
-### Task 1: Đo giao thức thật (script riêng, không đụng app)
+### Task 1: Đo giao thức thật (script riêng, không đụng app) ✅
+
+Xong 18/12, 4 phiên. Kết quả: [`specs/2026-12-18-duplex-mau-su-kien.md`](../specs/2026-12-18-duplex-mau-su-kien.md). Đổi thiết kế: Q3 (lịch sử dạng bước), Q8 (giọng `vi-vn-assistant-8`, `speech_config` dạng mảng), Q11 (bản đầu không có công cụ). Anh chốt thêm: **nút DUPLEX riêng**.
 
 - `scripts/probe-live-duplex.cjs`: tạo phiên Duplex bằng SDK, nối WebSocket, gửi:
   - `system_instruction` tiếng Việt: "chào anh trước, rồi tả màn hình";
@@ -40,9 +42,10 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 
 ### Task 2: Giao thức thuần (`electron/services/duplexProtocol.cjs`)
 
-- `buildDuplexCreateParams({ cfg, systemInstruction, tools })` → `{ model: "gemini-live-duplex-1", store: false, system_instruction, tools, generation_config: { thinking_level, speech_config } }`.
+- `buildDuplexCreateParams({ cfg, systemInstruction, history, tools })` → `{ model: "gemini-live-duplex-1", store: false, system_instruction, generation_config: { thinking_level, speech_config: [{ voice, language: "vi-VN" }] }, input: [bước user_input/model_output], input_mode: "silent" }`. `tools` chỉ thêm khi cờ `liveDuplexTools` bật (mặc định tắt).
+- `historySteps(recentMessages)` → 8 tin gần nhất thành bước `user_input` / `model_output` (chỉ tin của anh, như 2.2L).
 - `toDuplexTools(openAiSchemas)` → `{ type: "function", name, description, parameters }`.
-- `readDuplexEvent(evt)` → sự kiện nội bộ: `audio`, `transcript` (nguồn, nháp/chốt, chữ), `tool_call`, `status`, `reconnect`, `error`, `done`. Mở được dạng gộp `{ events: [...] }`.
+- `readDuplexEvent(evt, transcriptSources)` → sự kiện nội bộ: `audio`, `transcript` (nguồn lấy từ `output.transcript.start` theo `transcript_id`, chữ, chốt), `transcript_end`, `speaking` (`status_update` in_progress/idle), `usage`, `reconnect`, `error`, `done`. Bỏ qua `step.*`. Mẫu thật lấy từ Task 1.
 - `createTurnAssembler()` gom bản chốt thành lượt theo Q5: câu đệm dưới 3 từ không lưu riêng; câu của anh từ 4 từ mới đánh dấu cần chấm câu, tối đa 1 lần mỗi 20 giây.
 - Test: tham số đúng hình (có `store: false`, không có `minimal`); công cụ đổi đúng; mỗi loại sự kiện đọc đúng theo mẫu Task 1; gom lượt (anh nói → Lym đáp → anh nói tiếp; câu đệm; Lym tự lên tiếng không có câu của anh trước; bản nháp bị bỏ).
 
@@ -57,7 +60,7 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
   - sự kiện công cụ.
 - **Giữ tiếng liên tục (Q4):** đồng hồ 100 ms; quá 200 ms không có gói mic thì gửi gói câm 3.200 byte.
 - **Nối lại:** gặp `requires_reconnection` rồi đóng mã 1000 → `connect` lại cùng `id`, tối đa 3 lần. Lỗi khác → báo trạng thái lỗi.
-- **Công cụ (Q11):** chạy như `liveService`, gửi `function_result`; kết quả của phiên cũ thì bỏ.
+- **Công cụ (Q11):** bản đầu không khai báo. Nếu cờ `liveDuplexTools` bật và có `function_call` thì chạy như `liveService`, gửi `function_result`; kết quả của phiên cũ thì bỏ.
 - **Lưu lời thoại:** theo bộ gom Task 2, dùng lại đường lưu, chấm câu, thẻ hỗ trợ, cửa sổ luồng của `liveService`. Phần chung tách thành hàm dùng chung nếu cần, không chép.
 - `disconnect`: dừng đồng hồ, `session.complete()`.
 - Test với SDK giả (không mạng):
@@ -86,21 +89,27 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 - Tách hàm thuần `planPlayback({ now, nextStart, durationSec, maxLeadSec })` để test.
 - Test: lịch phát không vượt 300 ms; Live thường giữ nguyên cách cũ.
 
-### Task 6: Nối vào app (`main.cjs`, `preload.cjs`, `src/main.js`, Cài đặt)
+### Task 6: Nút DUPLEX, nối vào app (`index.html`, `src/main.js`, `main.cjs`, `preload.cjs`, Cài đặt)
 
-- `main.cjs`: model `gemini-live-duplex-1` thì các IPC `live:*` gọi dịch vụ Duplex. `live:send-text` trả lỗi "Live Duplex chỉ nghe giọng nói" (Q10). Con mắt bật hay tắt gọi `setScreenStreaming`.
-- `src/main.js`: ở Duplex bỏ qua cổng Live của 2.3e/2.3g (không chụp từng câu), báo con mắt cho tiến trình chính. Ô chat báo không gửi được khi đang Duplex.
-- Cài đặt:
-  - ô Model Live thêm "Gemini Live Duplex 1 (song công, nghe – xem – nói cùng lúc; gói miễn phí 5 phiên/ngày)";
-  - khi chọn: hiện "Giọng Duplex", "Mức suy nghĩ (low / medium / high)", "Nhịp gửi màn hình (1 khung/giây · 1 khung/2 giây)"; ẩn giọng lai và chọn giọng 3.8.
-- `configStore`: thêm `gemini-live-duplex-1` vào danh sách hợp lệ, `liveDuplexVoice`, `liveDuplexThinking` (mặc định `low`), `liveDuplexFrameMs` (1000 hoặc 2000, mặc định 1000).
-- `liveModelId` (đường cũ) vẫn không nhận Duplex. Đường chọn dịch vụ ở `main.cjs` mới nhận.
+- **Nút DUPLEX** trên thanh nổi, cạnh nút LIVE, cùng kiểu nút. Bấm là bật/tắt phiên Duplex. Đang bật LIVE mà bấm DUPLEX thì tắt LIVE trước (và ngược lại). Chú thích nút ghi "Live Duplex: vừa nghe vừa xem vừa nói (gói miễn phí 5 phiên/ngày)".
+- `src/main.js`: trạng thái Duplex riêng (`isDuplexActive`).
+  - Mic dùng `LiveAudioClient` chế độ Duplex (Task 5), nhép miệng, HUD phụ đề dùng chung đường Live.
+  - Bỏ qua cổng Live của 2.3e/2.3g (không chụp từng câu); con mắt bật/tắt thì báo tiến trình chính bật/tắt luồng hình.
+  - Ô chat báo "Live Duplex chỉ nghe giọng nói" và không gửi (Q10).
+- `preload.cjs` + `main.cjs`: IPC riêng `duplex:connect`, `duplex:disconnect`, `duplex:status`, `duplex:send-audio`, `duplex:screen`, `duplex:voices` (danh sách giọng tiếng Việt), sự kiện `duplex:event`. Chặn khi có khách như Live (`audienceState.liveConnectBlock`).
+- Cài đặt, mục Live Mode, **thẻ mới "Live Duplex"**:
+  - "Giọng Duplex": danh sách giọng tiếng Việt từ API, có nút tải lại và ô gõ tay;
+  - "Mức suy nghĩ" (low / medium / high);
+  - "Nhịp gửi màn hình" (1 khung/giây · 1 khung/2 giây);
+  - dòng ghi chú: gói miễn phí 5 phiên/ngày, chưa có công cụ.
+- `configStore`: `liveDuplexVoice` (mặc định `vi-vn-assistant-8`), `liveDuplexThinking` (mặc định `low`), `liveDuplexFrameMs` (1000 hoặc 2000, mặc định 1000), `liveDuplexTools` (mặc định `false`, chưa đưa lên Cài đặt).
+- Ô "Model Live" và `liveModelId` giữ nguyên, không có Duplex.
 - Test:
-  - chọn đúng dịch vụ theo model;
+  - nút DUPLEX và LIVE không bật cùng lúc;
   - câu gõ bị chặn với lời báo;
   - con mắt bật/tắt gọi đúng;
   - cấu hình mới lưu được;
-  - Cài đặt có lựa chọn Duplex;
+  - Cài đặt có thẻ Live Duplex, ô Model Live không có Duplex;
   - Live 3.8 / Live 1 không đổi (test cũ vẫn qua).
 
 ### Task 7: Thử thật trong app, rà soát, tài liệu
@@ -116,7 +125,7 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 ## File sẽ sửa
 
 - **Mới:** `electron/services/duplexProtocol.cjs`, `electron/services/liveDuplexService.cjs`, `scripts/probe-live-duplex.cjs`, test tương ứng.
-- **Sửa:** `electron/services/screenService.cjs`, `electron/services/configStore.cjs`, `electron/main.cjs`, `electron/preload.cjs`, `src/main.js`, `src/voice/liveAudioClient.js`, `settings.html`, `src/settings/settings.js`.
+- **Sửa:** `electron/services/screenService.cjs`, `electron/services/configStore.cjs`, `electron/main.cjs`, `electron/preload.cjs`, `index.html` (nút DUPLEX), `src/main.js`, `src/voice/liveAudioClient.js`, `settings.html`, `src/settings/settings.js`.
 - Có thể tách phần lưu lời thoại dùng chung từ `electron/services/liveService.cjs`.
 
 ## Rủi ro

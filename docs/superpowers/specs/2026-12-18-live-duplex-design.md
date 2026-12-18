@@ -19,7 +19,7 @@ Live hiện tại (3.8 Live, Live 1) chạy theo lượt:
 
 ## Mục tiêu
 
-1. **Lựa chọn trong Cài đặt:** ô "Model Live" có thêm **Gemini Live Duplex 1**. Chọn nó thì nút LIVE mở phiên song công. Các model khác giữ nguyên đường cũ.
+1. **Nút riêng** (anh chốt 18/12): thanh nổi có nút **DUPLEX** cạnh nút LIVE. Bấm là mở phiên song công, bấm lại là tắt. Nút LIVE và ô "Model Live" giữ nguyên. Hai nút không bật cùng lúc: bật cái này thì tắt cái kia.
 2. **Tiếng hai chiều liên tục:**
    - mic gửi liên tục, kể cả lúc im (gửi tiếng câm);
    - tiếng Lym phát ra ngay, hàng đợi nông nên anh chen vào thì Lym dừng nhanh.
@@ -27,7 +27,7 @@ Live hiện tại (3.8 Live, Live 1) chạy theo lượt:
 4. **Giữ những gì Live đang có:**
    - lời thoại lưu vào đoạn chat;
    - trí nhớ, tâm trạng, chấm câu;
-   - công cụ (nhạc, web, tin nhắn);
+   - công cụ (nhạc, web, tin nhắn): **chưa có ở bản đầu**, xem Q11;
    - thẻ hỗ trợ khi có dấu hiệu tự hại;
    - cửa sổ luồng xử lý;
    - nhép miệng nhân vật;
@@ -89,17 +89,17 @@ Live hiện tại (3.8 Live, Live 1) chạy theo lượt:
 
 | # | Quyết định | Lý do |
 |---|---|---|
-| Q1 | Dịch vụ mới `electron/services/liveDuplexService.cjs`, **cùng giao diện** với `liveService` (connect, disconnect, sendAudio, getStatus, configureCallbacks, cùng loại sự kiện phát ra giao diện). `main.cjs` chọn dịch vụ theo model | Giao diện, HUD, nhép miệng, lưu lời thoại dùng lại gần như nguyên |
+| Q1 | Dịch vụ mới `electron/services/liveDuplexService.cjs`, **cùng giao diện** với `liveService` (connect, disconnect, sendAudio, getStatus, configureCallbacks, cùng loại sự kiện phát ra giao diện). IPC riêng `duplex:*`; nút DUPLEX riêng trên thanh nổi | Giao diện, HUD, nhép miệng, lưu lời thoại dùng lại gần như nguyên |
 | Q2 | Giao thức thuần (tạo tham số phiên, đổi công cụ, đọc sự kiện, gom lời thoại thành lượt) tách ra `electron/services/duplexProtocol.cjs` | Test không cần mạng |
-| Q3 | Lịch sử 8 tin gần nhất đưa vào `system_instruction` (cách chắc chạy). Chỉ dùng `input_mode: "silent"` nếu Task 1 xác nhận được | Tránh phụ thuộc trường chưa rõ |
+| Q3 | Lịch sử 8 tin gần nhất nạp lúc tạo phiên bằng `input` dạng bước (`user_input` / `model_output`) + `input_mode: "silent"` | Task 1 đã xác nhận chạy (Lym nhớ "phở bò") |
 | Q4 | **Giữ tiếng liên tục ở tiến trình chính:** quá 200 ms không có gói mic thì tự gửi gói câm 100 ms. Giao diện tắt cổng VAD (`vadGateEnabled: false`) khi ở Duplex | Mic tắt, tạm dừng hay giao diện khựng vẫn không làm phiên đứng |
 | Q5 | **Gom lời thoại thành lượt để lưu:** chỉ dùng bản chốt (`final`). Lời của anh, rồi lời của Lym tới khi anh nói tiếp, gộp thành một cặp. Câu của anh dưới 3 từ mà Lym không đáp (câu đệm) thì không lưu riêng, nối vào lượt kế. Chấm câu (3.1 Flash Lite) chỉ chạy với câu của anh từ 4 từ, tối đa 1 lần mỗi 20 giây | Không rác lịch sử, không đốt hạn mức chat |
 | Q6 | **Hàng đợi phát nông:** giữ tối đa khoảng 300 ms tiếng chờ phát, dư thì dồn khoảng trống, không đệm sâu. Không cắt tiếng theo VAD của app | Theo hướng dẫn Google; model tự nhường |
 | Q7 | **Màn hình** (luồng hình là tuỳ chọn, tiếng mới bắt buộc): con mắt bật thì tiến trình chính chụp theo nhịp chỉnh được trong Cài đặt (1 khung/giây mặc định, hoặc 1 khung/2 giây), cạnh dài 1280 px, JPEG chất lượng 80, gửi `input.video.append`. Con mắt tắt hay Live tắt thì dừng ngay. Có khách thì dừng | "Ngồi cạnh xem cùng"; tắt mắt thì không tính tiền hình |
-| Q8 | **Giọng:** Cài đặt có ô "Giọng Duplex" (mặc định theo kết quả Task 1), ngôn ngữ `vi-VN`. Giọng lai bị ẩn khi chọn Duplex | Duplex dùng bộ giọng khác bộ Aoede/Puck |
-| Q9 | Suy nghĩ: mặc định `low` (nhanh), Cài đặt chọn được `low` / `medium` / `high` | `minimal` bị từ chối; `low` ít trễ nhất |
+| Q8 | **Giọng:** Cài đặt có thẻ "Live Duplex" với ô "Giọng Duplex": danh sách 40 giọng tiếng Việt lấy từ API (`GET /v1beta/voices?type=prebuilt`, lọc `vi-VN`), có ô gõ tay. Mặc định `vi-vn-assistant-8`, ngôn ngữ `vi-VN`. `speech_config` gửi dạng mảng `[{ voice, language }]` | Task 1: giọng này nghe tự nhiên; dạng phẳng bị từ chối |
+| Q9 | Suy nghĩ: mặc định `low` (nhanh), Cài đặt chọn được `low` / `medium` / `high` | `minimal` bị từ chối; `low` ít trễ nhất; `medium` không giúp gọi công cụ (Task 1) |
 | Q10 | **Câu gõ khi đang Duplex:** ô chat báo "Live Duplex chỉ nghe giọng nói" và không gửi | Duplex không nhận chữ; trả lời bằng chế độ thường sẽ chồng tiếng |
-| Q11 | **Công cụ:** dùng lại `liveToolSchemas` và cách chạy của `liveService`, đổi sang dạng `{ type: "function", name, description, parameters }`, trả `function_result`. Kết quả về muộn sau khi phiên đã đổi thì bỏ | Google: công cụ vẫn chạy khi anh chen ngang |
+| Q11 | **Công cụ: bản đầu không có.** Task 1 (3 phiên) cho thấy Duplex qua WebSocket không gọi công cụ lần nào: Lym bịa kết quả hoặc hứa "chờ em" rồi im. Không khai báo công cụ; `system_instruction` dặn Lym ở chế độ này chỉ trò chuyện, xem cùng, việc trên máy thì bảo anh dùng LIVE. Đường đổi công cụ (`toDuplexTools`) vẫn viết sẵn, có test, tắt bằng cờ, để bật khi Google sửa | Không để Lym hứa rồi im |
 | Q12 | **Lỗi hạn mức (429) hay gói miễn phí không mở được:** báo bằng lời dễ hiểu, gợi ý chuyển về Live 1. Không tự thử lại nhiều lần | Chỉ có 5 phiên/ngày |
 
 ## Anh đã chốt (18/12/2026)

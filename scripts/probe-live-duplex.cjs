@@ -26,6 +26,7 @@ const VOICE = arg('voice', 'vi-vn-assistant-8');
 const SECS = Number(arg('secs', 25)) || 25;
 // --speak <file.wav>: WAV PCM 16-bit mono (rate bất kỳ, chia hết cho 16000), phát như tiếng mic sau 6 giây.
 const SPEAK = arg('speak');
+const THINKING = arg('thinking', 'low');
 
 if (!OUT || OUT === true) {
   console.error('Thiếu --out <thư mục>');
@@ -88,7 +89,7 @@ function wavFromPcm24k(chunks) {
     store: false,
     system_instruction: instruction,
     generation_config: {
-      thinking_level: 'low',
+      thinking_level: THINKING,
       // SDK 3.7.0: speech_config là mảng [{ voice, language }] (hoặc { speakers: [...] }).
       speech_config: [{ voice: VOICE, language: 'vi-VN' }]
     }
@@ -112,7 +113,7 @@ function wavFromPcm24k(chunks) {
     params.input_mode = 'silent';
   }
 
-  const summary = { speak: Boolean(SPEAK), voice: VOICE, video: Boolean(VIDEO), tool: WITH_TOOL, history: WITH_HISTORY, steps: [] };
+  const summary = { thinking: THINKING, speak: Boolean(SPEAK), voice: VOICE, video: Boolean(VIDEO), tool: WITH_TOOL, history: WITH_HISTORY, steps: [] };
   const samples = {};
   const counts = {};
   const audio = [];

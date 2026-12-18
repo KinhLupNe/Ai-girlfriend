@@ -2,7 +2,7 @@
 
 Ngày 18/12/2026. Script: `scripts/probe-live-duplex.cjs`. SDK `@google/genai` 3.7.0, WebSocket ở Node, key gửi bằng header (không in, không ghi ra file).
 
-Đã dùng **3 phiên** (2 lần tạo phiên khác bị từ chối ngay vì sai tham số, không mở phiên).
+Đã dùng **4 phiên** (2 lần tạo phiên khác bị từ chối ngay vì sai tham số, không mở phiên). Phiên 4 anh cho thêm.
 
 ## Ba phiên đã chạy
 
@@ -10,6 +10,7 @@ Ngày 18/12/2026. Script: `scripts/probe-live-duplex.cjs`. SDK `@google/genai` 3
 |---|---|---|
 | 1 | Tiếng câm liên tục + ảnh thử (chữ "MÃ SỐ 4729", hình tròn đỏ, dòng "Bài viết: Cách nấu phở bò ngon") 1 khung/giây | Tiếng đầu sau **3,9 s**. Lym chào rồi tả đúng cả ba thứ trên ảnh, bằng tiếng Việt |
 | 2 | Không hình, công cụ giả `xem_gio`, lịch sử im lặng | Lym chào, nói "để em xem mấy giờ rồi nha", **không gọi công cụ**. Không có hình vẫn chạy bình thường |
+| 4 | Như phiên 3, `thinking_level: medium` | Lym nói "Chờ em một xíu nha…" rồi **im tới hết phiên** (25 s). Vẫn không có lệnh gọi công cụ nào tới app |
 | 3 | Như phiên 2, thêm câu hỏi thật bằng giọng (VieNeu đọc "Em ơi, bây giờ là mấy giờ rồi? Với lại em có nhớ anh thích ăn món gì không?", gửi như mic) | Google ghi đúng từng chữ câu hỏi. Lym **nhớ "phở bò" từ lịch sử im lặng**. Lym **không gọi công cụ, tự bịa giờ** ("bốn giờ mười tám phút chiều", giờ thật 14:31) |
 
 ## Đã chắc
@@ -68,7 +69,7 @@ Giọng `fola` (tài liệu ghi mặc định) không có trong danh sách. Có 
 
 ## Chưa chắc
 
-- **Gọi công cụ:** trong 2 phiên có công cụ, model không gọi lần nào, và không có sự kiện `function_call` hay `step.start` kiểu `function_call` nào. Có thể do `thinking_level: low` (model nền chạy công cụ có thể cần `medium`, là mức mặc định), hoặc do cách khai báo. Cần **1 phiên nữa** với `medium` để biết.
+- **Gọi công cụ: hiện không dùng được qua WebSocket.** Ba phiên có công cụ (`low` hai lần, `medium` một lần), không lần nào có `function_call` hay `step.start` kiểu `function_call`. Ở `low` Lym bịa kết quả; ở `medium` Lym hứa "chờ em" rồi im. Chưa rõ do Google (giao thức đánh dấu thử nghiệm) hay do cách khai báo; tài liệu không nói thêm.
 - Nối lại (`interaction.requires_reconnection`): chưa gặp trong phiên ngắn.
 - Lỗi 429 trông thế nào.
 
@@ -76,5 +77,5 @@ Giọng `fola` (tài liệu ghi mặc định) không có trong danh sách. Có 
 
 - **Q3 đổi:** lịch sử 8 tin gần nhất nạp bằng `input` dạng bước + `input_mode: "silent"` (đã chạy), không nhét vào `system_instruction`.
 - **Q8 chốt:** giọng mặc định `vi-vn-assistant-8`, ngôn ngữ `vi-VN`. Cài đặt có danh sách 40 giọng tiếng Việt lấy từ API.
-- **Q9:** chờ phiên đo công cụ. Nếu công cụ chỉ chạy ở `medium` thì mặc định `medium`, chấp nhận chậm hơn một chút.
-- **Công cụ (Q11):** chưa chắc chạy được. Nếu phiên đo tiếp vẫn không gọi, thì bản đầu Duplex **không có công cụ** (nhạc, web, tin nhắn), báo anh trước.
+- **Q9:** mặc định `low` (nhanh; `medium` không giúp gọi công cụ).
+- **Công cụ (Q11):** bản đầu Duplex **không khai báo công cụ** (nhạc, web, tin nhắn), và dặn Lym trong `system_instruction` rằng ở chế độ này em chỉ trò chuyện và xem cùng, việc trên máy thì anh dùng Live hay chế độ thường. Khai báo công cụ mà không gọi được thì Lym hứa rồi im. Khi Google sửa, thêm lại sau.
