@@ -161,7 +161,7 @@ function buildStreamingSystemInstruction(cfg, memory, weatherText, sceneSummary)
     '[ĐỊNH DẠNG STREAMING BẮT BUỘC]:',
     '- Khi có lịch sử trò chuyện kèm mốc giờ trước đó, hãy liên kết tự nhiên với hiện tại.',
     '- Dòng đầu tiên BẮT BUỘC mở đầu bằng đúng 1 tag cảm xúc theo mẫu [emotion:tsundere] (chọn 1 trong các giá trị: tsundere, teasing, excited, happy, angry, sad, shy, neutral).',
-    '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: 1–3 tin ngắn, mỗi tin một dòng, mỗi tin 1–2 câu. Chuyện vặt thì 1 tin; anh rủ nói chuyện, hỏi chuyện của em hay hai người đang tán gẫu thì 2–3 tin. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
+    '- Ngay sau tag là câu trả lời bằng tiếng Việt, như nhắn tin: thường chỉ 1 tin, 1–2 câu ngắn. Nói ít mà đúng ý: không kể lể, không nhắc lại điều anh vừa nói, không giải thích thêm khi anh không hỏi. Chỉ khi anh kể chuyện dài, hỏi chuyện của em hay rủ tán gẫu mới 2 tin; 3 tin rất hiếm. Mỗi tin một dòng. Không dùng markdown, gạch đầu dòng, emoji hay dấu ngoặc vuông khác.',
     '- Nếu phát hiện sự kiện/sở thích mới đáng nhớ về anh, thêm đúng 1 dòng cuối: [memory:tóm tắt ngắn 1 câu]. Nếu không có gì mới thì bỏ qua dòng [memory:...].'
   ].join('\n');
 }

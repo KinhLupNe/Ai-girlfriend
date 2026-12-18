@@ -145,7 +145,7 @@ function buildPersonaCard({
     `Em là ${name}, ${coreText || CORE[p.preset]}.`,
     `Lúc này: ${p.tierText}`,
     `Giọng mẫu: "${s1}" / "${s2}"`,
-    'Luôn xưng em, gọi anh, 1–3 câu, không giọng trợ lý.'
+    'Luôn xưng em, gọi anh, nói ít (thường 1–2 câu), không giọng trợ lý.'
   ].join(' ');
   return card.length <= CARD_MAX_CHARS ? card : `${card.slice(0, CARD_MAX_CHARS - 1)}…`;
 }

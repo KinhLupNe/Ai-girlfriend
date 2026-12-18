@@ -34,3 +34,14 @@ test('bổ sung 3: nhịp lượt mới: phản ứng → chuyện của em → 
   assert.match(r, /chào tạm biệt/);
   assert.match(r, /không giả vờ/i);
 });
+
+// 18/12/2026 (anh muốn Lym nói ít lại): thường 1 tin 1–2 câu; nhịp lượt không ép đủ 3 phần.
+test('nói ít: prompt chat dặn thường chỉ 1 tin; prompt mẫu (cả bản đã lưu kiểu "1–3 tin") cũng ngắn lại', () => {
+  const chat = assembleChatContext({ cfg: { personality: 'sweet' }, memory: {}, nowInfo: { time: '15:00', date: '2026-12-09' } });
+  assert.match(chat.systemInstruction, /thường chỉ 1 tin/);
+  assert.doesNotMatch(chat.systemInstruction, /1–3 tin ngắn/);
+  assert.match(personaCore.TURN_RHYTHM, /thường chỉ cần phản ứng/);
+  const saved = 'Bạn là Lym.\nTrả lời ngắn gọn như nhắn tin: 1–3 tin, mỗi tin một dòng, tiếng Việt tự nhiên để giọng đọc TTS nghe mượt. Khác.';
+  assert.match(configStore.modernizePrompt(saved), /thường 1 tin/);
+  for (const p of Object.values(configStore.PERSONALITY_PROMPTS)) assert.doesNotMatch(p, /1–3 tin/);
+});
