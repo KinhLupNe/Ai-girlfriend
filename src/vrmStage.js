@@ -74,6 +74,8 @@ export class VrmStage {
     // 2.3k: clip động tác đã dựng cho model hiện tại, và cờ tắt đầu quay theo chuột.
     this._motionClips = new Map();
     this.motionLookOff = false;
+    // Đầu chuyển mượt giữa "theo chuột" và "không theo" (rà soát 2.3k: không giật đầu).
+    this._lookShareFactor = 1;
 
     this.modelPivot = new THREE.Group();
     this.modelPivot.rotation.order = 'YXZ';
@@ -173,6 +175,7 @@ export class VrmStage {
       this._activeFinishHandler = null;
       this._motionClips = new Map();
       this.motionLookOff = false;
+      this.onMotionEnd?.();
       if (this._zoomBeforeShrink !== undefined) {
         this.transform = { ...this.transform, zoom: this._zoomBeforeShrink };
         this._zoomBeforeShrink = undefined;
@@ -212,6 +215,7 @@ export class VrmStage {
 
     let clip = opts.key ? this._motionClips.get(opts.key) : null;
     if (!clip) {
+      if (!uint8OrArrayBuffer) throw new Error('Thiếu dữ liệu động tác.');
       const blob = new Blob([uint8OrArrayBuffer], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       try {
@@ -221,6 +225,7 @@ export class VrmStage {
           throw new Error('File .vrma không chứa hoạt họa hợp lệ.');
         }
         clip = createVRMAnimationClip(vrmAnimations[0], vrm);
+        this._reanchorHips(clip, vrm);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -231,6 +236,10 @@ export class VrmStage {
 
     const mixer = this.mixer;
     const prev = this.activeAction;
+    // Rà soát 2.3k: đúng động tác này đang chạy thì để nó chạy tiếp, không giật về khung đầu.
+    if (prev && prev === mixer.existingAction(clip) && prev.isRunning()) return 0;
+    // Động tác cũ bị thay giữa chừng: báo đã dừng (bên điều khiển đặt lại khoá cho động tác mới).
+    if (prev && prev.isRunning()) this.onMotionEnd?.();
     if (this._activeFinishHandler) mixer.removeEventListener('finished', this._activeFinishHandler);
     const action = mixer.clipAction(clip);
     this.activeAction = action;
@@ -260,6 +269,7 @@ export class VrmStage {
       this.activeAction = null;
       this.motionLookOff = false;
       this._applyShrink(1);
+      this.onMotionEnd?.();
       // Hoạt họa đứng chờ tới trễ (lúc mở app) thì giờ mới bắt đầu.
       if (!this.idleAction && this.idleVrmAnimation) this._startIdle(0);
       if (this.idleAction) {
@@ -275,6 +285,10 @@ export class VrmStage {
     mixer.addEventListener('finished', onFinish);
     action.play();
     return clip.duration * repeat;
+  }
+
+  hasMotionClip(key) {
+    return Boolean(key && this._motionClips.has(key));
   }
 
   get isPlayingMotion() {
@@ -320,20 +334,23 @@ export class VrmStage {
     }
   }
 
+  // Neo hông của clip vào tư thế gốc của model (như AIRI): khung đầu trùng hông model.
+  _reanchorHips(clip, vrm) {
+    const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
+    const restPos = vrm.humanoid?.normalizedRestPose?.hips?.position;
+    if (!hips || !Array.isArray(restPos)) return;
+    const track = clip.tracks.find((t) => t.name === `${hips.name}.position`);
+    if (!track) return;
+    const rest = { x: restPos[0], y: restPos[1], z: restPos[2] };
+    track.values = Float32Array.from(reanchorPositionValues(track.values, rest));
+  }
+
   _startIdle(fadeSeconds = 0) {
     const vrm = this.currentVrm;
     if (!this.idleVrmAnimation || !vrm || !this.mixer) return false;
     const clip = createVRMAnimationClip(this.idleVrmAnimation, vrm);
     // Neo hông của clip vào hông model, tránh nhân vật bị nhấc lên hay lún xuống (như AIRI).
-    const hips = vrm.humanoid?.getNormalizedBoneNode('hips');
-    const restPos = vrm.humanoid?.normalizedRestPose?.hips?.position;
-    if (hips && Array.isArray(restPos)) {
-      const track = clip.tracks.find((t) => t.name === `${hips.name}.position`);
-      if (track) {
-        const rest = { x: restPos[0], y: restPos[1], z: restPos[2] };
-        track.values = Float32Array.from(reanchorPositionValues(track.values, rest));
-      }
-    }
+    this._reanchorHips(clip, vrm);
     const action = this.mixer.clipAction(clip);
     action.setLoop(THREE.LoopRepeat, Infinity);
     action.reset();
@@ -513,7 +530,7 @@ export class VrmStage {
 
   // Cử chỉ đầu và phần quay đầu theo hướng nhìn, chia cho cổ 40%, đầu 60%.
   _applyHeadLayer() {
-    const lookShare = this.motionLookOff ? 0 : HEAD_SHARE;
+    const lookShare = HEAD_SHARE * this._lookShareFactor;
     let x = this.look.pitch * lookShare;
     let y = this.look.yaw * lookShare;
     let z = 0;
@@ -604,6 +621,7 @@ export class VrmStage {
       } else {
         this._headBase = null;
       }
+      this._lookShareFactor += ((this.motionLookOff ? 0 : 1) - this._lookShareFactor) * (1 - Math.exp(-5 * dt));
       this._applyHeadLayer();
       this._updateExpressions(dt);
       this.currentVrm.update(dt);

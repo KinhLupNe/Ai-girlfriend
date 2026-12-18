@@ -111,3 +111,29 @@ test('Live: tên ô hợp lệ cho công cụ vrm_action', async () => {
   assert.ok(!m.LIVE_MOTION_SLOTS.includes('dung_cho_phu'));
   assert.ok(!m.LIVE_MOTION_SLOTS.includes('chao'));
 });
+
+test('rà soát: luật từ khoá chỉ bắt câu anh bảo Lym làm, không bắt câu kể chuyện', async () => {
+  const m = await load();
+  for (const t of [
+    'sáng nay anh tập thể dục rồi',
+    'con mèo nhảy đi đâu rồi',
+    'nó nhảy điên lên',
+    'bạn anh nhảy thử bài mới',
+    'vốn xoay vòng chậm quá',
+    'anh khoe đồ với tụi bạn',
+    'hôm qua nó quỳ xuống xin lỗi'
+  ]) {
+    assert.equal(m.matchPerformRequest(t), null, t);
+  }
+  assert.equal(m.matchPerformRequest('nhảy đi em'), 'nhay');
+  assert.equal(m.matchPerformRequest('em xoay một vòng đi'), 'xoay');
+  assert.equal(m.matchPerformRequest('em quỳ xuống xin lỗi đi'), 'xin_loi');
+});
+
+test('rà soát: Decision đã trả lời "none" thì không dùng luật từ khoá', async () => {
+  const m = await load();
+  assert.equal(m.resolvePerform('none', 'nhảy cho anh xem đi'), null);
+  assert.equal(m.resolvePerform('xoay', 'nhảy cho anh xem đi'), 'xoay');
+  assert.equal(m.resolvePerform(null, 'nhảy cho anh xem đi'), 'nhay');
+  assert.equal(m.resolvePerform(undefined, 'chào em'), null);
+});

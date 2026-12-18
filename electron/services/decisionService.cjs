@@ -63,8 +63,8 @@ function parsePerformDecision(answers) {
   const a = answers && answers.perform;
   if (!a) return null;
   const choice = String(a.choice || 'none');
-  if (choice === 'none' || !PERFORM_QUESTION.criteria[choice]) return null;
-  if (Number(a.confidence) < PERFORM_MIN_CONFIDENCE) return null;
+  if (choice === 'none' || !Object.hasOwn(PERFORM_QUESTION.criteria, choice)) return null;
+  if (!(Number(a.confidence) >= PERFORM_MIN_CONFIDENCE)) return null;
   return choice;
 }
 
@@ -153,7 +153,8 @@ async function decideAction({ cfg = {}, history = [], userText = '', askScreen =
     const action = askAction ? parseActionDecision(json?.answers) : null;
     const screen = askScreen ? parseScreenDecision(json?.answers) : null;
     if (!action && !screen) return null;
-    const perform = withPerform ? parsePerformDecision(json?.answers) : null;
+    // 'none': Decision đã trả lời là không bảo; null: không có câu trả lời (dùng luật dự phòng).
+    const perform = withPerform && json?.answers?.perform ? parsePerformDecision(json.answers) || 'none' : null;
     return { ...(action || {}), actionAsked: Boolean(action), screen, perform, ms: Date.now() - t0 };
   } catch {
     return null;

@@ -95,19 +95,36 @@ export function choosePerform({ slot, guest = false, state, available = () => tr
 }
 
 // Luật dự phòng khi không hỏi được Decision: anh bảo rõ Lym làm động tác.
+// Rà soát 2.3k: phải có đuôi mệnh lệnh (đi, nào, cho anh xem…) đứng trọn chữ, và câu phải
+// nhắm vào Lym (có "em", bắt đầu bằng chính động tác, hoặc có "cho anh"), để câu kể chuyện
+// như "con mèo nhảy đi đâu rồi", "sáng nay anh tập thể dục rồi" không bị bắt.
+const END = '(?=$|[\\s,.!?])';
 const PERFORM_RULES = [
-  ['nhay', /(nhảy|múa)\s*(đi|nào|cho anh|cho em|một bài|1 bài|xem|thử|coi)/],
-  ['xoay', /xoay\s*(một|1)?\s*vòng/],
-  ['khoe_do', /(cho anh xem|khoe)\s*(bộ\s*)?(đồ|quần áo|váy|trang phục)/],
-  ['tap', /tập\s*thể\s*dục/],
-  ['xin_loi', /quỳ\s*(xuống|lạy)/]
+  ['nhay', new RegExp(`(nhảy|múa)\\s*(một bài|1 bài)?\\s*(đi|nào|cho anh xem|cho anh coi|xem nào)${END}`)],
+  ['xoay', new RegExp(`xoay\\s*(một|1)\\s*vòng\\s*(đi|nào|cho anh xem|cho anh coi)${END}`)],
+  ['khoe_do', new RegExp(`(cho anh xem|khoe cho anh|khoe anh)\\s*(bộ\\s*)?(đồ|quần áo|váy|trang phục)`)],
+  ['tap', new RegExp(`tập\\s*thể\\s*dục\\s*(với anh|cùng anh|đi|nào)${END}`)],
+  ['xin_loi', new RegExp(`quỳ\\s*(xuống|lạy)(\\s*xin lỗi)?\\s*(đi|nào)${END}`)]
 ];
+const VERBS = /^(em\s+)?(nhảy|múa|xoay|tập|quỳ|khoe|cho anh)/;
+
+function addressesLym(t) {
+  return /(^|\s)em(\s|$|[,.!?])/.test(t) || VERBS.test(t) || t.includes('cho anh');
+}
 
 export function matchPerformRequest(text) {
-  const t = String(text || '').normalize('NFC').toLowerCase();
-  if (!t.trim()) return null;
+  const t = String(text || '').normalize('NFC').toLowerCase().trim();
+  if (!t || !addressesLym(t)) return null;
   for (const [slot, re] of PERFORM_RULES) if (re.test(t)) return slot;
   return null;
+}
+
+// Lời anh bảo biểu diễn: Decision trả lời rồi thì theo Decision ('none' là không bảo);
+// Decision không trả lời (tắt, lỗi, chậm) thì mới dùng luật từ khoá.
+export function resolvePerform(decisionPerform, userText) {
+  if (decisionPerform === 'none') return null;
+  if (decisionPerform && SLOTS[decisionPerform]?.group === 'C') return decisionPerform;
+  return matchPerformRequest(userText);
 }
 
 export function shouldIdleVariant({ now = Date.now(), state, busy = false } = {}) {

@@ -1545,7 +1545,7 @@ api.onVrmToolAction?.((action = {}) => {
 
 // 2.3k: Cài đặt bấm "Xem thử" một ô động tác.
 api.onMotionPlay?.(({ slot } = {}) => {
-  motionDirector.play(String(slot || '')).catch(() => {});
+  motionDirector.preview(String(slot || '')).catch(() => {});
 });
 
 // Boot

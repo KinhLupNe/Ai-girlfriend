@@ -295,6 +295,7 @@ const TAB_ALIASES = { providers: 'models', voice: 'speech' };
 
 // ---- 2.3k: ô động tác (Cài đặt → Nhân vật → Động tác) ----
 let motionSlotsDraft = {};
+let motionSlotsSaved = {};
 
 function motionFileName(p) {
   return String(p || '').split(/[\\/]/).pop();
@@ -356,6 +357,11 @@ function renderMotionSlots() {
         preview.textContent = 'Xem thử';
         preview.title = custom ? 'Lưu trước rồi mới xem thử được file vừa chọn' : '';
         preview.addEventListener('click', async () => {
+          // Rà soát 2.3k: cửa sổ nhân vật đọc file đã lưu, nên file vừa chọn phải Lưu trước.
+          if ((motionSlotsDraft[id] || '') !== (motionSlotsSaved[id] || '')) {
+            setStatus($('motion-slot-status'), false, 'Bấm Lưu trước rồi mới xem thử được file vừa chọn.');
+            return;
+          }
           const res = await api.previewMotion?.({ slot: id });
           setStatus($('motion-slot-status'), res?.ok !== false, res?.ok === false ? res.error || 'Không xem thử được' : `Đang cho Lym làm: ${def.label}`);
         });
@@ -738,6 +744,7 @@ function populateForm(cfg) {
   $('cfg-tools-enabled').checked = config.toolsEnabled !== false;
   $('cfg-tools-vrm-enabled').checked = config.toolsVrmEnabled !== false;
   motionSlotsDraft = { ...(config.motionSlots || {}) };
+  motionSlotsSaved = { ...motionSlotsDraft };
   renderMotionSlots();
   $('cfg-tools-reply-mode').value = config.toolsReplyMode || 'normal';
   $('cfg-tools-max-rounds').value = config.toolsMaxRounds ?? 6;

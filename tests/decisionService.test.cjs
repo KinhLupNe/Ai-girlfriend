@@ -144,3 +144,14 @@ test('2.3k: đọc lựa chọn biểu diễn: none, lạ hay không chắc thì
   assert.equal(ds.parsePerformDecision({ perform: { choice: 'nhay', confidence: 0.4 } }), null);
   assert.equal(ds.parsePerformDecision(null), null);
 });
+
+test('rà soát 2.3k: Decision trả "none" thì báo none (khác với không trả lời); thiếu độ tin cậy thì không nhận', async () => {
+  const cfg = { llmApiKey: 'k-test', llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' };
+  const mk = (perform) => async () => ({ ok: true, status: 200, json: async () => ({ answers: { ...answers(0.05, 'none'), ...(perform ? { perform } : {}) } }) });
+  const none = await ds.decideAction({ cfg, history: [], userText: 'con mèo nhảy đi đâu rồi', askPerform: true, fetchImpl: mk({ choice: 'none', confidence: 0.9 }) });
+  assert.equal(none.perform, 'none');
+  const missing = await ds.decideAction({ cfg, history: [], userText: 'chào em', askPerform: true, fetchImpl: mk(null) });
+  assert.equal(missing.perform, null);
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'nhay' } }), null);
+  assert.equal(ds.parsePerformDecision({ perform: { choice: 'toString', confidence: 0.9 } }), null);
+});

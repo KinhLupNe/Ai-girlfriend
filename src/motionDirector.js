@@ -4,49 +4,62 @@
 import {
   SLOTS,
   REACTION_GAP_MS,
+  SLOT_REPEAT_MS,
   slotSource,
   createDirectorState,
   markPlayed,
   chooseReaction,
   choosePerform,
-  matchPerformRequest,
+  resolvePerform,
   shouldIdleVariant
 } from './motionLibrary.js';
 
 export function createMotionDirector({ api, stage, getConfig, isBusy = () => false, now = () => Date.now() }) {
   const state = createDirectorState();
   state.lastActivityAt = now();
+  state.loading = false;
+  // Động tác dừng (xong, bị thay, đổi model): hết khoá "đang biểu diễn" (rà soát 2.3k).
+  stage.onMotionEnd = () => {
+    state.performingUntil = 0;
+  };
   const slotsOf = () => (getConfig() || {}).motionSlots || {};
   const available = (slot) => Boolean(slotSource(slot, slotsOf(), 0));
   // Công tắc "Nhân vật tự đổi biểu cảm / cử chỉ" (Công cụ) tắt luôn động tác tự phát.
   const enabled = () => (getConfig() || {}).toolsVrmEnabled !== false;
 
+  // Không đọc được thì coi như có khách (an toàn: không biểu diễn), giống phía main.
   async function guestListening() {
     try {
-      const a = await api.audienceGet?.();
+      if (!api.audienceGet) return false;
+      const a = await api.audienceGet();
       return Boolean(a && a.mode && a.mode !== 'solo');
     } catch {
-      return false;
+      return true;
     }
   }
 
-  async function play(slot) {
+  // preview: nút "Xem thử" trong Cài đặt, không tính vào luật thưa.
+  async function play(slot, { preview = false } = {}) {
     const src = slotSource(slot, slotsOf());
-    if (!src || !stage.currentVrm) return false;
+    if (!src || !stage.currentVrm || state.loading) return false;
+    const key = src.path || src.builtin;
+    state.loading = true;
     try {
-      const bytes = await api.readMotion(src.path ? { slot, path: src.path } : { slot, builtin: src.builtin });
+      // Clip đã dựng cho model này thì khỏi đọc lại file (bài nhảy vài MB).
+      const bytes = stage.hasMotionClip?.(key)
+        ? null
+        : await api.readMotion(src.path ? { slot, path: src.path } : { slot, builtin: src.builtin });
       const def = SLOTS[slot] || {};
-      const seconds = await stage.playMotion(bytes, {
-        key: src.path || src.builtin,
-        repeat: src.repeat,
-        fadeOut: def.fadeOut,
-        shrink: def.shrink
-      });
-      markPlayed(state, slot, now(), seconds * 1000);
-      return true;
+      const seconds = await stage.playMotion(bytes, { key, repeat: src.repeat, fadeOut: def.fadeOut, shrink: def.shrink });
+      if (!preview) markPlayed(state, slot, now(), seconds * 1000);
+      return seconds > 0;
     } catch (err) {
+      // Rà soát 2.3k: file hỏng hay bị xoá thì vẫn tính là đã thử, để không thử lại mỗi 15 giây.
+      if (!preview) markPlayed(state, slot, now(), 0);
       api.recordError?.({ module: 'vrm', message: `Không chạy được động tác ${slot}: ${err.message}` });
       return false;
+    } finally {
+      state.loading = false;
     }
   }
 
@@ -55,7 +68,7 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     state.lastActivityAt = now();
     if (!enabled()) return false;
     const guest = await guestListening();
-    const wanted = perform || matchPerformRequest(userText);
+    const wanted = resolvePerform(perform, userText);
     const performSlot = choosePerform({ slot: wanted, guest, state, available });
     if (performSlot) return play(performSlot);
     const slot = chooseReaction({ emotion, situationIds, isGreeting, guest, now: now(), state, available });
@@ -73,6 +86,7 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     }
     if (SLOTS[slot].group !== 'B' || now() < state.performingUntil) return false;
     if (now() - state.lastAt < REACTION_GAP_MS) return false;
+    if (now() - (state.lastBySlot[slot] ?? -Infinity) < SLOT_REPEAT_MS) return false;
     return play(slot);
   }
 
@@ -87,5 +101,6 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
     return true;
   }
 
-  return { onTurn, onLiveMotion, noteActivity, tickIdle, play, state };
+  const preview = (slot) => play(slot, { preview: true });
+  return { onTurn, onLiveMotion, noteActivity, tickIdle, play, preview, state };
 }
