@@ -43,9 +43,6 @@ const personaExpression = require('./services/personaExpression.cjs');
 const telemetry = require('./services/telemetry.cjs');
 const usageTracker = require('./services/usageTracker.cjs');
 const ttsService = require('./services/ttsService.cjs');
-const vieneuService = require('./services/vieneuService.cjs');
-const vieneuVoices = require('./services/vieneuVoices.cjs');
-const vieneuVoiceStore = vieneuVoices.createVoiceStore({ dir: path.join(DATA_DIR, 'vieneu-voices') });
 const sttService = require('./services/sttService.cjs');
 const screenService = require('./services/screenService.cjs');
 const llmService = require('./services/llmService.cjs');
@@ -363,6 +360,8 @@ function hudToast(text, ms = 9000) {
   if (hudWindow && !hudWindow.isDestroyed()) hudWindow.webContents.send('hud:event', { type: 'toast', text, ms });
 }
 
+const ttsErrorGate = ttsService.createTtsErrorGate();
+
 function notifyFallback(moduleName, res) {
   if (!res?.usedFallback) return;
   broadcastToWindows('ops:notice', {
@@ -403,8 +402,7 @@ function loadRuntimeTtsConfig() {
     minimaxVoiceName: activeChar.minimaxVoiceName || cfg.minimaxVoiceName,
     minimaxSpeed: activeChar.minimaxSpeed ?? cfg.minimaxSpeed,
     fishVoiceId: activeChar.fishVoiceId || cfg.fishVoiceId,
-    fishVoiceName: activeChar.fishVoiceName || cfg.fishVoiceName,
-    vieneuVoice: activeChar.vieneuVoice || cfg.vieneuVoice
+    fishVoiceName: activeChar.fishVoiceName || cfg.fishVoiceName
   };
 }
 
@@ -2331,7 +2329,7 @@ function registerIpcHandlers() {
     const voiceTrace = resolveVoiceTrace(payload.turnId);
     if (voiceTrace && !turnTraces.get(voiceTrace)?.stages?.voice) turnTraces.stage(voiceTrace, 'voice', { state: 'running' });
     // Live không tự viết chỉ đạo giọng: mỗi câu gắn một thẻ theo tâm trạng của Lym lúc đọc
-    // (chỉ Fish dùng; MiniMax/VieNeu tự bỏ thẻ). 11/12/2026.
+    // (chỉ Fish dùng; MiniMax tự bỏ thẻ). 11/12/2026.
     let ttsText = payload.text;
     if (String(payload.turnId || '').startsWith('live-')) {
       try {
@@ -2371,6 +2369,9 @@ function registerIpcHandlers() {
     }
     if (!res.ok && !res.aborted) {
       telemetry.recordError({ module: 'tts', message: res.error });
+      // 18/12 (anh chốt): bỏ VieNeu, nên Fish và MiniMax cùng không đọc được thì báo
+      // thẳng lên màn hình (tối đa một lần mỗi 20 giây), không im lặng.
+      if (ttsErrorGate()) hudToast(`Lym không có giọng: ${String(res.error || 'lỗi').slice(0, 160)}`, 10000);
     }
     notifyFallback('tts', res);
     return res;
@@ -2385,51 +2386,6 @@ function registerIpcHandlers() {
       telemetry.recordError({ module: 'tts', message: err.message });
       return { ok: false, error: err.message };
     }
-  });
-
-  // Clone giọng VieNeu (09/12/2026): anh thả file ghi âm, đặt tên; clone thử ngay,
-  // được mới lưu vào data/vieneu-voices/.
-  ipcMain.handle('vieneu-voices:list', () => {
-    return { ok: true, voices: vieneuVoiceStore.list().map((v) => ({ name: v.name, createdAt: v.createdAt })) };
-  });
-
-  ipcMain.handle('vieneu-voices:add', async (_event, payload = {}) => {
-    const existingNames = vieneuVoiceStore.list().map((v) => v.name);
-    const check = vieneuVoices.validateVoiceName(payload.name, { existingNames, overwrite: Boolean(payload.overwrite) });
-    if (!check.ok) return { ok: false, code: check.code, name: check.name, error: check.error };
-    let wav;
-    try {
-      wav = Buffer.from(String(payload.wavBase64 || ''), 'base64');
-    } catch {
-      wav = null;
-    }
-    if (!vieneuVoices.isWavBuffer(wav)) {
-      return { ok: false, code: 'bad_audio', error: 'File ghi âm không đọc được (hoặc lớn quá 10 MB).' };
-    }
-    const pending = vieneuVoiceStore.writePending(wav);
-    const res = await vieneuService.addVoice(loadEffectiveConfig(), check.name, pending);
-    if (!res.ok) {
-      vieneuVoiceStore.discard(pending);
-      telemetry.recordEvent('tts', `Clone giọng VieNeu hỏng: ${res.error}`, 'warn');
-      return { ok: false, code: 'clone_failed', error: vieneuVoices.friendlyCloneError(res.error) };
-    }
-    vieneuVoiceStore.commit(check.name, pending);
-    telemetry.recordEvent('tts', `Đã clone giọng VieNeu "${check.name}"`, 'info');
-    return { ok: true, name: check.name };
-  });
-
-  ipcMain.handle('vieneu-voices:remove', async (_event, payload = {}) => {
-    const name = String(payload.name || '');
-    if (!vieneuVoiceStore.remove(name)) return { ok: false, error: 'Không thấy giọng này.' };
-    // Server đang chạy thì gỡ luôn; chưa bật thì lần bật sau tự không nạp nữa.
-    vieneuService.removeVoice(loadEffectiveConfig(), name).catch(() => {});
-    // Đang dùng giọng vừa xoá thì về Trúc Ly.
-    const cfg = loadConfig();
-    if (cfg.vieneuVoice === name) {
-      cfg.vieneuVoice = vieneuService.DEFAULT_VOICE;
-      broadcastToWindows('config:updated', saveConfigFile(cfg));
-    }
-    return { ok: true };
   });
 
   ipcMain.handle('tts:fetch-minimax-voices', (_event, payload = {}) => {
@@ -2700,7 +2656,6 @@ function registerIpcHandlers() {
       ttsAutoFallback: cfg.ttsAutoFallback,
       ttsNormalizeEnabled: cfg.ttsNormalizeEnabled,
       minimaxModel: cfg.minimaxModel,
-      vieneuVoice: cfg.vieneuVoice,
       visionMode: cfg.visionMode,
       visionIntervalSec: cfg.visionIntervalSec,
       visionDiffThreshold: cfg.visionDiffThreshold,
@@ -3156,10 +3111,6 @@ if (!gotLock) {
     registerIpcHandlers();
     createWindow();
     startAudienceIdleTimer();
-    // 2.1c: nạp sẵn giọng VieNeu (khoảng 20 giây) để câu đầu của Lym không phải chờ.
-    if (bootCfg.ttsEnabled !== false && (bootCfg.ttsProvider === 'vieneu' || bootCfg.ttsAutoFallback)) {
-      vieneuService.warmUp(bootCfg);
-    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -3172,7 +3123,6 @@ if (!gotLock) {
 app.on('before-quit', () => {
   disconnectAnyLive({ silent: true });
   operaBridgeService.stopBridge();
-  vieneuService.stop();
   // 2.3f: memory jobs still waiting for her voice start now (review finding 5).
   turnJobs.flushAll();
   // Keep today's request counts and cooldowns for the next launch.

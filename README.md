@@ -12,7 +12,7 @@ Bạn gái ảo 3D chạy trên desktop Windows. Nhân vật VRM tên **Lym** n�
 |---|---|
 | **Trò chuyện** | Chat bằng chữ hoặc giọng nói. Lym trả lời từng câu ngay khi model viết ra (streaming), nhép miệng theo giọng. Anh nói chen thì Lym dừng ngay. |
 | **Live Mode** | Gọi trực tiếp với Gemini Live: rất nhanh, ngắt lời tự nhiên. Có thể cho app đọc lại bằng giọng Fish hoặc MiniMax. |
-| **Giọng đọc** | Thứ tự dự phòng: **Fish Audio** → **MiniMax** → **VieNeu-TTS** (chạy trên máy, giọng Trúc Ly). Fish nhận chỉ đạo cách đọc như `[thở dài khẽ]`, `<whisper>…</whisper>`. Clone giọng VieNeu ngay trong Cài đặt. |
+| **Giọng đọc** | **Fish Audio** và **MiniMax** đỡ nhau; cả hai cùng lỗi thì app báo lỗi trên màn hình. Fish nhận chỉ đạo cách đọc như `[thở dài khẽ]`, `<whisper>…</whisper>`. |
 | **Nghe** | STT qua Groq Whisper hoặc Gemini, VAD Silero tự nhận lúc người dùng nói, hoặc giữ phím để nói. |
 | **Bộ não** | Trí nhớ 4 tầng (gần đây, tóm tắt, hồ sơ, nhật ký), tự trích ký ức chạy nền. Tâm trạng, mức thân, dỗi và làm lành. Lõi nhân cách có ranh giới an toàn. Chủ động bắt chuyện. Quyết có cần dùng công cụ trước khi nói. Nói chuyện được với người nhà (nhiều người nghe). |
 | **Xem màn hình** | Chọn màn hình hoặc cửa sổ. Bật "con mắt" thì câu nào Lym cũng nhìn màn hình. |
@@ -42,8 +42,6 @@ Lần đầu mở app:
 4. Không bắt buộc:
    - key Fish Audio hoặc MiniMax cho giọng đọc;
    - key Groq cho nghe giọng nói.
-
-**VieNeu-TTS** (giọng đọc chạy trên máy, dùng làm dự phòng) là một repo riêng. App tìm nó ở thư mục `../VieNeu-TTS`, cạnh thư mục `lym-companion`. Không có thì app vẫn chạy, chỉ thiếu giọng dự phòng.
 
 **Extension Opera** (cho công cụ Zalo, Messenger, YouTube): nạp thư mục `browser-extension/` dạng "unpacked" trong Opera, rồi bật công cụ trong Cài đặt → Công cụ.
 

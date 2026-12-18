@@ -72,7 +72,7 @@ function replaceWithUnicodeBounds(text, term, replacement, caseSensitive = false
 const FISH_TAG_RE =
   /(?<![\p{L}\p{N}])\[[^\[\]\n]{1,120}\](?!\()|(?<![\p{L}\p{N}])<[a-z][a-z-]{1,30}>|<\/[a-z][a-z-]{1,30}>/gu;
 
-// MiniMax/VieNeu không hiểu thẻ Fish: xoá thẻ, giữ chữ bên trong cặp thẻ.
+// MiniMax không hiểu thẻ Fish: xoá thẻ, giữ chữ bên trong cặp thẻ.
 function stripFishTags(text) {
   return String(text || '')
     .replace(FISH_TAG_RE, ' ')

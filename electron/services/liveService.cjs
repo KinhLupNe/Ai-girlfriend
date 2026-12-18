@@ -753,7 +753,7 @@ class LiveSessionManager {
     }
   }
 
-  // Câu app vừa đọc lại bằng Fish/MiniMax/VieNeu: ghi vào cửa sổ luồng của lượt Live.
+  // Câu app vừa đọc lại bằng Fish/MiniMax: ghi vào cửa sổ luồng của lượt Live.
   noteVoice(info = {}) {
     try {
       this._liveTracer().noteVoice(info);

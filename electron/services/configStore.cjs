@@ -82,15 +82,11 @@ const DEFAULT_CONFIG = {
   bargeInHoldMs: 160,
 
   // TTS Provider
-  // MiniMax là giọng chính; VieNeu-TTS chạy trên máy (giọng Trúc Ly) là dự phòng
-  // khi MiniMax hỏng, chậm hay hết tiền (2.1c). Edge đã bỏ.
+  // Fish Audio và MiniMax đỡ nhau; cả hai hỏng thì báo lỗi (18/12 bỏ VieNeu, Edge bỏ từ 2.1c).
   // 2.2N: giọng tự nhiên (kho hỏi đáp về Lym, kho mẫu, lõi mới). Tắt cho tới khi anh chấm xong.
   naturalVoice: false,
   ttsProvider: 'minimax',
   ttsAutoFallback: true,
-  vieneuDir: '',
-  vieneuVoice: 'Trúc Ly',
-  vieneuPort: 8765,
   ttsNormalizeEnabled: true,
   ttsPronunciationDict: {},
   minimaxBaseUrl: 'https://api.minimax.io/v1/t2a_v2',
@@ -414,17 +410,18 @@ function normalizeConfig(raw = {}) {
   delete merged.operaCdpUrl;
   delete merged.operaExePath;
 
-  // 09/12/2026 (anh chốt): MiniMax là giọng chính, VieNeu là dự phòng. Không tự
-  // đổi cấu hình của anh; nguồn cũ "edge" hay lạ thì về MiniMax.
+  // 18/12/2026 (anh chốt): bỏ VieNeu. Cấu hình cũ chọn VieNeu thì sang Fish nếu có
+  // key Fish, không thì MiniMax; nguồn cũ "edge" hay lạ thì về MiniMax.
   delete merged.ttsVieneuMigrated;
-  if (!['fish', 'vieneu', 'minimax'].includes(merged.ttsProvider)) {
+  if (merged.ttsProvider === 'vieneu') {
+    merged.ttsProvider = String(merged.fishApiKey || '').trim() ? 'fish' : 'minimax';
+  }
+  if (!['fish', 'minimax'].includes(merged.ttsProvider)) {
     merged.ttsProvider = 'minimax';
   }
-  merged.vieneuDir = String(merged.vieneuDir || '').trim();
-  merged.vieneuVoice = String(merged.vieneuVoice || '').trim() || 'Trúc Ly';
-  const vieneuPort = Number(merged.vieneuPort);
-  merged.vieneuPort =
-    Number.isInteger(vieneuPort) && vieneuPort >= 1024 && vieneuPort <= 65535 ? vieneuPort : 8765;
+  delete merged.vieneuDir;
+  delete merged.vieneuVoice;
+  delete merged.vieneuPort;
   delete merged.edgeVoice;
   delete merged.edgePitch;
   delete merged.edgeRate;

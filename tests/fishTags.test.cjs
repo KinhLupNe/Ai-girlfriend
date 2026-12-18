@@ -1,4 +1,4 @@
-// 11/12/2026 (2.1f): thẻ Fish đi nguyên tới Fish, nhưng MiniMax/VieNeu không được đọc to "sigh".
+// 11/12/2026 (2.1f): thẻ Fish đi nguyên tới Fish, nhưng MiniMax không được đọc to "sigh".
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -54,27 +54,25 @@ test.beforeEach(() => tts._resetTtsState());
 test('gửi Fish thì còn thẻ', async () => {
   const seen = {};
   await tts.synthesizeSpeech(line, cfg, null, {
-    deps: deps({ fish: ok('fish', seen), minimax: ok('minimax', seen), vieneu: ok('vieneu', seen) })
+    deps: deps({ fish: ok('fish', seen), minimax: ok('minimax', seen) })
   });
   assert.equal(seen.fish, line);
 });
 
-test('chuyển sang MiniMax hoặc VieNeu thì không còn thẻ', async () => {
+test('chuyển sang MiniMax thì không còn thẻ', async () => {
   const seen = {};
   await tts.synthesizeSpeech(line, cfg, null, {
-    deps: deps({ fish: fail(seen, 'fish'), minimax: fail(seen, 'minimax'), vieneu: ok('vieneu', seen) })
+    deps: deps({ fish: fail(seen, 'fish'), minimax: ok('minimax', seen) })
   });
   assert.equal(seen.fish, line);
   assert.equal(seen.minimax, 'Em nhớ anh lắm');
-  assert.equal(seen.vieneu, 'Em nhớ anh lắm');
 });
 
-test('câu chỉ toàn thẻ thì MiniMax/VieNeu không đọc gì', async () => {
+test('câu chỉ toàn thẻ thì MiniMax không đọc gì', async () => {
   const seen = {};
   const res = await tts.synthesizeSpeech('[laughing]', { ...cfg, fishApiKey: '' }, null, {
-    deps: deps({ fish: ok('fish', seen), minimax: ok('minimax', seen), vieneu: ok('vieneu', seen) })
+    deps: deps({ fish: ok('fish', seen), minimax: ok('minimax', seen) })
   });
   assert.equal(res.ok, false);
   assert.equal(seen.minimax, undefined);
-  assert.equal(seen.vieneu, undefined);
 });

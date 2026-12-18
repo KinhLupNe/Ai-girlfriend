@@ -219,7 +219,8 @@ function createCharacterStore({
           : globalCfg.systemPrompt || PERSONALITY_PROMPTS[personality] || PERSONALITY_PROMPTS.tsundere,
       vrmPath: typeof raw.vrmPath === 'string' ? raw.vrmPath : globalCfg.defaultVrmPath || '',
       voiceOverride: Boolean(raw.voiceOverride),
-      ttsProvider: ['fish', 'vieneu', 'minimax'].includes(raw.ttsProvider)
+      // 18/12: bỏ VieNeu; nhân vật cũ để VieNeu thì theo nguồn giọng chung.
+      ttsProvider: ['fish', 'minimax'].includes(raw.ttsProvider)
         ? raw.ttsProvider
         : globalCfg.ttsProvider || 'minimax',
       minimaxVoiceId:
@@ -229,7 +230,6 @@ function createCharacterStore({
       // Để trống = dùng giọng Fish chung (áp lúc đọc trong loadRuntimeTtsConfig), không chép cứng.
       fishVoiceId: String(raw.fishVoiceId || '').trim(),
       fishVoiceName: String(raw.fishVoiceName || '').trim(),
-      vieneuVoice: String(raw.vieneuVoice || globalCfg.vieneuVoice || 'Trúc Ly').trim(),
       activeConversationId: sanitizeId(raw.activeConversationId) || '',
       createdAt: Number(raw.createdAt) || Date.now(),
       expressionOpenness: sliders.openness,
@@ -512,7 +512,6 @@ function createCharacterStore({
         minimaxVoiceId: globalCfg.minimaxVoiceId,
         minimaxVoiceName: globalCfg.minimaxVoiceName,
         minimaxSpeed: globalCfg.minimaxSpeed,
-        vieneuVoice: globalCfg.vieneuVoice,
         activeConversationId: convId,
         createdAt: now
       },
@@ -614,7 +613,6 @@ function createCharacterStore({
       'minimaxSpeed',
       'fishVoiceId',
       'fishVoiceName',
-      'vieneuVoice',
       'expressionOpenness',
       'expressionTeasing'
     ];
@@ -674,7 +672,6 @@ function createCharacterStore({
           minimaxSpeed: src.minimaxSpeed,
           fishVoiceId: src.fishVoiceId,
           fishVoiceName: src.fishVoiceName,
-          vieneuVoice: src.vieneuVoice,
           expressionOpenness: src.expressionOpenness,
           expressionTeasing: src.expressionTeasing,
           setActive: false

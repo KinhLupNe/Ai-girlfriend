@@ -1,6 +1,6 @@
 // 11/12/2026: chỉ đạo giọng đọc cho Fish Audio (thẻ trong ngoặc vuông).
 // Live không viết được thẻ (chỉ trả tiếng): mỗi câu app gắn một thẻ suy từ tâm trạng
-// của Lym ngay lúc đọc. MiniMax/VieNeu tự bỏ thẻ (ttsNormalizer.stripFishTags).
+// của Lym ngay lúc đọc. MiniMax tự bỏ thẻ (ttsNormalizer.stripFishTags).
 
 function moodVoiceTag(mood, hour = new Date().getHours()) {
   const m = mood && typeof mood === 'object' ? mood : {};

@@ -9,7 +9,6 @@ const VERSION = 1;
 // Khoá chỉ đúng trên máy người xuất: không đưa vào file, và khi nhập thì giữ của người nhận.
 const MACHINE_KEYS = [
   'defaultVrmPath',
-  'vieneuDir',
   'micDeviceId',
   'visionSourceId',
   'visionSourceName',
@@ -69,7 +68,6 @@ const CHARACTER_KEYS = [
   'minimaxSpeed',
   'fishVoiceId',
   'fishVoiceName',
-  'vieneuVoice',
   'expressionOpenness',
   'expressionTeasing'
 ];

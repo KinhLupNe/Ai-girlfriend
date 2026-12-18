@@ -18,7 +18,6 @@ const cfg = {
   sttApiKey: 'KEY-STT',
   ttsProvider: 'fish',
   defaultVrmPath: 'D:\\may-anh\\lym.vrm',
-  vieneuDir: 'D:\\vieneu',
   micDeviceId: 'mic-anh',
   visionSourceId: 'screen:1',
   windowWidth: 420,

@@ -11,8 +11,7 @@ const cfg = {
   fishVoiceName: 'Lym clone',
   minimaxModel: 'speech-02-hd',
   minimaxVoiceId: 'Vietnamese_kindhearted_girl',
-  minimaxVoiceName: 'Cô gái dịu dàng',
-  vieneuVoice: 'Trúc Ly'
+  minimaxVoiceName: 'Cô gái dịu dàng'
 };
 
 test('mô tả giọng: ghi nguồn, model, tên giọng', () => {
@@ -21,7 +20,6 @@ test('mô tả giọng: ghi nguồn, model, tên giọng', () => {
     tts.describeTtsResult({ ok: true, provider: 'minimax' }, cfg),
     'MiniMax · speech-02-hd · giọng Cô gái dịu dàng'
   );
-  assert.equal(tts.describeTtsResult({ ok: true, provider: 'vieneu' }, cfg), 'VieNeu (trên máy) · giọng Trúc Ly');
 });
 
 test('mô tả giọng: chưa đặt tên thì ghi mã giọng; Fish chưa chọn giọng thì ghi rõ', () => {
@@ -49,7 +47,7 @@ test('đọc dự phòng thì kết quả có lý do lỗi của nguồn trướ
   tts._resetTtsState();
   const res = await tts.synthesizeSpeech(
     'chào anh',
-    { ttsProvider: 'fish', ttsAutoFallback: true, fishApiKey: 'f', minimaxApiKey: '' },
+    { ttsProvider: 'fish', ttsAutoFallback: true, fishApiKey: 'f', minimaxApiKey: 'm' },
     null,
     {
       deps: {
@@ -59,14 +57,14 @@ test('đọc dự phòng thì kết quả có lý do lỗi của nguồn trướ
             e.status = 429;
             throw e;
           },
-          vieneu: async () => ({ ok: true, base64: 'AA==', provider: 'vieneu' })
+          minimax: async () => ({ ok: true, base64: 'AA==', provider: 'minimax' })
         },
         usage: { recordTtsUsage() {}, recordFallback() {} },
         log() {}
       }
     }
   );
-  assert.equal(res.provider, 'vieneu');
+  assert.equal(res.provider, 'minimax');
   assert.match(res.fallbackReason, /429/);
 });
 
@@ -128,7 +126,7 @@ test('Live giọng Fish: câu đọc lỗi hết thì ghi lỗi rõ ràng', () =
   const { tr, ops, at } = liveOps('fish');
   tr.onOutput('audio');
   at(1000);
-  tr.noteVoice({ ok: false, error: 'Fish Audio: HTTP 401 | VieNeu: không chạy' });
+  tr.noteVoice({ ok: false, error: 'Fish Audio: HTTP 401 | MiniMax: HTTP 502' });
   tr.onTurnEnd({ hasUserText: false });
   assert.match(notes(ops)[0], /câu 1: lỗi — Fish Audio: HTTP 401/);
   const last = voiceStages(ops).at(-1);

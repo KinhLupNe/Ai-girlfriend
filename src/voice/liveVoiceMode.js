@@ -1,5 +1,5 @@
 // 2.1f (11/12/2026): Live tự đọc lại chữ bằng giọng của app khi anh chọn Fish hoặc MiniMax.
-// Fish lỗi thì chuỗi dự phòng của app (MiniMax, rồi VieNeu) tự đỡ.
+// Fish lỗi thì chuỗi dự phòng của app (MiniMax) tự đỡ.
 const HYBRID_MODES = new Set(['fish', 'minimax']);
 
 export function isLiveHybridVoice(mode) {
