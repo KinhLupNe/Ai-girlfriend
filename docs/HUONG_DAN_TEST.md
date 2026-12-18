@@ -445,6 +445,42 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** tay giơ lên hay bẻ ngược; nhân vật bị nhấc lơ lửng hoặc lún xuống; đầu xoay mãi không dừng; miệng há to; mắt trợn sang mép màn hình.
 - **Lưu ý:** vẫy tay và nhún tự viết đã bỏ (chính chúng làm gãy tay). Anh nạp file `.vrma` riêng ở menu thì file đó chạy một lần rồi chuyển mượt về dáng đứng chờ.
 
+### 2.22 Lym tự dùng động tác (2.3k)
+
+- **Để làm gì:** Lym tự làm động tác cả người khi nói chuyện: đứng chờ thì thỉnh thoảng nghịch điện thoại hay uống nước, được khen thì giơ chữ V, anh buồn thì cổ vũ, anh bảo thì nhảy, xoay, tập thể dục.
+- **Chuẩn bị:** Cài đặt → Nhân vật → thẻ **Động tác**. Bấm **Chọn file** cho các ô, file ở `D:\My gf\hoat-hoa-thu\`:
+  - Vui → `vroid\03-chu-V.vrma`
+  - Khoe → `vroid\06-tao-dang.vrma`
+  - Trêu → `vroid\04-ban-sung.vrma`
+  - Chào → `vroid\02-chao-hoi.vrma`
+  - Nhảy → file `.vrma` trong thư mục `愛包ダンスホール\…\vrma\`
+  - Xoay → `vroid\05-xoay-vong.vrma`
+  - Khoe đồ → `vroid\01-khoe-toan-than.vrma`
+  
+  Bấm **Lưu**. Bấm **Xem thử** từng ô: nhân vật làm đúng động tác rồi về dáng đứng chờ.
+- **Làm:** tắt hẳn app rồi mở lại.
+  1. Nhìn lúc mở app (Lym chào).
+  2. Gõ "em xinh quá, giỏi ghê" (khen).
+  3. Gõ "hôm nay anh mệt quá" (khoảng 3 phút sau câu khen).
+  4. Gõ "nhảy cho anh xem đi".
+  5. Gõ "xoay một vòng cho anh xem".
+  6. Không gõ gì khoảng 3–5 phút.
+  7. Bật mục Người thân, chọn có khách đang nghe, rồi gõ "nhảy cho anh xem đi".
+- **Đúng khi:**
+  - Bước 1: Lym làm động tác chào rồi về đứng chờ.
+  - Bước 2: Lym vui và giơ chữ V.
+  - Bước 3: Lym làm động tác cổ vũ.
+  - Bước 4: Lym nhảy hết bài (khoảng 33 giây). Lúc nhảy nhân vật thu nhỏ lại cho khỏi tràn khung, xong thì trả lại cỡ cũ. Đầu không vặn theo chuột lúc đang nhảy.
+  - Bước 5: Lym xoay một vòng.
+  - Bước 6: thỉnh thoảng Lym nghịch điện thoại hoặc uống nước.
+  - Bước 7: Lym không nhảy.
+  - Lym không làm động tác ở mọi câu: hai phản ứng tự phát cách nhau ít nhất 2,5 phút.
+- **Sai khi:** động tác cắt ngang giật cục; tay bật về chữ T; nhân vật trôi khỏi khung và không về; câu nào cũng làm động tác; có khách mà vẫn nhảy.
+- **Lưu ý:**
+  - Tắt công tắc "Nhân vật tự đổi biểu cảm / cử chỉ" (Công cụ) là tắt luôn động tác tự phát.
+  - Câu "nhảy cho anh xem" dùng thêm 1 lượt Decision (hạn mức riêng 10.000/ngày), không tốn lượt chat.
+  - File vừa chọn phải bấm **Lưu** rồi mới **Xem thử** được.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

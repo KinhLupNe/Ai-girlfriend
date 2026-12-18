@@ -1,6 +1,6 @@
 # 2.3k: Lym tự dùng động tác (file hoạt họa .vrma)
 
-> Trạng thái: 📝 **chờ anh duyệt**. Anh yêu cầu ngày 18/12/2026, sau khi tải 4 bộ động tác. Bản này gộp thiết kế và kế hoạch vào một file.
+> Trạng thái: ✅ **code xong 18/12**, chờ anh thử ([báo cáo](../../bao-cao/2026-12-18-2.3k-dong-tac.md)). Anh duyệt nguyên kế hoạch ngày 18/12. Anh yêu cầu ngày 18/12/2026, sau khi tải 4 bộ động tác. Bản này gộp thiết kế và kế hoạch vào một file.
 > Nền: nhánh `feat/nhan-vat-tu-nhien` (2.3j, chưa merge). 2.3k làm tiếp trên nhánh mới `feat/dong-tac` tách từ nhánh đó.
 
 ## Vì sao
