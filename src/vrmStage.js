@@ -9,19 +9,23 @@ import {
   HEAD_SHARE,
   blinkSuppressed,
   blinkValue,
+  createMicroMotion,
   createMouthState,
   easeToward,
   emotionWeights,
   fallbackArmPose,
   gestureHeadOffset,
   lookGoal,
+  microOffset,
   mouthTarget,
   nextBlinkDelay,
+  nextGlance,
   nextSaccade,
   normalizeGesture,
   reanchorPositionValues,
   scaleBaseline,
   stepLook,
+  stepMicroMotion,
   stepMouth
 } from './vrmMotion.js';
 
@@ -112,6 +116,10 @@ export class VrmStage {
     this.lastCursorMoveAt = -Infinity;
     this.look = { yaw: 0, pitch: 0 };
     this.saccade = { yaw: 0, pitch: 0, nextAt: 1 };
+    // Nhìn quanh lúc rảnh và đầu cử động nhẹ (đọc AIRI 18/12).
+    this.glance = { yaw: 0, pitch: 0, nextAt: 3 };
+    this.micro = createMicroMotion();
+    this._lastVoiceAt = -Infinity;
     this._tmpEuler = new THREE.Euler();
     this._tmpQuat = new THREE.Quaternion();
 
@@ -446,6 +454,12 @@ export class VrmStage {
 
   setLipSyncLevel(level) {
     this.lipSyncLevel = THREE.MathUtils.clamp(level || 0, 0, 1);
+    if (this.lipSyncLevel > 0.05) this._lastVoiceAt = this.elapsed;
+  }
+
+  // Lym đang nói (có tiếng trong 1,5 giây gần nhất).
+  get _talking() {
+    return this.elapsed - this._lastVoiceAt < 1.5;
   }
 
   setLookAtEnabled(enabled) {
@@ -463,7 +477,14 @@ export class VrmStage {
 
   // Mắt nhìn camera (nhìn anh), lệch theo chuột có giới hạn, liếc nhẹ; đầu gánh 40% góc.
   _updateLookAt(dt) {
-    const goal = lookGoal(this.cursor, this.elapsed - this.lastCursorMoveAt, this.lookAtEnabled);
+    if (this.elapsed >= this.glance.nextAt) {
+      const g = nextGlance();
+      this.glance = { yaw: g.yaw, pitch: g.pitch, nextAt: this.elapsed + g.wait };
+    }
+    const goal = lookGoal(this.cursor, this.elapsed - this.lastCursorMoveAt, this.lookAtEnabled, {
+      glance: this.glance,
+      talking: this._talking
+    });
     this.look = stepLook(this.look, goal, dt);
     if (this.elapsed >= this.saccade.nextAt) {
       const sac = nextSaccade();
@@ -531,9 +552,12 @@ export class VrmStage {
   // Cử chỉ đầu và phần quay đầu theo hướng nhìn, chia cho cổ 40%, đầu 60%.
   _applyHeadLayer() {
     const lookShare = HEAD_SHARE * this._lookShareFactor;
-    let x = this.look.pitch * lookShare;
-    let y = this.look.yaw * lookShare;
-    let z = 0;
+    // Đầu cử động nhẹ: lúc đang làm động tác chỉ giữ 30% để không lệch động tác.
+    const micro = microOffset(this.micro);
+    const microScale = 0.3 + 0.7 * this._lookShareFactor;
+    let x = this.look.pitch * lookShare + micro.x * microScale;
+    let y = this.look.yaw * lookShare + micro.y * microScale;
+    let z = micro.z * microScale;
     if (this.gesture) {
       const progress = (this.elapsed - this.gesture.start) / this.gesture.duration;
       if (progress >= 1) {
@@ -622,6 +646,7 @@ export class VrmStage {
         this._headBase = null;
       }
       this._lookShareFactor += ((this.motionLookOff ? 0 : 1) - this._lookShareFactor) * (1 - Math.exp(-5 * dt));
+      this.micro = stepMicroMotion(this.micro, dt, this._talking);
       this._applyHeadLayer();
       this._updateExpressions(dt);
       this.currentVrm.update(dt);

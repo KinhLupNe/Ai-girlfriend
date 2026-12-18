@@ -79,9 +79,25 @@ export function lookAngles(nx, ny) {
   };
 }
 
-export function lookGoal(cursor, secondsSinceMove, enabled) {
-  if (!enabled || secondsSinceMove > LOOK_IDLE_RETURN_S) return { yaw: 0, pitch: 0 };
-  return lookAngles(cursor?.x, cursor?.y);
+// Chuột vừa động: theo chuột. Đứng yên quá 3 giây: nhìn quanh (glance), trừ lúc đang nói
+// chuyện thì nhìn anh (camera). Tắt "nhìn theo chuột": luôn nhìn anh.
+export function lookGoal(cursor, secondsSinceMove, enabled, { glance = null, talking = false } = {}) {
+  // enabled: công tắc "nhìn theo chuột". Tắt thì không theo chuột, nhưng vẫn nhìn quanh.
+  if (enabled && secondsSinceMove <= LOOK_IDLE_RETURN_S) return lookAngles(cursor?.x, cursor?.y);
+  if (talking || !glance) return { yaw: 0, pitch: 0 };
+  return { yaw: glance.yaw, pitch: glance.pitch };
+}
+
+// Nhìn quanh lúc rảnh (theo Live2D của AIRI: điểm nhìn ngẫu nhiên mỗi 0,8–4,8 giây, đầu
+// theo một phần). Gần nửa số lần quay về nhìn anh, để không như đang lơ đễnh.
+export function nextGlance(r1 = Math.random(), r2 = Math.random(), r3 = Math.random(), r4 = Math.random()) {
+  const wait = 0.8 + clamp(r4, 0, 1) * 4;
+  if (clamp(r1, 0, 1) < 0.45) return { yaw: 0, pitch: 0, wait };
+  return {
+    yaw: (clamp(r2, 0, 1) * 2 - 1) * LOOK_MAX_YAW,
+    pitch: (clamp(r3, 0, 1) * 2 - 1) * LOOK_MAX_PITCH * 0.6,
+    wait
+  };
 }
 
 export function stepLook(current, goal, dt) {
@@ -97,6 +113,56 @@ export function nextSaccade(r1 = Math.random(), r2 = Math.random(), r3 = Math.ra
     yaw: (clamp(r1, 0, 1) * 2 - 1) * 5 * DEG,
     pitch: (clamp(r2, 0, 1) * 2 - 1) * 3 * DEG,
     wait: 0.8 + clamp(r3, 0, 1) * 3.2
+  };
+}
+
+// ---- Đầu cử động nhẹ (bản rút gọn ý MAGIC của AIRI) ----
+// Điểm đích ngẫu nhiên đổi liên tục, đầu đi tới bằng lò xo tắt dần nên mượt, không lặp.
+// Lúc nói: nhịp nhanh hơn, biên độ lớn hơn (gật, nghiêng theo câu); lúc im: rất nhẹ.
+export const MICRO_MAX = 0.1;
+const MICRO_AMP = {
+  idle: { x: 0.02, y: 0.025, z: 0.015 },
+  talk: { x: 0.07, y: 0.05, z: 0.04 }
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export function createMicroMotion() {
+  const zero = () => ({ x: 0, y: 0, z: 0 });
+  return { energy: 0, cur: zero(), vel: zero(), target: zero(), t: 0, nextAt: 0 };
+}
+
+// talking: Lym đang phát tiếng. Độ "đang nói" lên trong khoảng 0,15 giây, xuống khoảng 0,9 giây.
+export function stepMicroMotion(state, dt, talking, rand = Math.random) {
+  const st = { ...state, cur: { ...state.cur }, vel: { ...state.vel }, target: { ...state.target } };
+  const rate = talking ? 1 / 0.15 : 1 / 0.9;
+  st.energy += ((talking ? 1 : 0) - st.energy) * (1 - Math.exp(-rate * dt));
+  st.t += dt;
+  if (st.t >= st.nextAt) {
+    for (const k of ['x', 'y', 'z']) {
+      const amp = lerp(MICRO_AMP.idle[k], MICRO_AMP.talk[k], st.energy);
+      st.target[k] = (rand() * 2 - 1) * amp;
+    }
+    st.nextAt = st.t + lerp(1.2 + rand() * 1.2, 0.35 + rand() * 0.45, st.energy);
+  }
+  const omega = lerp(3, 7, st.energy);
+  // Chia nhỏ bước để lò xo không vọt khi khung hình chậm.
+  let left = Math.max(0, dt);
+  while (left > 1e-6) {
+    const h = Math.min(left, 1 / 60);
+    for (const k of ['x', 'y', 'z']) {
+      st.vel[k] += (omega * omega * (st.target[k] - st.cur[k]) - 2 * omega * st.vel[k]) * h;
+      st.cur[k] = clamp(st.cur[k] + st.vel[k] * h, -MICRO_MAX, MICRO_MAX);
+    }
+    left -= h;
+  }
+  return st;
+}
+
+export function microOffset(state) {
+  return {
+    x: clamp(state.cur.x, -MICRO_MAX, MICRO_MAX),
+    y: clamp(state.cur.y, -MICRO_MAX, MICRO_MAX),
+    z: clamp(state.cur.z, -MICRO_MAX, MICRO_MAX)
   };
 }
 

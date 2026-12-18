@@ -151,3 +151,60 @@ test('rà soát: mô tả công cụ cử chỉ không còn hứa vẫy tay hay 
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'electron', 'services', 'toolRegistry.cjs'), 'utf-8');
   assert.equal(/vẫy tay|nhún người/.test(src), false);
 });
+
+test('nhìn quanh khi rảnh: hay quay về nhìn anh, còn lại nhìn điểm ngẫu nhiên trong giới hạn, chờ 0,8–4,8 giây', async () => {
+  const m = await load();
+  assert.deepEqual({ yaw: m.nextGlance(0, 0.9, 0.9, 0).yaw, pitch: m.nextGlance(0, 0.9, 0.9, 0).pitch }, { yaw: 0, pitch: 0 });
+  for (const r of [[0.9, 0, 0, 0], [0.9, 1, 1, 1], [0.6, 0.3, 0.7, 0.5]]) {
+    const g = m.nextGlance(...r);
+    assert.ok(Math.abs(g.yaw) <= m.LOOK_MAX_YAW + 1e-9);
+    assert.ok(Math.abs(g.pitch) <= m.LOOK_MAX_PITCH * 0.6 + 1e-9);
+    assert.ok(g.wait >= 0.8 && g.wait <= 4.8);
+  }
+});
+
+test('hướng nhìn: chuột vừa động thì theo chuột; đứng yên thì nhìn quanh; đang nói chuyện thì nhìn anh', async () => {
+  const m = await load();
+  const glance = { yaw: 0.2, pitch: -0.1 };
+  assert.deepEqual(m.lookGoal({ x: 0.5, y: 0 }, 1, true, { glance }), m.lookAngles(0.5, 0));
+  assert.deepEqual(m.lookGoal({ x: 0.5, y: 0 }, 10, true, { glance }), glance);
+  assert.deepEqual(m.lookGoal({ x: 0.5, y: 0 }, 10, true, { glance, talking: true }), { yaw: 0, pitch: 0 });
+  // Tắt "nhìn theo chuột": không theo chuột nhưng vẫn nhìn quanh.
+  assert.deepEqual(m.lookGoal({ x: 0.5, y: 0 }, 1, false, { glance }), glance);
+});
+
+test('đầu cử động nhẹ: luôn trong giới hạn, mượt (không giật), lúc nói mạnh hơn lúc im', async () => {
+  const m = await load();
+  let seed = 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const run = (talk) => {
+    let st = m.createMicroMotion();
+    let prev = null;
+    let maxStep = 0;
+    let sumAbs = 0;
+    for (let i = 0; i < 900; i++) {
+      st = m.stepMicroMotion(st, 1 / 30, talk, rand);
+      const o = m.microOffset(st);
+      for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(o[k]) <= m.MICRO_MAX + 1e-9, `${k} ${o[k]}`);
+      if (prev) maxStep = Math.max(maxStep, Math.abs(o.x - prev.x), Math.abs(o.y - prev.y), Math.abs(o.z - prev.z));
+      if (i > 120) sumAbs += Math.abs(o.x) + Math.abs(o.y);
+      prev = o;
+    }
+    return { maxStep, sumAbs };
+  };
+  const quiet = run(false);
+  const talking = run(true);
+  assert.ok(quiet.maxStep < 0.01, `bước lúc im ${quiet.maxStep}`);
+  assert.ok(talking.maxStep < 0.02, `bước lúc nói ${talking.maxStep}`);
+  assert.ok(talking.sumAbs > quiet.sumAbs * 1.5, 'lúc nói cử động nhiều hơn');
+});
+
+test('độ "đang nói": lên nhanh (khoảng 0,15 s), xuống chậm (khoảng 0,9 s)', async () => {
+  const m = await load();
+  let st = m.createMicroMotion();
+  st = m.stepMicroMotion(st, 0.15, true, () => 0.5);
+  assert.ok(st.energy > 0.55, `lên ${st.energy}`);
+  st = m.stepMicroMotion(st, 2, true, () => 0.5);
+  st = m.stepMicroMotion(st, 0.15, false, () => 0.5);
+  assert.ok(st.energy > 0.75, `xuống chậm ${st.energy}`);
+});
