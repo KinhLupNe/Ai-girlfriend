@@ -27,7 +27,7 @@ test('thanh bên chia 5 nhóm theo thứ tự đã duyệt', () => {
 });
 
 test('key và dịch vụ nằm chung một chỗ', () => {
-  for (const id of ['cfg-llm-key', 'cfg-llm-fb-key', 'cfg-stt-key', 'cfg-stt-fb-key', 'cfg-fish-key', 'cfg-mm-key']) {
+  for (const id of ['cfg-llm-key', 'cfg-llm-fb-key', 'cfg-live-api-key', 'cfg-stt-key', 'cfg-stt-fb-key', 'cfg-fish-key', 'cfg-mm-key']) {
     assert.equal(panelOf(id), 'models', id);
   }
 });
@@ -41,4 +41,11 @@ test('chủ động bắt chuyện và cửa sổ có mục riêng', () => {
 test('không còn emoji ở thanh bên', () => {
   const nav = html.slice(html.indexOf('<nav class="nav-list">'), html.indexOf('</nav>'));
   assert.equal(/\p{Extended_Pictographic}/u.test(nav), false);
+});
+
+test('rà soát: thẻ Tổng quan dựng bằng textContent, không chèn chữ từ cấu hình vào innerHTML', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'settings', 'settings.js'), 'utf-8');
+  const fn = js.slice(js.indexOf('function renderOverviewCards'), js.indexOf('\n}', js.indexOf('function renderOverviewCards')));
+  assert.equal(/el\.innerHTML\s*=/.test(fn), false);
+  assert.match(fn, /textContent = c\.sub/);
 });

@@ -22,7 +22,34 @@ const MACHINE_KEYS = [
   'operaBridgeToken',
   'operaBridgePort',
   'chatVisible',
-  'barsCollapsed'
+  'barsCollapsed',
+  // Thói quen riêng của người dùng máy này (rà soát 2.3i): không áp lên máy người nhận.
+  'weatherCity',
+  'micGlobalHotkey',
+  'alwaysOnTop',
+  'corner'
+];
+
+// Công tắc an toàn (rà soát 2.3i): file chia sẻ không được bật lệnh máy tính hay bỏ hỏi
+// xác nhận trên máy người nhận. Không xuất, và khi nhập luôn giữ của người nhận.
+const SAFETY_KEYS = [
+  'toolsShellEnabled',
+  'toolsShellConfirm',
+  'toolsShellSafeGuard',
+  'toolsOperaExtEnabled',
+  'operaConfirmSendAndCall',
+  'operaBlockedDomains'
+];
+
+const LOCAL_KEYS = [...MACHINE_KEYS, ...SAFETY_KEYS];
+
+// Địa chỉ dịch vụ: khác mặc định thì nêu trong hộp xác nhận, vì mọi câu chat sẽ gửi tới đó.
+const ENDPOINT_LABELS = [
+  ['llmBaseUrl', 'Model chat'],
+  ['llmFallbackBaseUrl', 'Model dự phòng'],
+  ['sttBaseUrl', 'Nhận giọng nói'],
+  ['sttFallbackBaseUrl', 'Nhận giọng nói dự phòng'],
+  ['minimaxBaseUrl', 'MiniMax']
 ];
 
 // Phòng hờ: tên trường dữ liệu cá nhân, không bao giờ đưa đi dù lỡ nằm trong cấu hình.
@@ -65,7 +92,7 @@ function isPlainObject(v) {
 function withoutMachineKeys(cfg) {
   const out = {};
   for (const [k, v] of Object.entries(cfg || {})) {
-    if (!MACHINE_KEYS.includes(k) && !PERSONAL_KEYS.includes(k)) out[k] = v;
+    if (!LOCAL_KEYS.includes(k) && !PERSONAL_KEYS.includes(k)) out[k] = v;
   }
   return out;
 }
@@ -111,7 +138,7 @@ function readShareConfig(file) {
 function applyShareFile(currentConfig, file) {
   const incoming = withoutMachineKeys(readShareConfig(file));
   const out = { ...withoutMachineKeys(currentConfig), ...incoming };
-  for (const k of MACHINE_KEYS) {
+  for (const k of LOCAL_KEYS) {
     if (currentConfig && currentConfig[k] !== undefined) out[k] = currentConfig[k];
   }
   return out;
@@ -128,13 +155,16 @@ function hasValue(v) {
   return !!String(v || '').trim();
 }
 
-function summarizeShareFile(file) {
+function summarizeShareFile(file, defaults = {}) {
   const cfg = readShareConfig(file);
   const character = characterFromShare(file);
   return {
     characterName: character ? character.name : '',
     chatModel: cfg.llmModel || '',
     keys: KEY_LABELS.filter(([k]) => hasValue(cfg[k])).map(([, label]) => label),
+    endpoints: ENDPOINT_LABELS.filter(([k]) => hasValue(cfg[k]) && cfg[k] !== defaults[k]).map(
+      ([k, label]) => `${label}: ${cfg[k]}`
+    ),
     exportedAt: file.exportedAt || ''
   };
 }
@@ -143,6 +173,7 @@ module.exports = {
   FORMAT,
   VERSION,
   MACHINE_KEYS,
+  SAFETY_KEYS,
   PERSONAL_KEYS,
   CHARACTER_KEYS,
   buildShareFile,

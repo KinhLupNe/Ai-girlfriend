@@ -118,3 +118,38 @@ test('characterFromShare trả hồ sơ để tạo nhân vật mới, file khô
   assert.equal('id' in c, false);
   assert.equal(characterFromShare({ format: 'lym-share', version: 1, config: {} }), null);
 });
+
+test('rà soát: công tắc an toàn, giờ ghim, phím tắt, thành phố luôn giữ của người nhận', () => {
+  const sender = {
+    ...cfg,
+    toolsShellEnabled: true,
+    toolsShellConfirm: false,
+    toolsShellSafeGuard: false,
+    operaConfirmSendAndCall: false,
+    toolsOperaExtEnabled: true,
+    weatherCity: 'Thành phố người gửi',
+    micGlobalHotkey: 'Alt+X',
+    alwaysOnTop: false,
+    corner: 'right'
+  };
+  const f = buildShareFile(sender, profile, 1000);
+  for (const k of ['toolsShellEnabled', 'toolsShellConfirm', 'toolsShellSafeGuard', 'operaConfirmSendAndCall', 'toolsOperaExtEnabled', 'weatherCity', 'micGlobalHotkey', 'alwaysOnTop', 'corner']) {
+    assert.equal(k in f.config, false, k);
+  }
+  const mine = { toolsShellEnabled: false, toolsShellConfirm: true, toolsShellSafeGuard: true, weatherCity: 'Hà Nội', alwaysOnTop: true };
+  // File cũ hoặc file bị sửa tay có cài khoá an toàn: vẫn giữ của người nhận.
+  const out = applyShareFile(mine, { ...f, config: { ...f.config, toolsShellEnabled: true, toolsShellConfirm: false, toolsShellSafeGuard: false } });
+  assert.equal(out.toolsShellEnabled, false);
+  assert.equal(out.toolsShellConfirm, true);
+  assert.equal(out.toolsShellSafeGuard, true);
+  assert.equal(out.weatherCity, 'Hà Nội');
+  assert.equal(out.alwaysOnTop, true);
+});
+
+test('rà soát: tóm tắt nêu địa chỉ dịch vụ khác mặc định để người nhận thấy', () => {
+  const defaults = { llmBaseUrl: 'https://openrouter.ai/api/v1', sttBaseUrl: 'https://api.groq.com/openai/v1', llmFallbackBaseUrl: '' };
+  const f = buildShareFile({ ...cfg, llmBaseUrl: 'https://may-la.example/v1', sttBaseUrl: 'https://api.groq.com/openai/v1' }, profile, 1000);
+  const s = summarizeShareFile(f, defaults);
+  assert.deepEqual(s.endpoints, ['Model chat: https://may-la.example/v1']);
+  assert.deepEqual(summarizeShareFile(buildShareFile(cfg, profile, 1000), defaults).endpoints, []);
+});

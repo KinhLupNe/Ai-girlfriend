@@ -1900,15 +1900,24 @@ function renderOverviewCards(cfg) {
 
   grid.innerHTML = '';
   cards.forEach((c) => {
+    // 2.3i: key nằm ở mục Key và dịch vụ AI, nên thẻ báo thiếu key thì mở mục đó.
+    const tab = !c.ready && /Thiếu/.test(c.label) ? 'models' : c.tab;
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'status-card';
-    el.addEventListener('click', () => switchTab(c.tab));
-    el.innerHTML = `
-      <div class="status-card-title">${c.title}</div>
-      <div class="status-pill ${c.ready ? 'ready' : 'missing'}">${c.label}</div>
-      <div class="status-card-sub" title="${c.sub}">${c.sub}</div>
-    `;
+    el.addEventListener('click', () => switchTab(tab));
+    // Dựng bằng textContent: tên model/giọng có thể đến từ file cấu hình người khác (rà soát 2.3i).
+    const title = document.createElement('div');
+    title.className = 'status-card-title';
+    title.textContent = c.title;
+    const pill = document.createElement('div');
+    pill.className = `status-pill ${c.ready ? 'ready' : 'missing'}`;
+    pill.textContent = c.label;
+    const sub = document.createElement('div');
+    sub.className = 'status-card-sub';
+    sub.title = c.sub;
+    sub.textContent = c.sub;
+    el.append(title, pill, sub);
     grid.appendChild(el);
   });
 }
@@ -2948,6 +2957,7 @@ $('btn-import-config').addEventListener('click', async () => {
   const res = await api.importConfig();
   if (res?.ok && res.config) {
     populateForm(res.config);
+    await refreshCharacters(res.config.activeCharacterId);
     setStatus($('data-io-status'), true, res.characterName ? `Đã nhập cấu hình và nhân vật ${res.characterName}.` : 'Đã nhập cấu hình.');
   } else if (!res?.canceled) {
     setStatus($('data-io-status'), false, res?.error || 'Lỗi nhập file');

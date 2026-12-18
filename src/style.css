@@ -1314,3 +1314,9 @@ body,
   stroke: none;
   opacity: 0.85;
 }
+
+/* Rà soát 2.3i: menu dài hơn, cửa sổ thấp thì cuộn thay vì bị cắt mất mục Cài đặt. */
+#dropdown-menu {
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+}

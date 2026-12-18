@@ -29,7 +29,8 @@ const {
   clampWindowSize,
   generateBridgeToken,
   loadConfig,
-  saveConfigFile
+  saveConfigFile,
+  DEFAULT_CONFIG
 } = require('./services/configStore.cjs');
 const memoryStore = require('./services/memoryStore.cjs');
 const characterStore = require('./services/characterStore.cjs');
@@ -1491,6 +1492,27 @@ function registerIpcHandlers() {
   // Config & Export/Import
   ipcMain.handle('config:get', () => loadEffectiveConfig());
 
+  // Áp phần chạy ngay của cấu hình vừa lưu (dùng chung cho Lưu và Nhập file, rà soát 2.3i).
+  async function applyHotkeyAndBridge(saved) {
+    registerMicGlobalHotkey(saved.micGlobalHotkey);
+    await operaBridgeService.updateConfig({
+      port: saved.operaBridgePort,
+      token: saved.operaBridgeToken,
+      options: getBridgeRuntimeOptions(saved)
+    });
+  }
+
+  function applyWindowConfig(saved) {
+    topmostEnabled = Boolean(saved.alwaysOnTop);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (saved.alwaysOnTop) {
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      } else {
+        mainWindow.setAlwaysOnTop(false);
+      }
+    }
+  }
+
   ipcMain.handle('config:save', async (_event, incoming = {}) => {
     const syncActiveChar = incoming._skipCharSync !== true;
     const cleanIncoming = { ...incoming };
@@ -1500,12 +1522,7 @@ function registerIpcHandlers() {
       cleanIncoming.operaBridgeToken = existing.operaBridgeToken || generateBridgeToken();
     }
     const saved = saveConfigFile(cleanIncoming);
-    registerMicGlobalHotkey(saved.micGlobalHotkey);
-    await operaBridgeService.updateConfig({
-      port: saved.operaBridgePort,
-      token: saved.operaBridgeToken,
-      options: getBridgeRuntimeOptions(saved)
-    });
+    await applyHotkeyAndBridge(saved);
 
     const activeChar = syncActiveChar ? characterStore.getActiveCharacter(saved) : null;
     // Form gửi lên được nạp khi nhân vật khác đang active (vd đổi nhân vật ở cửa sổ Chat
@@ -1533,13 +1550,8 @@ function registerIpcHandlers() {
       );
     }
 
-    topmostEnabled = Boolean(saved.alwaysOnTop);
+    applyWindowConfig(saved);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      if (saved.alwaysOnTop) {
-        mainWindow.setAlwaysOnTop(true, 'screen-saver');
-      } else {
-        mainWindow.setAlwaysOnTop(false);
-      }
       const nextSize = clampWindowSize(saved.windowWidth, saved.windowHeight);
       if (nextSize.width !== currentWinSize.width || nextSize.height !== currentWinSize.height) {
         currentWinSize = nextSize;
@@ -1588,12 +1600,16 @@ function registerIpcHandlers() {
       } catch {
         throw new Error('Không đọc được file: file không phải JSON hoặc bị hỏng.');
       }
-      const summary = configShare.summarizeShareFile(raw);
+      const summary = configShare.summarizeShareFile(raw, DEFAULT_CONFIG);
       const lines = [
         summary.characterName ? `Nhân vật: ${summary.characterName} (tạo thành nhân vật mới)` : 'Không kèm nhân vật',
         summary.chatModel ? `Model chat: ${summary.chatModel}` : '',
         `API key: ${summary.keys.length ? summary.keys.join(', ') : 'không có'}`,
-        'Ký ức, chat, người thân của anh trên máy này giữ nguyên.'
+        ...(summary.endpoints.length
+          ? ['', 'Chú ý, file đặt địa chỉ dịch vụ khác mặc định (mọi câu chat sẽ gửi tới đây):', ...summary.endpoints]
+          : []),
+        '',
+        'Ký ức, chat, người thân, công tắc an toàn (lệnh máy tính, hỏi trước khi gửi) trên máy này giữ nguyên.'
       ].filter(Boolean);
       const ask = await dialog.showMessageBox(owner, {
         type: 'question',
@@ -1605,9 +1621,21 @@ function registerIpcHandlers() {
         detail: lines.join('\n')
       });
       if (ask.response !== 0) return { ok: false, canceled: true };
-      const saved = saveConfigFile(configShare.applyShareFile(loadConfig(), raw));
+      const next = configShare.applyShareFile(loadConfig(), raw);
       const character = configShare.characterFromShare(raw);
-      if (character) characterStore.createCharacter(character, saved);
+      if (character) {
+        // Đổi nhân vật đang dùng: ngắt lượt đang chạy và phiên Live như khi đổi nhân vật tay.
+        abortTurn();
+        disconnectAnyLive();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('chat:external-interrupt');
+        }
+        // Tạo nhân vật trước, lỗi thì cấu hình cũ còn nguyên.
+        characterStore.createCharacter(character, next);
+      }
+      const saved = saveConfigFile(next);
+      await applyHotkeyAndBridge(saved);
+      applyWindowConfig(saved);
       broadcastCharacterState();
       return { ok: true, config: loadEffectiveConfig(), characterName: character ? character.name : '' };
     } catch (err) {

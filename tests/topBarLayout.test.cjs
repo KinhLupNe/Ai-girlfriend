@@ -52,3 +52,8 @@ test('công tắc trong menu có trạng thái bật/tắt cho CSS', () => {
   assert.match(mainJs, /menuPin\.classList\.toggle\('on'/);
   assert.match(mainJs, /menuLookCursor\.classList\.toggle\('on'/);
 });
+
+test('rà soát: menu cuộn được khi cửa sổ thấp', () => {
+  const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf-8');
+  assert.match(css, /#dropdown-menu \{\s*max-height: calc\(100vh - 60px\);\s*overflow-y: auto;/);
+});
