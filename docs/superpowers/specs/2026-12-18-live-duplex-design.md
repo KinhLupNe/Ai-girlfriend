@@ -1,6 +1,6 @@
 # 2.3h: Live Duplex, Lym vừa nghe vừa xem vừa nói
 
-Ngày 18/12/2026. Anh muốn thêm Gemini Live Duplex 1 và báo đã thử tiếng Việt chạy ổn. **Chưa duyệt, chưa code.**
+Ngày 18/12/2026. Anh muốn thêm Gemini Live Duplex 1 và báo đã thử tiếng Việt chạy ổn. **Anh duyệt 18/12** (trả lời 3 câu hỏi mở, xem cuối file).
 
 Nghiên cứu nền: [`2026-12-18-nghien-cuu-gemini-live-duplex.md`](2026-12-18-nghien-cuu-gemini-live-duplex.md).
 
@@ -95,15 +95,16 @@ Live hiện tại (3.8 Live, Live 1) chạy theo lượt:
 | Q4 | **Giữ tiếng liên tục ở tiến trình chính:** quá 200 ms không có gói mic thì tự gửi gói câm 100 ms. Giao diện tắt cổng VAD (`vadGateEnabled: false`) khi ở Duplex | Mic tắt, tạm dừng hay giao diện khựng vẫn không làm phiên đứng |
 | Q5 | **Gom lời thoại thành lượt để lưu:** chỉ dùng bản chốt (`final`). Lời của anh, rồi lời của Lym tới khi anh nói tiếp, gộp thành một cặp. Câu của anh dưới 3 từ mà Lym không đáp (câu đệm) thì không lưu riêng, nối vào lượt kế. Chấm câu (3.1 Flash Lite) chỉ chạy với câu của anh từ 4 từ, tối đa 1 lần mỗi 20 giây | Không rác lịch sử, không đốt hạn mức chat |
 | Q6 | **Hàng đợi phát nông:** giữ tối đa khoảng 300 ms tiếng chờ phát, dư thì dồn khoảng trống, không đệm sâu. Không cắt tiếng theo VAD của app | Theo hướng dẫn Google; model tự nhường |
-| Q7 | **Màn hình:** con mắt bật thì tiến trình chính chụp 1 khung/giây, cạnh dài 1280 px, JPEG chất lượng 80, gửi `input.video.append`. Con mắt tắt hay Live tắt thì dừng ngay. Có khách thì dừng | "Ngồi cạnh xem cùng"; tắt mắt thì không tính tiền hình |
+| Q7 | **Màn hình** (luồng hình là tuỳ chọn, tiếng mới bắt buộc): con mắt bật thì tiến trình chính chụp theo nhịp chỉnh được trong Cài đặt (1 khung/giây mặc định, hoặc 1 khung/2 giây), cạnh dài 1280 px, JPEG chất lượng 80, gửi `input.video.append`. Con mắt tắt hay Live tắt thì dừng ngay. Có khách thì dừng | "Ngồi cạnh xem cùng"; tắt mắt thì không tính tiền hình |
 | Q8 | **Giọng:** Cài đặt có ô "Giọng Duplex" (mặc định theo kết quả Task 1), ngôn ngữ `vi-VN`. Giọng lai bị ẩn khi chọn Duplex | Duplex dùng bộ giọng khác bộ Aoede/Puck |
 | Q9 | Suy nghĩ: mặc định `low` (nhanh), Cài đặt chọn được `low` / `medium` / `high` | `minimal` bị từ chối; `low` ít trễ nhất |
 | Q10 | **Câu gõ khi đang Duplex:** ô chat báo "Live Duplex chỉ nghe giọng nói" và không gửi | Duplex không nhận chữ; trả lời bằng chế độ thường sẽ chồng tiếng |
 | Q11 | **Công cụ:** dùng lại `liveToolSchemas` và cách chạy của `liveService`, đổi sang dạng `{ type: "function", name, description, parameters }`, trả `function_result`. Kết quả về muộn sau khi phiên đã đổi thì bỏ | Google: công cụ vẫn chạy khi anh chen ngang |
 | Q12 | **Lỗi hạn mức (429) hay gói miễn phí không mở được:** báo bằng lời dễ hiểu, gợi ý chuyển về Live 1. Không tự thử lại nhiều lần | Chỉ có 5 phiên/ngày |
 
-## Câu hỏi mở cho anh
+## Anh đã chốt (18/12/2026)
 
-1. Task 1 (đo giao thức thật) tốn **2–3 trong 5 phiên/ngày** của gói miễn phí, mỗi phiên dưới 1 phút. Anh đồng ý không?
-2. Câu gõ khi đang Duplex: chặn và báo (Q10) được không, hay anh muốn câu gõ trả lời bằng chế độ thường?
-3. Con mắt khi Duplex: 1 khung/giây (Q7) hay thưa hơn (1 khung/2 giây) cho đỡ tiền nếu sau này dùng gói trả phí?
+1. Đồng ý chạy Task 1 (đo giao thức thật, 2–3 trong 5 phiên/ngày).
+2. Câu gõ khi đang Duplex: chặn và báo (Q10).
+3. Nhịp gửi màn hình: cho chỉnh trong Cài đặt (1 khung/giây hoặc 1 khung/2 giây), mặc định 1 khung/giây.
+4. Hỏi thêm: tắt con mắt thì Duplex vẫn chạy song công bằng tiếng (luồng hình là tuỳ chọn). Task 1 đo cả phiên có hình lẫn không hình.

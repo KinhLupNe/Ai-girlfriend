@@ -1,6 +1,6 @@
 # Kế hoạch 2.3h: Live Duplex
 
-Thiết kế: [`specs/2026-12-18-live-duplex-design.md`](../specs/2026-12-18-live-duplex-design.md). **Chờ anh duyệt, chưa code.**
+Thiết kế: [`specs/2026-12-18-live-duplex-design.md`](../specs/2026-12-18-live-duplex-design.md). **Anh duyệt 18/12/2026.**
 
 Nhánh: `feat/live-duplex`, tách từ `main`. Lưu ý: nhánh `feat/con-mat-tu-quyet` (2.3g) chưa merge. Hai nhánh cùng sửa `src/main.js` (đoạn Live) và `electron/main.cjs`. Nên merge 2.3g trước khi bắt đầu Task 6 để khỏi đụng nhau; nếu chưa merge thì Task 6 viết sao cho sau này ghép tay ít nhất.
 
@@ -33,6 +33,7 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
   - `input_mode: "silent"` có chạy không;
   - gói miễn phí có mở được không;
   - độ trễ tới tiếng đầu tiên.
+- Đo cả phiên không gửi hình (chỉ tiếng) để chắc luồng hình là tuỳ chọn.
 - Thử thêm một lần: phiên có một công cụ giả ("xem giờ") để thấy `function_call` / `function_result`.
 - **Tốn 2–3 trong 5 phiên/ngày.** Gặp 429 thì dừng.
 - Kết quả có thể làm đổi Q3, Q8. Nếu đổi thì cập nhật thiết kế và báo anh trước khi làm tiếp.
@@ -72,7 +73,7 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 
 - `captureForStream(sourceId)`: cạnh dài ≤ 1280 px, JPEG chất lượng 80.
 - Duplex có `setScreenStreaming(on)`:
-  - bật thì gửi 1 khung/giây, khung chưa xong thì bỏ nhịp đó, không dồn;
+  - bật thì gửi theo nhịp `liveDuplexFrameMs` (1000 mặc định, hoặc 2000), khung chưa xong thì bỏ nhịp đó, không dồn;
   - tắt mắt, tắt Live hay có khách thì dừng ngay.
 - Test: chụp giả, đồng hồ giả. Đúng nhịp 1 giây, không vượt 1 khung/giây, dừng ngay khi tắt, lỗi chụp không làm đổ phiên.
 
@@ -91,8 +92,8 @@ Mỗi task: viết test trước, chạy thấy hỏng, code, `npm test` qua, co
 - `src/main.js`: ở Duplex bỏ qua cổng Live của 2.3e/2.3g (không chụp từng câu), báo con mắt cho tiến trình chính. Ô chat báo không gửi được khi đang Duplex.
 - Cài đặt:
   - ô Model Live thêm "Gemini Live Duplex 1 (song công, nghe – xem – nói cùng lúc; gói miễn phí 5 phiên/ngày)";
-  - khi chọn: hiện "Giọng Duplex", "Mức suy nghĩ (low / medium / high)"; ẩn giọng lai và chọn giọng 3.8.
-- `configStore`: thêm `gemini-live-duplex-1` vào danh sách hợp lệ, `liveDuplexVoice`, `liveDuplexThinking` (mặc định `low`).
+  - khi chọn: hiện "Giọng Duplex", "Mức suy nghĩ (low / medium / high)", "Nhịp gửi màn hình (1 khung/giây · 1 khung/2 giây)"; ẩn giọng lai và chọn giọng 3.8.
+- `configStore`: thêm `gemini-live-duplex-1` vào danh sách hợp lệ, `liveDuplexVoice`, `liveDuplexThinking` (mặc định `low`), `liveDuplexFrameMs` (1000 hoặc 2000, mặc định 1000).
 - `liveModelId` (đường cũ) vẫn không nhận Duplex. Đường chọn dịch vụ ở `main.cjs` mới nhận.
 - Test:
   - chọn đúng dịch vụ theo model;
