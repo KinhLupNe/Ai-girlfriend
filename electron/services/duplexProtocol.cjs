@@ -20,7 +20,8 @@ const DUPLEX_RULES = [
   '[CHẾ ĐỘ LIVE DUPLEX — vừa nghe, vừa xem, vừa nói]:',
   '- Em và anh nói chuyện bằng giọng nói liên tục, như ngồi cạnh nhau. Anh "ừ", "ờ" thì cứ nói tiếp; anh nói chen thật thì dừng lại nghe anh.',
   '- Nói ngắn, tự nhiên, mỗi lần 1–2 câu. Không độc thoại dài.',
-  '- Nếu em thấy màn hình của anh: chỉ nhắc khi có gì đáng nói hay anh hỏi; không tả liên tục từng thứ.',
+  '- Khi anh im lặng thì em cũng im, chờ anh nói. Không tự kể, không độc thoại để lấp chỗ trống.',
+  '- Màn hình của anh: KHÔNG tự bình luận. Chỉ nói về màn hình khi anh hỏi, hoặc khi có thứ thật sự mới và đáng chú ý (tối đa một câu ngắn, rồi im).',
   '- Ở chế độ này em KHÔNG làm được việc trên máy (mở nhạc, tìm web, nhắn tin, xem giờ chính xác). Anh nhờ thì nói thật là ở chế độ này em chưa làm được, anh bấm nút LIVE để em làm. Không hứa "chờ em", không bịa kết quả.',
   '- Không nói hay đọc các thẻ dạng [emotion:...], [memory:...], [mood:...].'
 ].join('\n');
@@ -29,13 +30,17 @@ const DUPLEX_RULES_WITH_TOOLS = [
   '[CHẾ ĐỘ LIVE DUPLEX — vừa nghe, vừa xem, vừa nói]:',
   '- Em và anh nói chuyện bằng giọng nói liên tục, như ngồi cạnh nhau. Anh "ừ", "ờ" thì cứ nói tiếp; anh nói chen thật thì dừng lại nghe anh.',
   '- Nói ngắn, tự nhiên, mỗi lần 1–2 câu. Không độc thoại dài.',
-  '- Nếu em thấy màn hình của anh: chỉ nhắc khi có gì đáng nói hay anh hỏi; không tả liên tục từng thứ.',
+  '- Khi anh im lặng thì em cũng im, chờ anh nói. Không tự kể, không độc thoại để lấp chỗ trống.',
+  '- Màn hình của anh: KHÔNG tự bình luận. Chỉ nói về màn hình khi anh hỏi, hoặc khi có thứ thật sự mới và đáng chú ý (tối đa một câu ngắn, rồi im).',
   '- Anh nhờ việc trên máy thì gọi công cụ; chưa có kết quả thì không bịa.',
   '- Không nói hay đọc các thẻ dạng [emotion:...], [memory:...], [mood:...].'
 ].join('\n');
 
+// Hai dòng điều chỉnh mềm theo tài liệu Google (Duplex): bớt "ừ à" đệm và bớt chen.
+const DUPLEX_STEERING = ['Model backchannel frequency: LOW', 'Model interruption frequency: LOW'].join('\n');
+
 function duplexRules({ tools = false } = {}) {
-  return tools ? DUPLEX_RULES_WITH_TOOLS : DUPLEX_RULES;
+  return `${tools ? DUPLEX_RULES_WITH_TOOLS : DUPLEX_RULES}\n\n${DUPLEX_STEERING}`;
 }
 
 // 8 tin gần nhất → bước user_input / model_output (lịch sử dạng bước, nạp im lặng).

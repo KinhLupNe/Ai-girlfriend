@@ -177,6 +177,7 @@ contextBridge.exposeInMainWorld('lymAPI', {
   duplexSendAudio: (base64Pcm16k) => ipcRenderer.send('duplex:send-audio', base64Pcm16k),
   duplexScreen: (on) => ipcRenderer.invoke('duplex:screen', Boolean(on)),
   duplexMic: (on) => ipcRenderer.send('duplex:mic', Boolean(on)),
+  duplexFrame: (base64Jpeg) => ipcRenderer.send('duplex:frame', base64Jpeg),
   duplexVoices: () => ipcRenderer.invoke('duplex:voices'),
   onDuplexEvent: (handler) => subscribe('duplex:event', handler),
 

@@ -106,6 +106,12 @@ async function captureForStream(preferredSourceId) {
   return img.toJPEG(80).toString('base64');
 }
 
+// Id màn hình chính, không dựng ảnh thu nhỏ (nhanh): cho luồng video Duplex.
+async function defaultScreenId() {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+  return sources[0]?.id || '';
+}
+
 function resetDiffCache() {
   prevBitmaps.clear();
 }
@@ -115,5 +121,6 @@ module.exports = {
   captureSourceWithDiff,
   captureOnce,
   captureForStream,
+  defaultScreenId,
   resetDiffCache
 };

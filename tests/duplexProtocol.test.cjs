@@ -167,3 +167,10 @@ test('rà soát 8: câu của anh bắt đầu trước khi Lym nói, chốt ch�
   assert.equal(t.userText, 'Hôm nay em làm gì');
   assert.equal(t.modelText, 'Em đọc sách anh ạ');
 });
+
+test('bớt nói (18/12): lời dặn có hai dòng điều chỉnh theo tài liệu Google và "anh im thì em im"', () => {
+  const p = dp.buildDuplexCreateParams({ cfg: {}, systemInstruction: 'x' });
+  assert.match(p.system_instruction, /Model backchannel frequency: LOW/);
+  assert.match(p.system_instruction, /Model interruption frequency: LOW/);
+  assert.match(p.system_instruction, /anh im lặng thì em cũng im/i);
+});

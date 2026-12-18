@@ -62,3 +62,13 @@ test('giao diện main.js: có nút DUPLEX và rẽ nhánh theo liveKind', () =>
   assert.match(js, /onDuplexEvent/);
   assert.match(js, /duplexScreen/);
 });
+
+test('sửa lag: tiến trình chính không tự chụp màn hình cho Duplex; giao diện gửi khung qua duplex:frame', () => {
+  const main = read('electron/main.cjs');
+  assert.match(main, /'duplex:frame'/);
+  assert.doesNotMatch(main, /captureFrame:\s*\(\)\s*=>\s*screenService\.captureForStream/);
+  assert.match(read('electron/preload.cjs'), /duplexFrame/);
+  const js = read('src/main.js');
+  assert.match(js, /ScreenStreamer/);
+  assert.match(js, /duplexFrame/);
+});

@@ -419,3 +419,29 @@ test('rà soát 10: không có phiên thì không bật luồng màn hình', asy
   assert.equal(m.setScreenStreaming(true), false);
   assert.equal(m.screenTimer, null);
 });
+
+// ---- sửa lag 18/12: khung màn hình do giao diện gửi lên ----
+
+test('nhận khung từ giao diện: chỉ gửi khi con mắt đang bật cho Duplex', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  const frames = () => sdk.sessions[0].sent.filter((x) => x.event_type === 'input.video.append').length;
+  assert.equal(m.acceptFrame('QUJD'), false, 'chưa bật mắt');
+  m.setScreenStreaming(true);
+  assert.equal(m.acceptFrame('QUJD'), true);
+  m.setScreenStreaming(false);
+  assert.equal(m.acceptFrame('QUJD'), false);
+  await tick(5);
+  assert.equal(frames(), 1);
+  await m.disconnect();
+});
+
+test('nhãn giọng trong cửa sổ luồng: Duplex luôn là giọng gốc, không phải giọng Fish của Live', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect({ ...CFG, liveOutputVoiceMode: 'fish', liveDuplexVoice: 'vi-vn-tutor-5' });
+  assert.equal(m.activeCfg.liveOutputVoiceMode, 'native');
+  assert.equal(m.activeCfg.liveVoice, 'vi-vn-tutor-5');
+  await m.disconnect();
+});

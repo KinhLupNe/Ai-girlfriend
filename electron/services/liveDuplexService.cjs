@@ -125,7 +125,8 @@ class DuplexSessionManager extends LiveSessionManager {
     const cancelled = () => ticket !== this.connectTicket || this.manualDisconnect;
     this.manualDisconnect = false;
     this.micActive = true;
-    this.activeCfg = { ...cfg };
+    // Duplex luôn đọc bằng giọng gốc (cửa sổ luồng ghi đúng, không phải giọng Fish của Live).
+    this.activeCfg = { ...cfg, liveOutputVoiceMode: 'native', liveVoice: duplexSettings(cfg).voice };
     this.activeModel = DUPLEX_MODEL;
     this.reconnects = 0;
     this.reconnectRequested = false;
@@ -407,6 +408,13 @@ class DuplexSessionManager extends LiveSessionManager {
     return this._send({ event_type: 'input.video.append', mime_type: 'image/jpeg', data: clean });
   }
 
+  // Khung màn hình do giao diện gửi lên (sửa lag 18/12: giao diện cắt khung từ luồng
+  // video, chỉ gửi khi màn hình đổi). Chỉ gửi khi con mắt đang bật cho Duplex.
+  acceptFrame(base64Jpeg) {
+    if (!this.screenWanted) return false;
+    return this.sendVideoFrame(base64Jpeg);
+  }
+
   // Luồng màn hình (Task 4): con mắt bật thì gửi theo nhịp liveDuplexFrameMs.
   setScreenStreaming(on) {
     this.screenWanted = Boolean(on);
@@ -486,6 +494,7 @@ module.exports = {
   sendText: (t) => duplexSession.sendText(t),
   sendVideoFrame: (b64) => duplexSession.sendVideoFrame(b64),
   setScreenStreaming: (on) => duplexSession.setScreenStreaming(on),
+  acceptFrame: (b64) => duplexSession.acceptFrame(b64),
   setMicActive: (on) => duplexSession.setMicActive(on),
   getStatus: () => duplexSession.getStatus()
 };

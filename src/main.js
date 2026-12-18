@@ -12,6 +12,7 @@ import { showsOnHud } from './hud/hudPolicy.js';
 import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
 import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED } from './voice/duplexUi.js';
 import { isMicOff } from './voice/micState.js';
+import { ScreenStreamer } from './vision/screenStream.js';
 
 const api = window.lymAPI;
 
@@ -105,6 +106,32 @@ let isLiveConnecting = false;
 // 2.3h: phiên đang bật là Live thường hay Live Duplex. isLiveModeActive đúng cho cả hai.
 let liveKind = 'live';
 const duplexDropped = new Set();
+// Sửa lag 18/12: luồng màn hình Duplex cắt khung ở đây (không chặn tiến trình chính),
+// chỉ gửi khi màn hình đổi.
+const duplexScreen = new ScreenStreamer({
+  onFrame: (b64) => api.duplexFrame?.(b64),
+  onError: (msg) => api.recordError?.({ module: 'vision', message: `Duplex màn hình: ${msg}` })
+});
+
+// Con mắt + Duplex: mở/tắt luồng video màn hình theo lời tiến trình chính (có khách thì không).
+async function syncDuplexScreen() {
+  const want = isLiveModeActive && liveKind === 'duplex' && eyeOn;
+  if (!want) {
+    duplexScreen.stop();
+    await api.duplexScreen?.(false);
+    return;
+  }
+  const res = await api.duplexScreen?.(true);
+  if (!res?.allowed || !isLiveModeActive || liveKind !== 'duplex' || !eyeOn) {
+    duplexScreen.stop();
+    return;
+  }
+  const ok = await duplexScreen.start({ sourceId: res.sourceId || '', frameMs: res.frameMs || 1000 });
+  if (!ok) {
+    showBubble('Em không mở được luồng màn hình, anh thử chọn lại màn hình trong Cài đặt nhé.', 'Live Duplex');
+    scheduleBubbleFade(5000);
+  }
+}
 // Rà soát 2.3h: mỗi lần bật/tắt đổi số; lần bật cũ thấy số lệch thì tự dọn và thôi.
 let liveSeq = 0;
 let liveMicMuted = false;
@@ -506,7 +533,7 @@ async function enterLiveMode(kind = 'live') {
   syncLiveButtonUi();
   syncMicUi();
   if (duplex) {
-    api.duplexScreen?.(eyeOn);
+    syncDuplexScreen();
     showBubble(duplexNotice(eyeOn), 'Live Duplex');
   } else {
     showBubble(liveVoiceNotice(config.liveOutputVoiceMode), 'Live Mode');
@@ -524,6 +551,7 @@ async function exitLiveMode(notice = 'Đã quay lại chế độ Standard bình
   stopLiveOutputPlayback();
   liveAudioClient.destroy();
   liveAudioClient.setPlaybackMode('live');
+  duplexScreen.stop();
   const wasDuplex = liveKind === 'duplex';
   try {
     // liveKind giữ nguyên trong lúc ngắt để lượt cuối (turn_complete) vẫn lên khung chat.
@@ -917,7 +945,7 @@ btnAttachScreen.addEventListener('click', () => {
   turnManager.setAlwaysAttachScreen(eyeOn);
   syncEyeUi();
   // 2.3h: đang Duplex thì con mắt bật/tắt luồng hình liên tục.
-  if (isLiveModeActive && liveKind === 'duplex') api.duplexScreen?.(eyeOn);
+  if (isLiveModeActive && liveKind === 'duplex') syncDuplexScreen();
   showBubble(
     eyeOn
       ? 'Bật xem màn hình rồi nha, anh nói gì em cũng nhìn màn hình cùng anh.'

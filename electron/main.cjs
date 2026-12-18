@@ -2841,11 +2841,9 @@ function registerIpcHandlers() {
     }
   });
   liveService.configureCallbacks(makeLiveCallbacks('live:event'));
-  duplexService.configureCallbacks({
-    ...makeLiveCallbacks('duplex:event'),
-    // Luồng màn hình khi bật con mắt (cạnh dài 1280 px, JPEG 80).
-    captureFrame: () => screenService.captureForStream(loadConfig().visionSourceId || '')
-  });
+  // Sửa lag 18/12: không chụp màn hình ở tiến trình chính nữa (desktopCapturer chặn
+  // app ~0,5 s mỗi lần). Giao diện cắt khung từ luồng video và gửi qua duplex:frame.
+  duplexService.configureCallbacks(makeLiveCallbacks('duplex:event'));
 
   ipcMain.handle('live:connect', async () => {
     const cfg = loadEffectiveConfig();
@@ -2873,9 +2871,28 @@ function registerIpcHandlers() {
   // Mic tắt/bật trong Duplex: tắt thì gửi tiếng câm ngay.
   ipcMain.on('duplex:mic', (_event, on) => duplexService.setMicActive(Boolean(on)));
   // Con mắt bật/tắt: bật/tắt luồng hình. Có khách thì không gửi màn hình (màn hình là của anh).
-  ipcMain.handle('duplex:screen', (_event, on) => {
-    const restricted = tickAudience(loadEffectiveConfig()).mode !== 'solo';
-    return duplexService.setScreenStreaming(Boolean(on) && !restricted);
+  // Trả cho giao diện nguồn màn hình và nhịp để nó tự mở luồng video.
+  ipcMain.handle('duplex:screen', async (_event, on) => {
+    const cfg = loadEffectiveConfig();
+    const restricted = tickAudience(cfg).mode !== 'solo';
+    const allowed = Boolean(on) && !restricted;
+    duplexService.setScreenStreaming(allowed);
+    if (!allowed) return { allowed: false, restricted };
+    let sourceId = String(cfg.visionSourceId || '');
+    if (!sourceId) {
+      try {
+        sourceId = await screenService.defaultScreenId();
+      } catch {
+        sourceId = '';
+      }
+    }
+    const { duplexSettings } = require('./services/duplexProtocol.cjs');
+    return { allowed: true, sourceId, frameMs: duplexSettings(cfg).frameMs };
+  });
+  ipcMain.on('duplex:frame', (_event, base64Jpeg) => {
+    // Khách tới giữa chừng: bỏ khung (màn hình là của anh, 2.2L).
+    if (getAudienceStore().get().mode !== 'solo') return;
+    duplexService.acceptFrame(base64Jpeg);
   });
   // 40 giọng tiếng Việt cho Cài đặt (gọi REST thường, không mở phiên).
   ipcMain.handle('duplex:voices', async () => {
