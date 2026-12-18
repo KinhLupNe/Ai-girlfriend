@@ -359,6 +359,14 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Bước 4: mọi thanh hiện lại như cũ.
 - **Sai khi:** thu gọn mà còn nút khác; bấm ô tròn không bung ra; mic tắt mà vẫn chỉ tối màu, không gạch.
 
+### 2.18 Nhân vật luôn nổi trên game
+
+- **Để làm gì:** đang chơi game (ví dụ Minecraft), bấm vào game rồi nhân vật vẫn nổi trên cùng, không bị game che.
+- **Làm:** menu (☰) → "Ghim nổi trên cùng" đang **Bật**. Mở Minecraft ở chế độ **cửa sổ** (hoặc cửa sổ phóng to), bấm vào game, chơi khoảng 1 phút, thỉnh thoảng bấm ra ngoài rồi bấm lại vào game.
+- **Đúng khi:** nhân vật và HUD luôn hiện trên game (bị che thì tối đa khoảng 1,5 giây là nổi lại); bấm vào game không làm mất chuột hay phím của game.
+- **Sai khi:** nhân vật bị game che mãi; game bị mất tiêu điểm mỗi lúc.
+- **Lưu ý:** game chạy **toàn màn hình độc quyền** (Minecraft bấm F11) thì Windows giao hẳn màn hình cho game, không cửa sổ thường nào nổi lên được (Steam, Discord hiện được là vì chèn thẳng vào game). Muốn nhân vật hiện thì chơi ở chế độ cửa sổ, hoặc dùng mod cửa sổ không viền (borderless) cho Minecraft.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

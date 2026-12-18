@@ -51,6 +51,14 @@ const liveService = require('./services/liveService.cjs');
 // 2.3h Live Duplex (nút DUPLEX riêng): cùng giao diện với liveService.
 const duplexService = require('./services/liveDuplexService.cjs');
 
+// Nhân vật luôn nổi trên cùng kể cả khi chơi game (anh muốn 18/12/2026): người gác đặt
+// lại mức ghim mỗi 1,5 giây vì game được bấm vào có thể giành vị trí trên cùng.
+let topmostEnabled = false;
+const topmostGuard = require('./services/topmostGuard.cjs').createTopmostGuard({
+  getWindows: () => [mainWindow, hudWindow],
+  enabled: () => topmostEnabled
+});
+
 // Ngắt cả Live lẫn Duplex (chỉ một cái chạy một lúc).
 function disconnectAnyLive(opts) {
   const a = liveService.disconnect(opts).catch(() => {});
@@ -903,6 +911,10 @@ function createWindow() {
   if (cfg.alwaysOnTop) {
     mainWindow.setAlwaysOnTop(true, 'screen-saver');
   }
+  topmostEnabled = Boolean(cfg.alwaysOnTop);
+  topmostGuard.start();
+  // Anh bấm vào game: cửa sổ nhân vật mất tiêu điểm, đặt lại lên trên ngay.
+  mainWindow.on('blur', () => setTimeout(() => topmostGuard.tick(), 150));
 
   mainWindow.setIgnoreMouseEvents(true, { forward: true });
 
@@ -1346,6 +1358,7 @@ function registerIpcHandlers() {
     cfg.alwaysOnTop = Boolean(flag);
     const saved = saveConfigFile(cfg);
 
+    topmostEnabled = Boolean(saved.alwaysOnTop);
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (saved.alwaysOnTop) {
         mainWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -1519,6 +1532,7 @@ function registerIpcHandlers() {
       );
     }
 
+    topmostEnabled = Boolean(saved.alwaysOnTop);
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (saved.alwaysOnTop) {
         mainWindow.setAlwaysOnTop(true, 'screen-saver');
