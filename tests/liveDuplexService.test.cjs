@@ -1,0 +1,243 @@
+// 2.3h: bộ quản lý phiên Live Duplex với SDK giả (không mạng, không ghi data/).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DuplexSessionManager, friendlyDuplexError } = require('../electron/services/liveDuplexService.cjs');
+
+// Hàng đợi sự kiện server giả cho session.receive().
+function fakeSession() {
+  const sent = [];
+  const queue = [];
+  let wake = null;
+  let ended = false;
+  const s = {
+    sent,
+    completed: false,
+    detached: false,
+    push(evt) {
+      queue.push(evt);
+      wake?.();
+    },
+    end() {
+      ended = true;
+      wake?.();
+    },
+    async send(obj) {
+      sent.push(obj);
+    },
+    async complete() {
+      s.completed = true;
+      s.end();
+    },
+    detach() {
+      s.detached = true;
+      s.end();
+    },
+    async *receive() {
+      while (true) {
+        if (queue.length) {
+          yield queue.shift();
+          continue;
+        }
+        if (ended) return;
+        await new Promise((r) => (wake = r));
+        wake = null;
+      }
+    }
+  };
+  return s;
+}
+
+function fakeSdk({ createError = null } = {}) {
+  const calls = { create: [], connect: [] };
+  const sessions = [];
+  class GoogleGenAI {
+    constructor(opts) {
+      calls.opts = opts;
+      this.interactions = {
+        create: async (params, o) => {
+          calls.create.push({ params, o });
+          if (createError) throw createError;
+          return { id: 'v1_test', status: 'idle' };
+        },
+        connect: async (id, o) => {
+          calls.connect.push({ id, o });
+          const s = fakeSession();
+          sessions.push(s);
+          return s;
+        }
+      };
+    }
+  }
+  return { calls, sessions, loadSdk: async () => ({ GoogleGenAI }) };
+}
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const CFG = { liveApiKey: 'k-test' };
+
+function make(sdk, extra = {}) {
+  const m = new DuplexSessionManager({ loadSdk: sdk.loadSdk, ...extra });
+  const events = [];
+  const turns = [];
+  m.configureCallbacks({ onEvent: (e) => events.push(e) });
+  m._buildSessionContext = () => ({ systemInstruction: 'Em là Lym.', history: [{ role: 'user', content: 'anh thích phở' }], charId: 'c', convId: 'v' });
+  m._persistTurnTranscripts = () => turns.push({ user: m.currentInputTranscript, model: m.currentOutputTranscript, appraise: m._shouldAppraise() });
+  return { m, events, turns };
+}
+
+test('không có key thì báo lỗi, không gọi SDK', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  const r = await m.connect({});
+  assert.equal(r.ok, false);
+  assert.match(r.error, /API Key/);
+  assert.equal(sdk.calls.create.length, 0);
+});
+
+test('tạo phiên rồi nối WebSocket cùng id; tham số đúng hình; trạng thái connected', async () => {
+  const sdk = fakeSdk();
+  const { m, events } = make(sdk);
+  const r = await m.connect(CFG);
+  assert.equal(r.ok, true);
+  assert.equal(sdk.calls.opts.apiKey, 'k-test');
+  const p = sdk.calls.create[0].params;
+  assert.equal(p.model, 'gemini-live-duplex-1');
+  assert.equal(p.store, false);
+  assert.equal(p.input_mode, 'silent');
+  assert.deepEqual(sdk.calls.connect[0], { id: 'v1_test', o: { transport: 'websocket', api_version: 'v1beta' } });
+  assert.equal(m.getStatus().status, 'connected');
+  assert.ok(events.some((e) => e.type === 'status' && e.status === 'connected'));
+  await m.disconnect();
+});
+
+test('giữ tiếng liên tục: im thì tự gửi gói câm 100 ms; có tiếng mic thì không chèn câm', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  await tick(650);
+  const silent = s.sent.filter((x) => x.event_type === 'input.audio.append');
+  assert.ok(silent.length >= 4, `chỉ có ${silent.length} gói`);
+  assert.equal(Buffer.from(silent[0].data, 'base64').length, 3200);
+  s.sent.length = 0;
+  const mic = Buffer.alloc(3200, 1).toString('base64');
+  const timer = setInterval(() => m.sendAudio(mic), 50);
+  await tick(400);
+  clearInterval(timer);
+  const zeros = s.sent.filter((x) => x.event_type === 'input.audio.append' && x.data !== mic);
+  assert.equal(zeros.length, 0, 'không chèn câm khi mic đang gửi');
+  await m.disconnect();
+  const n = s.sent.length;
+  await tick(300);
+  assert.equal(s.sent.length, n, 'ngắt rồi thì dừng đồng hồ');
+});
+
+test('không gửi audio stop khi mic tắt; câu gõ bị chặn với lời báo', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  m.sendAudioStreamEnd();
+  await tick(10);
+  assert.ok(!sdk.sessions[0].sent.some((x) => x.event_type === 'input.audio.stop'));
+  const r = m.sendText('em ơi');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /chỉ nghe giọng nói/);
+  await m.disconnect();
+});
+
+test('sự kiện: tiếng chuyển ra giao diện; lời thoại gom thành lượt và lưu khi Lym nói xong', async () => {
+  const sdk = fakeSdk();
+  const { m, events, turns } = make(sdk);
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  s.push({ event_type: 'output.audio.start', stream_id: 'out_0', mime_type: 'audio/pcm;rate=24000' });
+  s.push({ event_type: 'output.audio.append', stream_id: 'out_0', data: 'QUJD' });
+  s.push({ event_type: 'output.transcript.start', transcript_id: 'tr_0', source: 'user' });
+  s.push({ event_type: 'output.transcript.delta', transcript_id: 'tr_0', text: ' Hôm nay anh mệt quá em ạ', transcription_type: 'final' });
+  s.push({ event_type: 'output.transcript.stop', transcript_id: 'tr_0' });
+  s.push({ event_type: 'interaction.status_update', status: 'in_progress' });
+  s.push({ event_type: 'output.transcript.start', transcript_id: 'tr_1', source: 'model' });
+  s.push({ event_type: 'output.transcript.delta', transcript_id: 'tr_1', text: ' Thương anh quá.', transcription_type: 'final' });
+  s.push({ event_type: 'interaction.status_update', status: 'idle' });
+  await tick(20);
+  assert.deepEqual(events.find((e) => e.type === 'audio'), { type: 'audio', base64: 'QUJD', mimeType: 'audio/pcm;rate=24000' });
+  assert.ok(events.some((e) => e.type === 'input_transcript' && e.text === 'Hôm nay anh mệt quá em ạ'));
+  assert.ok(events.some((e) => e.type === 'output_transcript' && e.text === 'Thương anh quá.'));
+  assert.deepEqual(turns, [{ user: 'Hôm nay anh mệt quá em ạ', model: 'Thương anh quá.', appraise: true }]);
+  await m.disconnect();
+});
+
+test('ngắt kết nối thì lưu phần còn dở và gửi complete', async () => {
+  const sdk = fakeSdk();
+  const { m, turns } = make(sdk);
+  await m.connect(CFG);
+  const s = sdk.sessions[0];
+  s.push({ event_type: 'output.transcript.start', transcript_id: 'tr_0', source: 'user' });
+  s.push({ event_type: 'output.transcript.delta', transcript_id: 'tr_0', text: ' Thôi anh đi ngủ đây em', transcription_type: 'final' });
+  s.push({ event_type: 'output.transcript.stop', transcript_id: 'tr_0' });
+  await tick(10);
+  await m.disconnect();
+  assert.equal(s.completed, true);
+  assert.equal(turns.at(-1).user, 'Thôi anh đi ngủ đây em');
+  assert.equal(m.getStatus().status, 'disconnected');
+});
+
+test('nối lại: Google báo requires_reconnection rồi đóng thì nối lại cùng id, đúng một lần', async () => {
+  const sdk = fakeSdk();
+  const { m, events } = make(sdk);
+  await m.connect(CFG);
+  sdk.sessions[0].push({ event_type: 'interaction.requires_reconnection' });
+  sdk.sessions[0].end();
+  await tick(30);
+  assert.equal(sdk.calls.connect.length, 2);
+  assert.equal(sdk.calls.connect[1].id, 'v1_test');
+  assert.equal(sdk.calls.create.length, 1, 'không tạo phiên mới');
+  assert.ok(events.some((e) => e.type === 'status' && e.status === 'reconnecting'));
+  assert.equal(m.getStatus().status, 'connected');
+  await m.disconnect();
+});
+
+test('phiên đóng không báo nối lại thì về disconnected, không nối lại', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  sdk.sessions[0].push({ event_type: 'interaction.completed', usage: {} });
+  sdk.sessions[0].end();
+  await tick(30);
+  assert.equal(sdk.calls.connect.length, 1);
+  assert.equal(m.getStatus().status, 'disconnected');
+});
+
+test('lỗi 429 khi tạo phiên: lời dễ hiểu, không thử lại', async () => {
+  const err = Object.assign(new Error('429 RESOURCE_EXHAUSTED quota'), { status: 429 });
+  const sdk = fakeSdk({ createError: err });
+  const { m, events } = make(sdk);
+  const r = await m.connect(CFG);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /5 phiên\/ngày/);
+  assert.equal(sdk.calls.create.length, 1);
+  assert.ok(events.some((e) => e.type === 'status' && e.status === 'error'));
+  assert.match(friendlyDuplexError(new Error('boom')), /boom/);
+});
+
+test('công cụ chưa bật: lệnh gọi công cụ được trả lời là chưa làm được', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  sdk.sessions[0].push({ event_type: 'function_call', call_id: 'c1', name: 'youtube_action', arguments: {} });
+  await tick(20);
+  const r = sdk.sessions[0].sent.find((x) => x.event_type === 'function_result');
+  assert.equal(r.call_id, 'c1');
+  assert.equal(r.is_error, true);
+  await m.disconnect();
+});
+
+test('gửi hình: input.video.append JPEG, bỏ tiền tố data URL', async () => {
+  const sdk = fakeSdk();
+  const { m } = make(sdk);
+  await m.connect(CFG);
+  assert.equal(m.sendVideoFrame('data:image/jpeg;base64,QUJD'), true);
+  await tick(5);
+  assert.deepEqual(sdk.sessions[0].sent.find((x) => x.event_type === 'input.video.append'), { event_type: 'input.video.append', mime_type: 'image/jpeg', data: 'QUJD' });
+  await m.disconnect();
+  assert.equal(m.sendVideoFrame('QUJD'), false, 'không có phiên thì không gửi');
+});

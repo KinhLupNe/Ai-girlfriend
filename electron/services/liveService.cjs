@@ -183,7 +183,9 @@ function buildLiveSystemInstruction({
   sceneSummary = '',
   selfMemory = null,
   mood = null,
-  reflections = []
+  reflections = [],
+  // 2.3h: Duplex thay luật Live (có nhắc tool vrm_action) bằng luật riêng.
+  modeRules = null
 } = {}) {
   // Live loads the prompt once per connection: the core plus fixed rules
   // instead of per-turn situation lines (stage 2.2K, spec 8.6).
@@ -206,7 +208,7 @@ function buildLiveSystemInstruction({
     .replace(/\n\[ĐỊNH DẠNG STREAMING BẮT BUỘC\]:[\s\S]*$/m, '')
     .trim();
 
-  const liveRules = [
+  const liveRules = modeRules != null ? String(modeRules) : [
     '[CHẾ ĐỘ LIVE AUDIO THỜI GIAN THỰC]:',
     '- Bạn đang trò chuyện trực tiếp bằng giọng nói thời gian thực với anh.',
     '- Trả lời thật tự nhiên, ngắn gọn 1-3 câu tiếng Việt gần gũi theo đúng tính cách.',
@@ -216,7 +218,7 @@ function buildLiveSystemInstruction({
 
   // Live loads the brain once per connection, so the persona card goes last.
   const fixedRules = persona.liveRules ? `\n\n${persona.liveRules}` : '';
-  return `${baseText}\n\n${liveRules}${fixedRules}\n\n${persona.personaCard}`;
+  return `${baseText}${liveRules ? `\n\n${liveRules}` : ''}${fixedRules}\n\n${persona.personaCard}`;
 }
 
 // Model Live được chọn trong Cài đặt. 18/12/2026: thêm Gemini Live 1 (GA 16/12/2026,
@@ -825,7 +827,7 @@ class LiveSessionManager {
           }
           const charId = this.activeCharId;
           const cfg = this.activeCfg;
-          appraiseLiveTurn({
+          if (this._shouldAppraise(userText)) appraiseLiveTurn({
             cfg,
             userText,
             history,
@@ -916,15 +918,7 @@ class LiveSessionManager {
       let delivered = false;
       if (this.session && this.status === 'connected') {
         try {
-          this.session.sendToolResponse({
-            functionResponses: [
-              {
-                id: callId,
-                name,
-                response: responseObj
-              }
-            ]
-          });
+          this._sendToolResult(callId, name, responseObj);
           delivered = true;
         } catch (err) {
           telemetry.recordError({ module: 'live', message: err?.message || 'sendToolResponse failed' });
@@ -936,6 +930,16 @@ class LiveSessionManager {
         if (this.pendingToolResults.length > 5) this.pendingToolResults.shift();
       }
     }
+  }
+
+  // 2.3h: Duplex gửi kết quả công cụ theo giao thức khác (function_result).
+  _sendToolResult(callId, name, responseObj) {
+    this.session.sendToolResponse({ functionResponses: [{ id: callId, name, response: responseObj }] });
+  }
+
+  // 2.3h: Duplex chấm câu thưa hơn (câu từ 4 từ, tối đa 1 lần mỗi 20 giây).
+  _shouldAppraise() {
+    return true;
   }
 
   _flushPendingToolResults() {
