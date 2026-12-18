@@ -264,6 +264,9 @@ function renderHistory(messages = []) {
   scrollToBottom();
 }
 
+// 2.3g: câu cuối của anh, để gắn "[màn hình]" khi main quyết xem màn hình sau đó.
+let lastUserMessage = null;
+
 function appendUserMessage(text, { source, attachScreen } = {}) {
   const empty = chatMessagesEl.querySelector('.empty-state');
   if (empty) empty.remove();
@@ -275,7 +278,14 @@ function appendUserMessage(text, { source, attachScreen } = {}) {
     time: formatTimeShort()
   });
   chatMessagesEl.appendChild(row);
+  lastUserMessage = { text, bubble: row.querySelector('.msg-bubble'), marked: Boolean(attachScreen) };
   scrollToBottom();
+}
+
+function markLastUserScreen() {
+  if (!lastUserMessage || lastUserMessage.marked || !lastUserMessage.bubble) return;
+  lastUserMessage.marked = true;
+  lastUserMessage.bubble.textContent = `${lastUserMessage.text} [màn hình]`;
 }
 
 // Show the previous reply in full and stop its timer.
@@ -765,6 +775,8 @@ api.onChatLiveEvent((ev = {}) => {
     btnChatMic.classList.toggle('mic-active', Boolean(ev.active));
   } else if (ev.type === 'user') {
     appendUserMessage(ev.text, ev.meta);
+  } else if (ev.type === 'screen_attached') {
+    markLastUserScreen();
   } else if (ev.type === 'tool') {
     // Finished a real tool: keep a line in the chat (redrawn from history later).
     if (ev.phase === 'end' && ev.ok !== false) {

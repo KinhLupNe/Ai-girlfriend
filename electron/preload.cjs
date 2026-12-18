@@ -132,6 +132,8 @@ contextBridge.exposeInMainWorld('lymAPI', {
   // Events
   onLlmChunk: (handler) => subscribe('ai:stream-chunk', handler),
   onToolEvent: (handler) => subscribe('ai:tool-event', handler),
+  // 2.3g: mắt bật mà main quyết xem màn hình cho lượt này.
+  onScreenAttached: (handler) => subscribe('ai:screen-attached', handler),
   onVrmToolAction: (handler) => subscribe('vrm:tool-action', handler),
   onConfigUpdated: (handler) => subscribe('config:updated', handler),
   onMemoryUpdated: (handler) => subscribe('memory:updated', handler),
