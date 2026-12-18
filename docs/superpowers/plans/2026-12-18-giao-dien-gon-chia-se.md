@@ -1,6 +1,6 @@
 # 2.3i: Giao diện gọn, Cài đặt phân cấp lại, chia sẻ cấu hình
 
-> Trạng thái: 📝 **chờ anh duyệt**. Anh đề xuất ngày 18/12/2026. Bản này gộp thiết kế và kế hoạch vào một file cho gọn, để tiết kiệm lượt Claude.
+> Trạng thái: 🔄 **anh đã duyệt 18/12** (giữ LIVE và DUPLEX là hai nút riêng vì hai chế độ xử lý khác nhau), đang làm. Anh đề xuất ngày 18/12/2026. Bản này gộp thiết kế và kế hoạch vào một file cho gọn, để tiết kiệm lượt Claude.
 > Nền: `main` sau khi merge `feat/live-duplex` (18/12, chưa push). Nhánh làm: `feat/giao-dien-gon`.
 
 ## Vì sao
@@ -83,13 +83,13 @@ Về việc trùng tu: anh chốt **không làm đợt trùng tu riêng**, để
 - **Menu dùng emoji**, khác với kiểu icon nét của thanh trên. Công tắc hiện bằng chữ "Bật" ở cuối dòng. Dòng đầu menu hiện tên file VRM bằng chữ Trung.
 
 **Đề xuất:**
-- **Thanh trên giảm từ 11 còn 6 nút:**
+- **Thanh trên giảm từ 11 còn 7 nút:**
   1. Kéo: chỉ icon, bỏ chữ.
-  2. **Live ▾**: gộp nút LIVE và DUPLEX thành một nút có menu nhỏ chọn Live hoặc Duplex. Đang bật chế độ nào thì nút hiện tên chế độ đó.
-  3. Loa.
-  4. Menu ⋯
-  5. Thu gọn.
-  6. Đóng.
+  2. LIVE và 3. DUPLEX: **giữ hai nút riêng** (anh chốt 18/12: hai chế độ xử lý khác nhau), chỉ làm gọn kiểu dáng.
+  4. Loa.
+  5. Menu ⋯
+  6. Thu gọn.
+  7. Đóng.
 - **Menu ⋯ chia ba nhóm có tiêu đề**, cùng bộ icon nét, công tắc hiện dạng gạt:
   - *Nhân vật*: đổi model VRM, nạp hoạt họa, cử chỉ ngẫu nhiên, chỉnh vị trí và kích thước.
   - *Cửa sổ*: đổi góc, ghim trên cùng, nhìn theo chuột, mờ khi rê chuột, hiện khung chat, xem game cùng nhau.
@@ -100,7 +100,6 @@ Về việc trùng tu: anh chốt **không làm đợt trùng tu riêng**, để
 
 **Kiểm:**
 - Sửa `tests/barsCollapse.test.cjs` nếu nó đếm nút.
-- Test cho nút Live ▾: chọn Duplex thì gọi đúng hàm bật Duplex.
 - Chụp trước/sau gửi anh.
 
 ## Thứ tự và cách làm cho đỡ tốn lượt
@@ -112,5 +111,5 @@ Về việc trùng tu: anh chốt **không làm đợt trùng tu riêng**, để
 
 ## Anh cần chốt
 
-- Duyệt cây Cài đặt ở việc B (đổi tên hay chuyển mục nào cũng được).
-- Duyệt thanh 6 nút ở việc C, đặc biệt là gộp LIVE và DUPLEX vào một nút.
+- ~~Duyệt cây Cài đặt ở việc B~~: anh duyệt 18/12.
+- ~~Duyệt thanh nút ở việc C~~: anh duyệt 18/12, LIVE và DUPLEX tách riêng.
