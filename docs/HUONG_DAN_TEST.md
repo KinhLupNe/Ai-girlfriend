@@ -208,6 +208,8 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.9 Giọng VieNeu Trúc Ly thay Edge (2.1c)
 
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
+
 - **Để làm gì:** Lym đọc bằng giọng Trúc Ly chạy ngay trên máy, ra tiếng nhanh (dưới 1 giây mỗi câu ngắn), không còn chờ Edge khoảng 5 giây.
 - **Làm:**
   1. Mở app (khi chưa merge: bấm đúp `start.bat` trong `D:\My gf\lym-vieneu`). Chờ khoảng 30 giây cho máy nạp giọng.
@@ -226,6 +228,8 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 
 ### 2.10 MiniMax là giọng chính, hỏng hay chậm thì sang VieNeu ngay
 
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
+
 - **Để làm gì:** Lym đọc bằng giọng clone MiniMax như trước. MiniMax lỗi, chậm hay hết tiền thì Lym tự đọc bằng Trúc Ly (VieNeu) ngay, không im lâu.
 - **Làm:**
   1. Mở app, chờ khoảng 30 giây (máy nạp sẵn VieNeu để dự phòng).
@@ -242,6 +246,8 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Lưu ý:** MiniMax báo hết tiền thì app bỏ qua MiniMax 10 phút (không phải 1 phút), đọc thẳng bằng Trúc Ly.
 
 ### 2.11 Clone giọng VieNeu trong Cài đặt
+
+> ⚠️ Mục này hết dùng từ 18/12: VieNeu đã bỏ (xem mục 2.19).
 
 - **Để làm gì:** anh tự clone một giọng cho VieNeu từ file ghi âm, đặt tên, rồi chọn dùng như giọng có sẵn.
 - **Làm:**
@@ -386,6 +392,21 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
   - Bước 6: hộp xác nhận ghi tên nhân vật, model chat, tên các dịch vụ có key (không hiện key). Nếu anh dùng địa chỉ dịch vụ khác mặc định (ví dụ không phải OpenRouter), hộp ghi thêm dòng "Chú ý…" kèm địa chỉ đó. Nhập xong có thêm một nhân vật **Lym mới** đang được dùng, và Cài đặt → Nhân vật hiện đúng nhân vật này; nhân vật cũ, ký ức và chat của anh còn nguyên; mic, model VRM, phím tắt mic, ghim trên cùng và công tắc lệnh máy tính trên máy vẫn như trước.
 - **Sai khi:** bấm một mục trong menu mà không có tác dụng; một ô Cài đặt trống hoặc mất giá trị sau khi Lưu; file xuất có đoạn chat hay ký ức; nhập xong mất nhân vật cũ hoặc đổi mic, đổi model VRM.
 - **Lưu ý:** file xuất **có API key thật** của anh. Thử xong thì xoá file trên Desktop. Nhân vật "Lym" vừa nhập để thử có thể xoá trong Cài đặt → Nhân vật.
+
+### 2.19 Bỏ VieNeu: không có giọng thì báo lỗi (2.1g)
+
+- **Để làm gì:** giọng Lym chỉ còn Fish Audio và MiniMax đỡ nhau. Cả hai không đọc được thì màn hình báo lỗi, không im lặng và không đọc bằng giọng khác.
+- **Làm:** tắt hẳn app rồi mở lại.
+  1. Gõ "chào em" vào ô chat, gửi.
+  2. Vào Cài đặt → Key và dịch vụ AI, chép key Fish và key MiniMax ra chỗ khác rồi xoá trống cả hai ô, bấm Lưu. Gõ "em ơi" gửi.
+  3. Dán lại hai key, bấm Lưu. Gõ "em ơi" gửi lần nữa.
+  4. Mở Cài đặt → Giọng đọc và Nhân vật → giọng riêng.
+- **Đúng khi:**
+  - Bước 1: Lym đọc bằng giọng Fish (hoặc MiniMax nếu Fish lỗi) như thường.
+  - Bước 2: Lym trả lời bằng chữ, không có tiếng. Thanh HUD dưới đáy hiện "Lym không có giọng: Chưa có key Fish Audio hay MiniMax…". Câu sau trong vòng 20 giây không hiện lại.
+  - Bước 3: có tiếng lại.
+  - Bước 4: không còn chữ VieNeu, không còn ô chọn giọng VieNeu hay khung clone giọng.
+- **Sai khi:** có tiếng mà không phải Fish hay MiniMax; không có tiếng mà màn hình không báo gì; HUD báo lỗi ở mỗi câu.
 
 ## Cài đặt mới
 
