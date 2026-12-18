@@ -1,6 +1,6 @@
 # Kế hoạch 2.3h: Live Duplex
 
-Thiết kế: [`specs/2026-12-18-live-duplex-design.md`](../specs/2026-12-18-live-duplex-design.md). **Anh duyệt 18/12/2026.**
+Thiết kế: [`specs/2026-12-18-live-duplex-design.md`](../specs/2026-12-18-live-duplex-design.md). **Anh duyệt 18/12/2026.** **Code xong 18/12 (Task 1–7), [báo cáo](../../bao-cao/2026-12-18-2.3h-live-duplex.md).**
 
 Nhánh: `feat/live-duplex`, tách từ `main`. Lưu ý: nhánh `feat/con-mat-tu-quyet` (2.3g) chưa merge. Hai nhánh cùng sửa `src/main.js` (đoạn Live) và `electron/main.cjs`. Nên merge 2.3g trước khi bắt đầu Task 6 để khỏi đụng nhau; nếu chưa merge thì Task 6 viết sao cho sau này ghép tay ít nhất.
 

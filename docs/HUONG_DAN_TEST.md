@@ -317,6 +317,32 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Sai khi:** chen ngang xong vẫn hiện đủ 3 tin; Lym ở bước 3 nhắc nội dung tin chưa nói; khối "giọng đọc" vẫn chạy số giây; dòng "chủ động: bị chặn (Lym đang bận)" hiện cả khi Lym đã nói xong từ lâu.
 - **Lưu ý:** chen ngang khi Lym chưa kịp phát tiếng nào thì cả câu trả lời bị bỏ, chỉ còn câu của anh. Tắt giọng thì không có gì để ngắt, giữ đủ các tin. Live Mode và tin Lym tự bắt chuyện chưa áp dụng.
 
+### 2.16 Live Duplex: Lym vừa nghe, vừa xem, vừa nói (2.3h)
+
+- **Để làm gì:** nút **DUPLEX** (cạnh nút LIVE) mở phiên song công. Anh nói chen, "ừ", "ờ" thoải mái; Lym không bị ngắt vì "ừ", còn anh sửa thật thì Lym dừng. Bật con mắt thì Lym xem màn hình liên tục và có thể tự lên tiếng.
+- **Lưu ý trước khi thử:** gói miễn phí chỉ **5 phiên/ngày**, mỗi lần bấm DUPLEX là một phiên. Dùng tai nghe cho lần đầu (đỡ lọt tiếng Lym vào mic).
+- **Làm:** tắt hẳn app rồi mở lại. Mở một trang có ảnh hoặc chữ to (ví dụ một bài báo).
+  1. Bấm **DUPLEX** (nút sáng tím). Nói: "em ơi hôm nay anh mệt quá".
+  2. Lúc Lym đang nói, nói "ừ" một tiếng.
+  3. Lúc Lym đang nói câu khác, nói chen: "khoan đã em, anh hỏi cái này".
+  4. Bấm con mắt cho sáng. Im khoảng 10 giây, rồi nói: "em thấy bài này thế nào".
+  5. Nói: "em bật nhạc cho anh đi".
+  6. Gõ "chào em" vào ô chat rồi bấm Gửi.
+  7. Bấm **LIVE**. Rồi bấm LIVE lần nữa để tắt.
+- **Đúng khi:**
+  - Bước 1: Lym trả lời bằng tiếng Việt, giọng nữ trẻ; miệng nhân vật nhép theo; HUD hiện chữ.
+  - Bước 2: Lym nói tiếp, không dừng.
+  - Bước 3: Lym dừng trong khoảng nửa giây, nghe anh.
+  - Bước 4: Lym nói đúng thứ trên trang. Có thể Lym tự nhận xét trong lúc anh im.
+  - Bước 5: Lym nói thật là ở chế độ này chưa làm được, bảo anh bấm LIVE. Không hứa "chờ em" rồi im.
+  - Bước 6: bong bóng báo "Live Duplex chỉ nghe giọng nói…", không gửi.
+  - Bước 7: nút DUPLEX tắt, nút LIVE sáng (hai nút không bật cùng lúc); tắt LIVE thì về chế độ thường.
+  - Khung chat: lời của anh và Lym lưu thành từng cặp; không có dòng riêng chỉ "ừ".
+  - Cửa sổ luồng (⧉): có lượt "anh nói (Live)" cho các câu Duplex.
+- **Sai khi:** Lym im sau vài chục giây dù anh vẫn nói; Lym nghe chính tiếng mình (tự trả lời mình); chen thật mà Lym nói tiếp vài giây; tắt con mắt mà Lym vẫn tả màn hình mới; có khách (nhãn người nghe đang hiện) mà bấm DUPLEX vẫn mở.
+- **Cài đặt:** Live Mode → thẻ "Live Duplex": đổi giọng (bấm "Tải danh sách giọng tiếng Việt" để xem 40 giọng), mức suy nghĩ, nhịp gửi màn hình (1 khung/giây hay 1 khung/2 giây).
+- **Hết lượt:** bấm DUPLEX mà báo "Hết lượt Live Duplex…" là đã dùng hết 5 phiên hôm nay; dùng LIVE.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
