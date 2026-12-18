@@ -219,16 +219,21 @@ function buildLiveSystemInstruction({
   return `${baseText}\n\n${liveRules}${fixedRules}\n\n${persona.personaCard}`;
 }
 
+// Model Live được chọn trong Cài đặt. 18/12/2026: thêm Gemini Live 1 (GA 16/12/2026,
+// chạy được trên BidiGenerateContent như cũ). Live Duplex 1 chỉ chạy trên Live
+// Interactions API nên chưa có ở đây.
+const LIVE_MODELS = ['gemini-3.8-live', 'gemini-3.8-live-extended-thinking', 'gemini-live-1'];
+function liveModelId(cfg = {}) {
+  return LIVE_MODELS.includes(cfg.liveModel) ? cfg.liveModel : 'gemini-3.8-live';
+}
+
 function buildLiveConnectConfig({
   cfg = {},
   systemInstruction = '',
   toolDeclarations = [],
   resumeHandle = ''
 } = {}) {
-  const model =
-    cfg.liveModel === 'gemini-3.8-live-extended-thinking'
-      ? 'gemini-3.8-live-extended-thinking'
-      : 'gemini-3.8-live';
+  const model = liveModelId(cfg);
 
   const config = {
     responseModalities: ['AUDIO'],
@@ -545,10 +550,7 @@ class LiveSessionManager {
 
     this.manualDisconnect = false;
     this.activeCfg = { ...cfg };
-    this.activeModel =
-      cfg.liveModel === 'gemini-3.8-live-extended-thinking'
-        ? 'gemini-3.8-live-extended-thinking'
-        : 'gemini-3.8-live';
+    this.activeModel = liveModelId(cfg);
     this.resumeHandle = resumeHandle || '';
     this.currentInputTranscript = '';
     this.currentOutputTranscript = '';
@@ -1060,10 +1062,7 @@ class LiveSessionManager {
       };
     }
 
-    const model =
-      cfgOverride.liveModel === 'gemini-3.8-live-extended-thinking'
-        ? 'gemini-3.8-live-extended-thinking'
-        : 'gemini-3.8-live';
+    const model = liveModelId(cfgOverride);
 
     try {
       const { GoogleGenAI } = await loadGenAiSdk();
@@ -1141,6 +1140,8 @@ module.exports = {
   appraiseLiveTurn,
   createLiveTraceTracker,
   buildLiveConnectConfig,
+  LIVE_MODELS,
+  liveModelId,
   configureCallbacks: (cbs) => liveSession.configureCallbacks(cbs),
   connect: (cfg, opts) => liveSession.connect(cfg, opts),
   disconnect: (opts) => liveSession.disconnect(opts),

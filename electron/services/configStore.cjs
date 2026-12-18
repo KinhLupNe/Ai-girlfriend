@@ -424,7 +424,7 @@ function normalizeConfig(raw = {}) {
   delete merged.geminiTtsStyle;
 
   merged.liveModeEnabled = Boolean(merged.liveModeEnabled);
-  if (!['gemini-3.8-live', 'gemini-3.8-live-extended-thinking'].includes(merged.liveModel)) {
+  if (!['gemini-3.8-live', 'gemini-3.8-live-extended-thinking', 'gemini-live-1'].includes(merged.liveModel)) {
     merged.liveModel = 'gemini-3.8-live';
   }
   if (!['low', 'medium', 'high'].includes(merged.liveThinkingLevel)) {
