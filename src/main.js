@@ -31,8 +31,6 @@ const btnTts = document.getElementById('btn-tts');
 const iconTtsOn = document.getElementById('icon-tts-on');
 const iconTtsOff = document.getElementById('icon-tts-off');
 const btnFadeHover = document.getElementById('btn-fade-hover');
-const btnTransform = document.getElementById('btn-transform');
-const btnSettings = document.getElementById('btn-settings');
 const btnMenu = document.getElementById('btn-menu');
 const btnClose = document.getElementById('btn-close');
 
@@ -762,6 +760,8 @@ const screenWatcher = new ScreenWatcher({
   turnManager,
   onStatusChange: (watching) => {
     btnGameWatch.classList.toggle('watch-active', watching);
+    // 2.3i: nút Xem game nằm trong menu, nên nút menu sáng lên để anh biết đang xem.
+    btnMenu.classList.toggle('watch-active', watching);
     if (!watching && dropdownMenu.classList.contains('hidden') && !isTransformMode) {
       topBar.classList.remove('pinned');
     } else if (watching) {
@@ -980,6 +980,7 @@ syncEyeUi();
 
 // Game / Screen Watch Toggle
 btnGameWatch.addEventListener('click', () => {
+  toggleMenu(false);
   if (screenWatcher.active) {
     screenWatcher.stop({ silent: false });
   } else {
@@ -1188,10 +1189,6 @@ function toggleMenu(forceState) {
 }
 
 btnMenu.addEventListener('click', () => toggleMenu());
-btnSettings.addEventListener('click', () => {
-  toggleMenu(false);
-  api.openSettings();
-});
 menuSettings.addEventListener('click', () => {
   toggleMenu(false);
   api.openSettings();
@@ -1223,7 +1220,6 @@ async function setTransformMode(active, saveOnExit = true) {
   canvasDragMode = null;
   appEl.classList.toggle('transform-mode', isTransformMode);
   appEl.classList.remove('canvas-dragging');
-  btnTransform.classList.toggle('active', isTransformMode);
   transformPanel.classList.toggle('hidden', !isTransformMode);
   topBar.classList.toggle(
     'pinned',
@@ -1247,7 +1243,6 @@ async function setTransformMode(active, saveOnExit = true) {
   }
 }
 
-btnTransform.addEventListener('click', () => setTransformMode(!isTransformMode));
 menuTransform.addEventListener('click', () => setTransformMode(true));
 
 [
@@ -1347,12 +1342,14 @@ menuPin.addEventListener('click', async () => {
   const next = !config.alwaysOnTop;
   config.alwaysOnTop = await api.setAlwaysOnTop(next);
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
+  menuPin.classList.toggle('on', Boolean(config.alwaysOnTop));
 });
 
 menuLookCursor.addEventListener('click', async () => {
   config.lookAtCursor = config.lookAtCursor === false;
   stage.setLookAtEnabled(config.lookAtCursor);
   lookCursorStatus.textContent = config.lookAtCursor ? 'Bật' : 'Tắt';
+  menuLookCursor.classList.toggle('on', config.lookAtCursor);
   await api.saveConfig(config);
 });
 
@@ -1395,7 +1392,7 @@ async function loadModelFromPath(filePath, resetTransformOnLoad = false) {
       stage.setTransform(config.modelTransform);
     }
     const baseName = filePath.split(/[/\\]/).pop().replace(/\.vrm$/i, '');
-    menuModelName.textContent = baseName || 'VRM Model';
+    menuModelName.title = `Model: ${baseName || 'VRM'}`;
   } catch (err) {
     showBubble(`Không nạp được file VRM: ${err.message}`, 'lỗi');
     scheduleBubbleFade(8000);
@@ -1412,9 +1409,12 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
   syncTtsUi();
   syncFadeOnHoverUi();
   pinStatus.textContent = config.alwaysOnTop ? 'Bật' : 'Tắt';
+  menuPin.classList.toggle('on', Boolean(config.alwaysOnTop));
   const lookEnabled = config.lookAtCursor !== false;
   stage.setLookAtEnabled(lookEnabled);
   lookCursorStatus.textContent = lookEnabled ? 'Bật' : 'Tắt';
+  menuLookCursor.classList.toggle('on', lookEnabled);
+  menuModelName.textContent = config.characterName || 'Lym';
   if (!isTransformMode) {
     chatBar.classList.toggle('hidden', config.chatVisible === false);
     applyBarsCollapsed(config.barsCollapsed === true);

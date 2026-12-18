@@ -20,7 +20,7 @@
         <div id="top-bar" class="interactive">
           <button id="drag-handle" class="pill-btn drag-btn" title="Kéo di chuyển nhân vật">
             <span class="status-dot"></span>
-            <span>Kéo</span>
+            <svg class="grip-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>
           </button>
 
           <button id="btn-live-mode" class="pill-btn live-pill-btn" title="Bật/Tắt Live Mode (Gemini 3.8 Live thời gian thực)">
@@ -33,16 +33,6 @@
             <span>DUPLEX</span>
           </button>
 
-          <button id="btn-game-watch" class="icon-btn" title="Bật/Tắt chế độ Xem Game cùng nhau (30s)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="6" y1="11" x2="10" y2="11"></line>
-              <line x1="8" y1="9" x2="8" y2="13"></line>
-              <line x1="15" y1="12" x2="15.01" y2="12"></line>
-              <line x1="18" y1="10" x2="18.01" y2="10"></line>
-              <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"></path>
-            </svg>
-          </button>
-
           <button id="btn-tts" class="icon-btn active" title="Bật/Tắt giọng nói">
             <svg id="icon-tts-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -53,32 +43,6 @@
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="23" y1="9" x2="17" y2="15"></line>
               <line x1="17" y1="9" x2="23" y2="15"></line>
-            </svg>
-          </button>
-
-          <button id="btn-fade-hover" class="icon-btn" title="Ẩn nhân vật khi di chuột vào (Fade on Hover)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-              <line x1="1" y1="1" x2="23" y2="23"></line>
-            </svg>
-          </button>
-
-          <button id="btn-transform" class="icon-btn" title="Chỉnh model: Phóng to / Xoay / Di chuyển">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="5 9 2 12 5 15"></polyline>
-              <polyline points="9 5 12 2 15 5"></polyline>
-              <polyline points="15 19 12 22 9 19"></polyline>
-              <polyline points="19 9 22 12 19 15"></polyline>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <line x1="12" y1="2" x2="12" y2="22"></line>
-            </svg>
-          </button>
-
-          <button id="btn-settings" class="icon-btn" title="Mở Cài đặt hệ thống">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </button>
 
@@ -113,20 +77,23 @@
         <!-- Dropdown Menu -->
         <div id="dropdown-menu" class="interactive hidden">
           <div class="menu-header">
-            <span class="menu-label">Nhân vật</span>
-            <span id="menu-model-name" class="menu-model-badge">蓝色小肥鱼</span>
+            <span class="menu-label">Đang dùng</span>
+            <span id="menu-model-name" class="menu-model-badge">Lym</span>
           </div>
+          <div class="menu-group">Nhân vật</div>
+          <button id="menu-load-vrm" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><span class="menu-text">Đổi model VRM</span></button>
+          <button id="menu-load-vrma" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h18"/></svg><span class="menu-text">Nạp hoạt họa VRMA</span></button>
+          <button id="menu-gesture" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg><span class="menu-text">Phát cử chỉ ngẫu nhiên</span></button>
+          <button id="menu-transform" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg><span class="menu-text">Chỉnh vị trí và kích thước</span></button>
+          <div class="menu-group">Cửa sổ</div>
+          <button id="menu-corner" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg><span class="menu-text">Đổi góc trái / phải</span></button>
+          <button id="menu-pin" class="menu-item has-switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5M8 3h8l-1 7 3 3v2H6v-2l3-3z"/></svg><span class="menu-text">Ghim trên cùng</span><span id="pin-status" class="sr-only">Bật</span><span class="menu-switch" aria-hidden="true"></span></button>
+          <button id="menu-look-cursor" class="menu-item has-switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="menu-text">Nhìn theo chuột</span><span id="look-cursor-status" class="sr-only">Bật</span><span class="menu-switch" aria-hidden="true"></span></button>
+          <button id="btn-fade-hover" class="menu-item has-switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5-6M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22"/></svg><span class="menu-text">Mờ khi rê chuột</span><span class="menu-switch" aria-hidden="true"></span></button>
+          <button id="btn-game-watch" class="menu-item has-switch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg><span class="menu-text">Xem game cùng nhau</span><span class="menu-switch" aria-hidden="true"></span></button>
+          <button id="menu-toggle-chat" class="menu-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="menu-text">Ẩn / hiện thanh chat</span></button>
           <div class="menu-divider"></div>
-          <button id="menu-load-vrm" class="menu-item">📁 Nạp model .VRM khác</button>
-          <button id="menu-load-vrma" class="menu-item">💃 Nạp hoạt họa .VRMA</button>
-          <button id="menu-gesture" class="menu-item">✨ Phát cử chỉ ngẫu nhiên</button>
-          <button id="menu-transform" class="menu-item">🎛️ Chỉnh kích thước, xoay &amp; vị trí model</button>
-          <button id="menu-corner" class="menu-item">⇄ Đổi góc Trái ↔ Phải</button>
-          <button id="menu-pin" class="menu-item">📌 Ghim nổi trên cùng: <span id="pin-status">Bật</span></button>
-          <button id="menu-look-cursor" class="menu-item">👀 Nhìn theo chuột: <span id="look-cursor-status">Bật</span></button>
-          <button id="menu-toggle-chat" class="menu-item">💬 Ẩn / Hiện khung chat</button>
-          <div class="menu-divider"></div>
-          <button id="menu-settings" class="menu-item menu-highlight">⚙️ Cài đặt AI, Giọng nói &amp; Trí nhớ</button>
+          <button id="menu-settings" class="menu-item menu-highlight"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="menu-text">Cài đặt…</span></button>
         </div>
       </div>
 
