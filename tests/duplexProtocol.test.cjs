@@ -172,5 +172,69 @@ test('bớt nói (18/12): lời dặn có hai dòng điều chỉnh theo tài li
   const p = dp.buildDuplexCreateParams({ cfg: {}, systemInstruction: 'x' });
   assert.match(p.system_instruction, /Model backchannel frequency: LOW/);
   assert.match(p.system_instruction, /Model interruption frequency: LOW/);
-  assert.match(p.system_instruction, /anh im lặng thì em cũng im/i);
+  assert.match(p.system_instruction, /Anh im hay đang tập trung[^.]*thì em cũng im/);
+});
+
+test('nhịp tự nói (18/12): tự lên tiếng thưa, lời nhắc chỉ một lần mỗi phiên, trời tối trong game không phải khuya, không hỏi kiểu trợ lý', () => {
+  const r = dp.DUPLEX_RULES;
+  assert.match(r, /vài phút/);
+  assert.match(r, /chỉ nói MỘT lần/);
+  assert.match(r, /trong game/);
+  assert.match(r, /THỜI GIAN HIỆN TẠI/);
+  assert.match(r, /anh có chuyện gì muốn kể/);
+  assert.match(r, /đang tập trung/);
+});
+
+// ---- 18/12: chia lượt theo câu trọn vẹn của Lym (lịch sử từng bị cắt giữa câu) ----
+
+const userSay = (a, id, text) => [...a.onTranscript({ id, source: 'user', text, final: true }), ...a.onTranscriptEnd({ id, source: 'user' })];
+const lymSay = (a, id, text) => [...a.onTranscript({ id, source: 'model', text, final: true }), ...a.onTranscriptEnd({ id, source: 'model' })];
+
+test('câu của Lym kết thúc (mẩu chữ của Lym đóng) là chốt lượt, không cần chờ idle', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  userSay(a, 'u1', ' Chế ván gỗ làm gì vậy em');
+  const turns = lymSay(a, 'm1', ' Để làm cột với tường nhà đó anh.');
+  assert.deepEqual(turns.map((t) => [t.userText, t.modelText]), [['Chế ván gỗ làm gì vậy em', 'Để làm cột với tường nhà đó anh.']]);
+  assert.deepEqual(a.onSpeaking(false), [], 'đã chốt rồi');
+});
+
+test('anh nói chen (từ 3 từ) lúc Lym đang nói: KHÔNG cắt đôi câu của Lym, lời anh sang lượt sau', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  userSay(a, 'u1', ' Kể anh nghe đi em');
+  a.onTranscript({ id: 'm1', source: 'model', text: ' Hôm nay em', final: true });
+  assert.deepEqual(userSay(a, 'u2', ' khoan đã em ơi'), []);
+  a.onTranscript({ id: 'm1', source: 'model', text: ' đọc được một chuyện.', final: true });
+  const [t1] = a.onTranscriptEnd({ id: 'm1', source: 'model' });
+  assert.equal(t1.userText, 'Kể anh nghe đi em');
+  assert.equal(t1.modelText, 'Hôm nay em đọc được một chuyện.');
+  const [t2] = lymSay(a, 'm2', ' Dạ anh nói đi.');
+  assert.equal(t2.userText, 'khoan đã em ơi');
+  assert.equal(t2.modelText, 'Dạ anh nói đi.');
+});
+
+test('Google chốt chữ của anh trễ, sau khi câu của Lym đã xong: phần trước khi Lym nói vẫn ở đúng lượt', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  a.onTranscript({ id: 'u1', source: 'user', text: ' Chế gỗ làm gì', final: true });
+  const [t] = lymSay(a, 'm1', ' Để làm cột nhà anh ạ.');
+  assert.equal(t.userText, 'Chế gỗ làm gì');
+  assert.deepEqual(a.onTranscriptEnd({ id: 'u1', source: 'user' }), []);
+  const [t2] = lymSay(a, 'm2', ' Anh chặt thêm gỗ nhé.');
+  assert.equal(t2.userText, '', 'không lặp lại câu cũ');
+});
+
+test('Lym nói hai câu liền (hai mẩu chữ): mỗi câu một lượt trọn vẹn', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  userSay(a, 'u1', ' Làng này nghèo quá');
+  const [t1] = lymSay(a, 'm1', ' Nghèo thế mới yên bình chứ anh.');
+  const [t2] = lymSay(a, 'm2', ' Ơ có bé mèo kìa.');
+  assert.deepEqual([t1.userText, t1.modelText], ['Làng này nghèo quá', 'Nghèo thế mới yên bình chứ anh.']);
+  assert.deepEqual([t2.userText, t2.modelText], ['', 'Ơ có bé mèo kìa.']);
+});
+
+test('ngắt kết nối giữa câu của Lym: lưu phần đã nói kèm câu của anh', () => {
+  const a = dp.createTurnAssembler({ now: () => 0 });
+  userSay(a, 'u1', ' Mình có phải làm lò nướng không');
+  a.onTranscript({ id: 'm1', source: 'model', text: ' Có chứ anh', final: true });
+  const turns = a.flush();
+  assert.deepEqual(turns.map((t) => [t.userText, t.modelText]), [['Mình có phải làm lò nướng không', 'Có chứ anh']]);
 });

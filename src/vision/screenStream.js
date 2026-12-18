@@ -1,15 +1,21 @@
 // Luồng màn hình cho Live Duplex (sửa lag 18/12/2026). Trước đây tiến trình chính
 // chụp bằng desktopCapturer mỗi giây: đo trên máy anh mỗi lần ~0,5 s và chặn cả app
 // ~0,47 s. Giờ giao diện mở một luồng video màn hình (Chromium tự giải mã bằng GPU),
-// cắt khung bằng canvas, và chỉ gửi khi màn hình thật sự đổi (kèm nhắc lại mỗi 15 giây)
-// để Lym không bị kích nói liên tục vì từng khung mới.
+// cắt khung bằng canvas.
+//
+// 18/12 (anh thấy Lym tự bình luận màn hình liên tục khi chơi game): không "xem phim"
+// liên tục nữa mà "liếc" như người ngồi cạnh:
+//  - anh vừa mở miệng nói: gửi ngay khung mới nhất (glance), tối đa 1 lần mỗi 3 giây;
+//  - tự liếc: chỉ khi màn hình đổi lớn (từ 30%, sang cảnh khác) và cách lần trước ít
+//    nhất 75 giây. Trong game màn hình đổi nhỏ liên tục, không còn kích Lym nói.
 
 const SMALL_W = 64;
 const SMALL_H = 36;
 const MAX_EDGE = 1280;
 const JPEG_QUALITY = 0.8;
-export const MIN_DIFF_PERCENT = 2;
-export const HEARTBEAT_MS = 15000;
+export const AMBIENT_MIN_DIFF = 30;
+export const AMBIENT_GAP_MS = 75000;
+export const GLANCE_GAP_MS = 3000;
 
 // % điểm ảnh đổi độ sáng rõ (> noise) giữa hai ảnh RGBA cùng cỡ.
 export function grayDiffPercent(prev, cur, noise = 24) {
@@ -24,10 +30,15 @@ export function grayDiffPercent(prev, cur, noise = 24) {
   return Math.round((changed / pixels) * 10000) / 100;
 }
 
-export function shouldSendFrame({ diff = 100, lastSentAt = null, now = 0, minDiff = MIN_DIFF_PERCENT, heartbeatMs = HEARTBEAT_MS } = {}) {
+// Tự liếc (không ai hỏi): khung đầu luôn gửi; sau đó chỉ khi đổi lớn và đủ lâu.
+export function shouldSendFrame({ diff = 100, lastSentAt = null, now = 0, minDiff = AMBIENT_MIN_DIFF, minGapMs = AMBIENT_GAP_MS } = {}) {
   if (lastSentAt == null) return true;
-  if (diff >= minDiff) return true;
-  return now - lastSentAt >= heartbeatMs;
+  return diff >= minDiff && now - lastSentAt >= minGapMs;
+}
+
+// Liếc khi anh nói: gửi khung mới nhất ngay, giới hạn 1 lần mỗi 3 giây.
+export function shouldGlance({ lastGlanceAt = null, now = 0, gapMs = GLANCE_GAP_MS } = {}) {
+  return lastGlanceAt == null || now - lastGlanceAt >= gapMs;
 }
 
 export function fitWithin(width, height, maxEdge = MAX_EDGE) {
@@ -70,11 +81,23 @@ export class ScreenStreamer {
     this.full = null;
     this.lastSmall = null;
     this.lastSentAt = null;
+    this.lastGlanceAt = null;
+    this.forceNext = false;
     this.busy = false;
   }
 
   get active() {
     return Boolean(this.stream);
+  }
+
+  // Anh vừa nói: gửi ngay khung mới nhất (để Lym trả lời đúng cái anh đang nhìn).
+  glance() {
+    const now = Date.now();
+    if (!this.stream || !shouldGlance({ lastGlanceAt: this.lastGlanceAt, now })) return false;
+    this.lastGlanceAt = now;
+    this.forceNext = true;
+    this._tick();
+    return true;
   }
 
   async start({ sourceId = '', frameMs = 1000 } = {}) {
@@ -118,7 +141,9 @@ export class ScreenStreamer {
       const cur = sctx.getImageData(0, 0, SMALL_W, SMALL_H).data;
       const now = Date.now();
       const diff = grayDiffPercent(this.lastSmall, cur);
-      if (!shouldSendFrame({ diff, lastSentAt: this.lastSentAt, now })) {
+      const forced = this.forceNext;
+      this.forceNext = false;
+      if (!forced && !shouldSendFrame({ diff, lastSentAt: this.lastSentAt, now })) {
         this.busy = false;
         return;
       }
@@ -172,6 +197,8 @@ export class ScreenStreamer {
     }
     this.lastSmall = null;
     this.lastSentAt = null;
+    this.lastGlanceAt = null;
+    this.forceNext = false;
     this.busy = false;
   }
 }

@@ -17,13 +17,23 @@ test('độ khác ảnh nhỏ: giống nhau 0%, khác hết 100%, đổi một p
   assert.equal(grayDiffPercent(rgba(100, 50), rgba(100, 60)), 0, 'nhiễu nhỏ không tính');
 });
 
-test('gửi khung: khung đầu luôn gửi; đổi từ 2% thì gửi; đứng yên thì 15 giây nhắc lại một lần', async () => {
-  const { shouldSendFrame } = await load();
+test('liếc màn hình (18/12): khung đầu luôn gửi; tự liếc chỉ khi đổi lớn (từ 30%) và cách lần trước ít nhất 75 giây', async () => {
+  const { shouldSendFrame, AMBIENT_MIN_DIFF, AMBIENT_GAP_MS } = await load();
+  assert.equal(AMBIENT_MIN_DIFF, 30);
+  assert.equal(AMBIENT_GAP_MS, 75000);
   assert.equal(shouldSendFrame({ diff: 0, lastSentAt: null, now: 0 }), true);
-  assert.equal(shouldSendFrame({ diff: 1.5, lastSentAt: 0, now: 3000 }), false);
-  assert.equal(shouldSendFrame({ diff: 2, lastSentAt: 0, now: 3000 }), true);
-  assert.equal(shouldSendFrame({ diff: 0, lastSentAt: 0, now: 14999 }), false);
-  assert.equal(shouldSendFrame({ diff: 0, lastSentAt: 0, now: 15000 }), true);
+  assert.equal(shouldSendFrame({ diff: 25, lastSentAt: 0, now: 200000 }), false, 'đi vài bước trong game không tính');
+  assert.equal(shouldSendFrame({ diff: 80, lastSentAt: 0, now: 30000 }), false, 'đổi lớn nhưng chưa đủ 75 giây');
+  assert.equal(shouldSendFrame({ diff: 35, lastSentAt: 0, now: 75000 }), true);
+  assert.equal(shouldSendFrame({ diff: 0, lastSentAt: 0, now: 600000 }), false, 'không còn khung nhắc lại định kỳ');
+});
+
+test('liếc khi anh nói: gửi ngay khung mới nhất, nhưng không quá 1 lần mỗi 3 giây', async () => {
+  const { shouldGlance, GLANCE_GAP_MS } = await load();
+  assert.equal(GLANCE_GAP_MS, 3000);
+  assert.equal(shouldGlance({ lastGlanceAt: null, now: 0 }), true);
+  assert.equal(shouldGlance({ lastGlanceAt: 0, now: 2000 }), false);
+  assert.equal(shouldGlance({ lastGlanceAt: 0, now: 3000 }), true);
 });
 
 test('cỡ khung gửi: cạnh dài tối đa 1280, giữ tỉ lệ, không phóng to', async () => {

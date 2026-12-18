@@ -16,24 +16,28 @@ function duplexSettings(cfg = {}) {
 
 // Đo 18/12: Duplex qua WebSocket không gọi công cụ (bịa kết quả hoặc hứa rồi im),
 // nên mặc định không khai báo công cụ và dặn Lym điều đó.
-const DUPLEX_RULES = [
+// Nhịp nói như người ngồi cạnh (sửa 18/12 sau khi anh thấy Lym tự bình luận liên tục,
+// câu nào cũng nhắc đi ngủ, có lúc hỏi kiểu trợ lý).
+const DUPLEX_COMMON = [
   '[CHẾ ĐỘ LIVE DUPLEX — vừa nghe, vừa xem, vừa nói]:',
   '- Em và anh nói chuyện bằng giọng nói liên tục, như ngồi cạnh nhau. Anh "ừ", "ờ" thì cứ nói tiếp; anh nói chen thật thì dừng lại nghe anh.',
   '- Nói ngắn, tự nhiên, mỗi lần 1–2 câu. Không độc thoại dài.',
-  '- Khi anh im lặng thì em cũng im, chờ anh nói. Không tự kể, không độc thoại để lấp chỗ trống.',
-  '- Màn hình của anh: KHÔNG tự bình luận. Chỉ nói về màn hình khi anh hỏi, hoặc khi có thứ thật sự mới và đáng chú ý (tối đa một câu ngắn, rồi im).',
-  '- Ở chế độ này em KHÔNG làm được việc trên máy (mở nhạc, tìm web, nhắn tin, xem giờ chính xác). Anh nhờ thì nói thật là ở chế độ này em chưa làm được, anh bấm nút LIVE để em làm. Không hứa "chờ em", không bịa kết quả.',
+  '- Phần lớn thời gian em chỉ ĐÁP khi anh nói. Anh im hay đang tập trung (chơi game, làm việc) thì em cũng im, ngồi xem cùng.',
+  '- Tự lên tiếng khi anh không nói: hiếm thôi, cách nhau vài phút, mỗi lần một câu ngắn, và chỉ khi có chuyện thật sự đáng nói (anh vừa làm được gì giỏi, có gì bất ngờ, nguy hiểm). Không tả lại những gì đang hiện trên màn hình.',
+  '- Màn hình: em chỉ liếc qua để hiểu anh đang làm gì. Anh hỏi thì nói về nó; không thì thôi.',
+  '- Lời nhắc (đi ngủ, nghỉ ngơi, ăn uống, giữ sức khoẻ): trong cả phiên chỉ nói MỘT lần, và chỉ khi đúng là đã khuya theo [THỜI GIAN HIỆN TẠI]. Trời tối trong game không phải là khuya ngoài đời.',
+  '- Không hỏi kiểu trợ lý ("anh có chuyện gì muốn kể không", "em có thể giúp gì"). Muốn hỏi thì hỏi cụ thể đúng chuyện đang nói.',
   '- Không nói hay đọc các thẻ dạng [emotion:...], [memory:...], [mood:...].'
+];
+
+const DUPLEX_RULES = [
+  ...DUPLEX_COMMON,
+  '- Ở chế độ này em KHÔNG làm được việc trên máy (mở nhạc, tìm web, nhắn tin, xem giờ chính xác). Anh nhờ thì nói thật là ở chế độ này em chưa làm được, anh bấm nút LIVE để em làm. Không hứa "chờ em", không bịa kết quả.'
 ].join('\n');
 
 const DUPLEX_RULES_WITH_TOOLS = [
-  '[CHẾ ĐỘ LIVE DUPLEX — vừa nghe, vừa xem, vừa nói]:',
-  '- Em và anh nói chuyện bằng giọng nói liên tục, như ngồi cạnh nhau. Anh "ừ", "ờ" thì cứ nói tiếp; anh nói chen thật thì dừng lại nghe anh.',
-  '- Nói ngắn, tự nhiên, mỗi lần 1–2 câu. Không độc thoại dài.',
-  '- Khi anh im lặng thì em cũng im, chờ anh nói. Không tự kể, không độc thoại để lấp chỗ trống.',
-  '- Màn hình của anh: KHÔNG tự bình luận. Chỉ nói về màn hình khi anh hỏi, hoặc khi có thứ thật sự mới và đáng chú ý (tối đa một câu ngắn, rồi im).',
-  '- Anh nhờ việc trên máy thì gọi công cụ; chưa có kết quả thì không bịa.',
-  '- Không nói hay đọc các thẻ dạng [emotion:...], [memory:...], [mood:...].'
+  ...DUPLEX_COMMON,
+  '- Anh nhờ việc trên máy thì gọi công cụ; chưa có kết quả thì không bịa.'
 ].join('\n');
 
 // Hai dòng điều chỉnh mềm theo tài liệu Google (Duplex): bớt "ừ à" đệm và bớt chen.
@@ -157,27 +161,30 @@ function createEventReader() {
 const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 const join = (a, b) => `${String(a || '').trim()} ${String(b || '').trim()}`.trim();
 
-// Gom lời thoại song công thành lượt để lưu (thiết kế Q5):
+// Gom lời thoại song công thành lượt để lưu (thiết kế Q5, sửa 18/12/2026):
 // - chỉ dùng bản chốt (final);
-// - Lym nói xong (idle) thì chốt cặp [lời anh, lời Lym];
-// - câu của anh dưới 3 từ lúc Lym đang nói ("ừ", "ờ") bị bỏ;
-// - câu của anh từ 3 từ lúc Lym đang nói là chen thật: chốt lượt cũ, mở lượt mới;
+// - MỘT CÂU TRỌN VẸN của Lym (một mẩu chữ transcript_id của Lym, từ lúc mở tới lúc
+//   đóng) là một lượt. Trước đây chốt theo lúc đoán anh chen ngang nên câu của Lym bị
+//   cắt đôi trong lịch sử;
+// - lời anh nói TRƯỚC khi Lym bắt đầu câu (kể cả khi Google chốt chữ trễ) thuộc lượt đó;
+// - lời anh nói TRONG LÚC Lym đang nói: dưới 3 từ ("ừ", "ờ") bỏ; từ 3 từ sang lượt sau;
 // - chấm câu chỉ khi câu của anh từ 4 từ, tối đa 1 lần mỗi 20 giây.
 function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, appraiseMinWords = 4, appraiseGapMs = 20000 } = {}) {
-  let userText = '';
-  let modelText = '';
+  let userText = ''; // lời anh đã xong, chờ câu tới của Lym
+  let turnUser = ''; // lời anh thuộc câu Lym đang nói
+  let modelText = ''; // câu Lym đang nói
   let lastAppraiseAt = -Infinity;
-  const userSegs = new Map();
-  // Rà soát 2.3h: câu của anh bắt đầu lúc Lym đã nói chưa (xét lúc bắt đầu, không
-  // phải lúc Google chốt chữ, vì chốt có thể trễ sau khi Lym đã đáp).
-  const segAfterModel = new Map();
+  const userSegs = new Map(); // đoạn lời anh đang nói: id → chữ chưa xếp vào đâu
+  const segAfterModel = new Map(); // đoạn bắt đầu lúc Lym đang nói?
+  const claimed = new Set(); // đoạn đã xếp (một phần) vào câu Lym đang nói
 
   const activeUser = () => Array.from(userSegs.values()).join(' ').trim();
 
   function close() {
-    const turn = { userText: userText.trim(), modelText: modelText.trim(), appraise: false };
-    userText = '';
+    const turn = { userText: turnUser.trim(), modelText: modelText.trim(), appraise: false };
+    turnUser = '';
     modelText = '';
+    claimed.clear();
     if (words(turn.userText) >= appraiseMinWords && now() - lastAppraiseAt >= appraiseGapMs) {
       turn.appraise = true;
       lastAppraiseAt = now();
@@ -185,10 +192,23 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
     return turn;
   }
 
+  // Lym bắt đầu một câu: lời anh đã xong và các đoạn anh đang nói dở (bắt đầu trước) thuộc câu này.
+  function startModelUtterance() {
+    turnUser = userText;
+    userText = '';
+    for (const [id, text] of userSegs) {
+      if (segAfterModel.get(id)) continue;
+      turnUser = join(turnUser, text);
+      userSegs.set(id, '');
+      claimed.add(id);
+    }
+  }
+
   return {
     onTranscript({ id = '', source = 'user', text = '', final = true } = {}) {
       if (!final || !text) return [];
       if (source === 'model') {
+        if (!modelText) startModelUtterance();
         modelText = join(modelText, text);
       } else {
         if (!userSegs.has(id)) segAfterModel.set(id, Boolean(modelText));
@@ -197,39 +217,49 @@ function createTurnAssembler({ now = () => Date.now(), minUserWords = 3, apprais
       return [];
     },
     onTranscriptEnd({ id = '', source = 'user' } = {}) {
-      if (source === 'model') return [];
+      if (source === 'model') return modelText ? [close()] : [];
       const seg = String(userSegs.get(id) || '').trim();
       const afterModel = segAfterModel.get(id) === true;
+      const wasClaimed = claimed.has(id);
       userSegs.delete(id);
       segAfterModel.delete(id);
+      claimed.delete(id);
       if (!seg) return [];
-      if (!modelText || !afterModel) {
-        userText = join(userText, seg);
+      // Phần còn lại của đoạn đã xếp vào câu Lym đang nói.
+      if (wasClaimed && modelText) {
+        turnUser = join(turnUser, seg);
         return [];
       }
-      // Lym đang/đã nói trong lượt này.
-      if (words(seg) < minUserWords) return [];
-      const turn = close();
-      userText = seg;
-      return [turn];
+      // "ừ", "ờ" lúc Lym đang nói: bỏ.
+      if (afterModel && words(seg) < minUserWords) return [];
+      userText = join(userText, seg);
+      return [];
     },
+    // Dự phòng: Lym nói xong (idle) mà chưa thấy mẩu chữ đóng.
     onSpeaking(on) {
       if (on || !modelText) return [];
       return [close()];
     },
     current() {
-      return { userText: modelText ? userText.trim() : join(userText, activeUser()), modelText: modelText.trim() };
+      return { userText: modelText ? turnUser.trim() : join(userText, activeUser()), modelText: modelText.trim() };
     },
     flush() {
+      const out = [];
+      if (modelText) {
+        for (const id of claimed) turnUser = join(turnUser, userSegs.get(id));
+        for (const id of claimed) userSegs.delete(id);
+        out.push(close());
+      }
       userText = join(userText, activeUser());
       userSegs.clear();
       segAfterModel.clear();
-      if (!modelText && words(userText) < minUserWords) {
+      if (words(userText) >= minUserWords) {
+        turnUser = userText;
         userText = '';
-        return [];
+        out.push(close());
       }
-      if (!userText && !modelText) return [];
-      return [close()];
+      userText = '';
+      return out;
     }
   };
 }

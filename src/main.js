@@ -106,6 +106,8 @@ let isLiveConnecting = false;
 // 2.3h: phiên đang bật là Live thường hay Live Duplex. isLiveModeActive đúng cho cả hai.
 let liveKind = 'live';
 const duplexDropped = new Set();
+// Đoạn lời của anh đã liếc màn hình rồi (mỗi đoạn một lần).
+const duplexGlanced = new Set();
 // Duplex đọc bằng Fish/MiniMax: anh chen thật thì xoá hàng câu; chữ Lym tới cộng dồn nên
 // nhớ chỗ đã tới để không đọc lại từ đầu.
 let liveTextFloor = '';
@@ -506,6 +508,7 @@ async function enterLiveMode(kind = 'live') {
   // Duplex: mic gửi mọi khung qua kênh riêng (không cổng VAD), hàng chờ phát nông.
   liveAudioClient.setPlaybackMode(duplex ? 'duplex' : 'live');
   duplexDropped.clear();
+  duplexGlanced.clear();
   await liveAudioClient.startMic(
     config.micDeviceId || '',
     duplex
@@ -600,6 +603,11 @@ function handleLiveEvent(evt = {}) {
   if (!evt || typeof evt !== 'object') return;
   // 2.3h: anh chen thật (từ 3 từ) lúc Lym đang phát: bỏ phần tiếng còn chờ.
   if (evt.type === 'duplex_user_words') {
+    // Anh vừa mở miệng: liếc màn hình ngay để Lym trả lời đúng cái anh đang nhìn.
+    if (eyeOn && duplexScreen.active && !duplexGlanced.has(evt.id)) {
+      duplexGlanced.add(evt.id);
+      duplexScreen.glance();
+    }
     const playing = liveAudioClient.isSpeaking || liveTtsQueue.isPlaying;
     if (shouldDropForBargeIn({ playing, words: evt.words, id: evt.id, dropped: duplexDropped })) {
       liveAudioClient.dropPending();

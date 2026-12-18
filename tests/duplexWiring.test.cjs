@@ -114,3 +114,9 @@ test('chữ đọc lại sau khi chen: chỉ đọc phần mới, không đọc 
   assert.equal(textDelta('Chào anh', 'Chào anh'), '');
   assert.equal(textDelta('Chào em', 'Khác hẳn'), 'Khác hẳn');
 });
+
+test('liếc màn hình khi anh bắt đầu nói (mỗi lần nói một lần)', () => {
+  const js = read('src/main.js');
+  assert.match(js, /duplexScreen\.glance\(\)/);
+  assert.match(js, /duplexGlanced/);
+});
