@@ -54,6 +54,8 @@ const DEFAULT_CONFIG = {
   lookAtCursor: true,
   ttsEnabled: true,
   chatVisible: true,
+  // Thu gọn thanh công cụ: chỉ còn ô mở lại và nút mic.
+  barsCollapsed: false,
   gameWatchIntervalSec: 30,
 
   // LLM Provider
@@ -273,6 +275,7 @@ function normalizeConfig(raw = {}) {
   merged.fadeOnHover = Boolean(merged.fadeOnHover);
   merged.lookAtCursor = merged.lookAtCursor !== false;
   merged.chatVisible = merged.chatVisible !== false;
+  merged.barsCollapsed = merged.barsCollapsed === true;
 
   if (!['gemini', 'groq', 'openai', 'custom', 'webspeech'].includes(merged.sttProvider)) {
     merged.sttProvider = 'groq';

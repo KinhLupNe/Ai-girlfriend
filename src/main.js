@@ -11,6 +11,7 @@ import { TinRevealer } from './chat/tinPacing.js';
 import { showsOnHud } from './hud/hudPolicy.js';
 import { createLiveScreenGate, shouldAttachScreen } from './vision/screenAttachPolicy.js';
 import { shouldDropForBargeIn, duplexNotice, DUPLEX_TYPED_BLOCKED } from './voice/duplexUi.js';
+import { isMicOff } from './voice/micState.js';
 
 const api = window.lymAPI;
 
@@ -74,6 +75,9 @@ const bubbleText = document.getElementById('bubble-text');
 
 const chatBar = document.getElementById('chat-bar');
 const btnMic = document.getElementById('btn-mic');
+// Thu gọn thanh công cụ (anh muốn 18/12/2026): chỉ còn ô mở lại và nút mic.
+const btnCollapseBars = document.getElementById('btn-collapse-bars');
+const btnExpandBars = document.getElementById('btn-expand-bars');
 const btnAttachScreen = document.getElementById('btn-attach-screen');
 const btnToggleDrawer = document.getElementById('btn-toggle-drawer');
 const chatInput = document.getElementById('chat-input');
@@ -990,6 +994,17 @@ if (SpeechRecognition) {
 }
 
 function syncMicUi() {
+  // Mic tắt: gạch chéo đỏ trên nút mic.
+  btnMic.classList.toggle(
+    'mic-off',
+    isMicOff({
+      live: isLiveModeActive,
+      liveMuted: liveMicMuted,
+      micMode: config.micMode,
+      vadMuted: vadMutedTemporarily,
+      sttProvider: config.sttProvider
+    })
+  );
   if (isLiveModeActive) {
     const liveActive = !liveMicMuted;
     const gateOpen = liveKind === 'duplex' || config.liveVadGateEnabled === false || liveVadSpeaking;
@@ -1173,6 +1188,7 @@ async function setTransformMode(active, saveOnExit = true) {
     setIgnoreMouse(false);
   } else {
     chatBar.classList.toggle('hidden', config.chatVisible === false);
+    applyBarsCollapsed(config.barsCollapsed === true);
     if (saveOnExit) {
       config.modelTransform = stage.getTransform();
       await api.saveConfig(config);
@@ -1290,6 +1306,26 @@ menuLookCursor.addEventListener('click', async () => {
   await api.saveConfig(config);
 });
 
+function applyBarsCollapsed(on) {
+  appEl.classList.toggle('bars-collapsed', Boolean(on));
+  btnExpandBars?.classList.toggle('hidden', !on);
+  // Thu gọn thì nút mic luôn hiện, kể cả khi khung chat đang ẩn.
+  chatBar.classList.toggle('hidden', !on && config.chatVisible === false);
+}
+
+btnCollapseBars?.addEventListener('click', async () => {
+  toggleMenu(false);
+  config.barsCollapsed = true;
+  applyBarsCollapsed(true);
+  await api.saveConfig(config);
+});
+
+btnExpandBars?.addEventListener('click', async () => {
+  config.barsCollapsed = false;
+  applyBarsCollapsed(false);
+  await api.saveConfig(config);
+});
+
 menuToggleChat.addEventListener('click', async () => {
   toggleMenu(false);
   config.chatVisible = !config.chatVisible;
@@ -1331,6 +1367,7 @@ async function applyRuntimeConfig(nextCfg, isInitial = false) {
   lookCursorStatus.textContent = lookEnabled ? 'Bật' : 'Tắt';
   if (!isTransformMode) {
     chatBar.classList.toggle('hidden', config.chatVisible === false);
+    applyBarsCollapsed(config.barsCollapsed === true);
   }
   bubbleName.textContent = config.characterName || 'Lym';
   chatInput.placeholder = `Nói gì đó với ${config.characterName || 'Lym'} đi... (Enter để gửi)`;

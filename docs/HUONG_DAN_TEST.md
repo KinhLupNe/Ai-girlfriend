@@ -343,6 +343,21 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 - **Cài đặt:** Live Mode → thẻ "Live Duplex": đổi giọng (bấm "Tải danh sách giọng tiếng Việt" để xem 40 giọng), mức suy nghĩ, nhịp gửi màn hình (1 khung/giây hay 1 khung/2 giây).
 - **Hết lượt:** bấm DUPLEX mà báo "Hết lượt Live Duplex…" là đã dùng hết 5 phiên hôm nay; dùng LIVE.
 
+### 2.17 Thu gọn thanh công cụ, mic tắt có gạch chéo
+
+- **Để làm gì:** cửa sổ gọn hơn: bấm nút **^** (cạnh nút đóng) thì chỉ còn một ô tròn nhỏ ở trên và nút mic ở dưới. Mic tắt thì nút mic có gạch chéo đỏ.
+- **Làm:** tắt hẳn app rồi mở lại.
+  1. Bấm **^** trên thanh công cụ.
+  2. Bấm nút mic vài lần (bật, tắt).
+  3. Tắt hẳn app rồi mở lại.
+  4. Bấm ô tròn nhỏ ở trên.
+- **Đúng khi:**
+  - Bước 1: thanh công cụ trên, ô gõ chữ, nút con mắt, nút lịch sử, nút Gửi đều ẩn; chỉ còn ô tròn (trên) và nút mic (dưới). Bong bóng lời nói vẫn hiện.
+  - Bước 2: mic tắt thì có gạch chéo đỏ; mic bật thì nút xanh, không gạch.
+  - Bước 3: mở lại vẫn đang thu gọn.
+  - Bước 4: mọi thanh hiện lại như cũ.
+- **Sai khi:** thu gọn mà còn nút khác; bấm ô tròn không bung ra; mic tắt mà vẫn chỉ tối màu, không gạch.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt

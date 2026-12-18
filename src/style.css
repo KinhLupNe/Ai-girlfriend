@@ -443,6 +443,62 @@ body,
   border-color: rgba(244, 114, 182, 0.85);
 }
 
+/* Mic tắt: gạch chéo đỏ thay vì nút tối (anh muốn 18/12/2026). */
+.mic-slash {
+  display: none;
+}
+
+.mic-btn.mic-off .mic-slash {
+  display: inline;
+  stroke: #f87171;
+  stroke-width: 2.6;
+}
+
+.mic-btn.mic-off {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+/* Thu gọn: chỉ còn ô mở lại (trên) và nút mic (dưới). */
+#app.bars-collapsed #top-bar,
+#app.bars-collapsed #dropdown-menu {
+  display: none !important;
+}
+
+#app.bars-collapsed #chat-bar > :not(#btn-mic) {
+  display: none !important;
+}
+
+#app.bars-collapsed #chat-bar {
+  align-self: flex-start;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.expand-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 15, 28, 0.84);
+  color: #e4e4ef;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0.75;
+  transition: opacity 0.15s ease;
+}
+
+.expand-chip:hover {
+  opacity: 1;
+}
+
 .mic-btn.vad-ready {
   background: rgba(34, 197, 94, 0.24);
   border-color: rgba(74, 222, 128, 0.55);
