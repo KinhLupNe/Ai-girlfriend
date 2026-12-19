@@ -3155,6 +3155,25 @@ function registerIpcHandlers() {
     return res;
   });
 
+  // 2.3l family tree: a person and their edges in one write; preview writes nothing.
+  ipcMain.handle('people:add-relative', (_event, input = {}) => {
+    const store = getPeopleStore();
+    const hadPeople = store.load().people.length > 0;
+    const res = store.addRelative(input && typeof input === 'object' ? input : null);
+    if (!res.ok) return res;
+    if (!hadPeople) maybeRunPrivacyClassification();
+    peopleChanged();
+    return res;
+  });
+
+  ipcMain.handle('people:preview-relative', (_event, input = {}) => {
+    try {
+      return getPeopleStore().previewRelative(input && typeof input === 'object' ? input : null);
+    } catch {
+      return { ok: false, reason: 'bad_input' };
+    }
+  });
+
   ipcMain.handle('people:remove-relation', (_event, id) => {
     if (typeof id !== 'string' || !id) return { ok: false, reason: 'bad_input' };
     getPeopleStore().removeRelation(id);

@@ -271,3 +271,26 @@ export function derivedLines(person, doc) {
   const list = Array.isArray(person?.derived) ? person.derived : [];
   return list.map((d) => `Là ${d.vi} của ${nameOf(doc, d.to)}`);
 }
+
+// ---- 2.3l: the card in the family-tree drawer ----
+
+// Relations that are not family: the tree cannot make them with its "+" buttons.
+export const SOCIAL_CHOICES = ['bạn', 'đồng nghiệp'];
+
+// What a person card shows. The list view (compact false) keeps everything.
+// In the tree's drawer family links are made with the "+" buttons, so the
+// "Là … của …" row goes (only bạn / đồng nghiệp for someone outside the tree)
+// and the address fields, filled from the relations, fold away.
+export function cardPlan({ compact = false, inTree = false } = {}) {
+  if (!compact) return { linkChoices: 'all', foldAddress: false, suggestNote: true };
+  return { linkChoices: inTree ? 'none' : 'social', foldAddress: true, suggestNote: false };
+}
+
+export function addressSummary(person) {
+  const a = person?.address || {};
+  const self = String(a.self || '').trim() || 'em';
+  const other = String(a.other || '').trim() || 'anh';
+  const frame = FRAME_LABELS[person?.frame] || FRAME_LABELS.stranger;
+  const byHand = person?.addressSetBy === 'owner' ? ' · anh tự đặt' : '';
+  return `Lym xưng "${self}", gọi "${other}" · ${frame}${byHand}`;
+}

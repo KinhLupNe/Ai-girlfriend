@@ -4,7 +4,10 @@ import {
   AUDIENCE_OPTIONS,
   FRAME_LABELS,
   RELATION_CHOICES,
+  SOCIAL_CHOICES,
+  addressSummary,
   audienceBadge,
+  cardPlan,
   choiceGender,
   derivedLines,
   edgeText,
@@ -15,6 +18,7 @@ import {
   relationEdgeFor,
   relationNote
 } from './peopleView.js';
+import { mountFamilyTree } from './familyTreeView.js';
 
 const api = window.yuiismAPI;
 
@@ -3141,7 +3145,7 @@ function lymDisplayName() {
 
 function isEditingPeople() {
   const el = document.activeElement;
-  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.('#people-list'));
+  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.('#people-list, #people-drawer'));
 }
 
 async function refreshPeople() {
@@ -3153,6 +3157,54 @@ async function refreshPeople() {
   } catch {
     // keep what is on screen
   }
+}
+
+// 2.3l: the family tree (Sơ đồ) beside the card list (Danh sách).
+let familyTree = null;
+function getFamilyTree() {
+  if (familyTree || !$('people-tree')) return familyTree;
+  familyTree = mountFamilyTree({
+    wrap: $('people-tree-wrap'),
+    svg: $('people-tree'),
+    outside: $('people-tree-outside'),
+    unlinked: $('people-tree-unlinked'),
+    warn: $('people-tree-warn'),
+    drawer: $('people-drawer'),
+    api,
+    buildCard: (p, opts) => buildPersonCard(p, opts),
+    refresh: refreshPeople,
+    errors: RELATION_ERRORS,
+    onOwnerEdit: () => {
+      const el = $('people-owner-name');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+    }
+  });
+  return familyTree;
+}
+
+function setPeopleView(mode) {
+  const tree = mode !== 'list';
+  $('people-tree-view').hidden = !tree;
+  $('people-list').hidden = tree;
+  $('people-list-hint').hidden = tree;
+  $('btn-people-view-tree').classList.toggle('active', tree);
+  $('btn-people-view-list').classList.toggle('active', !tree);
+  try {
+    localStorage.setItem('yuiism.peopleView', tree ? 'tree' : 'list');
+  } catch {
+    // private storage off: the choice just is not kept
+  }
+  if (tree) getFamilyTree()?.fit();
+}
+$('btn-people-view-tree')?.addEventListener('click', () => setPeopleView('tree'));
+$('btn-people-view-list')?.addEventListener('click', () => setPeopleView('list'));
+$('btn-people-tree-fit')?.addEventListener('click', () => getFamilyTree()?.fit());
+$('btn-people-tree-full')?.addEventListener('click', () => getFamilyTree()?.toggleFull());
+try {
+  setPeopleView(localStorage.getItem('yuiism.peopleView') === 'list' ? 'list' : 'tree');
+} catch {
+  setPeopleView('tree');
 }
 
 document.addEventListener('focusout', () => {
@@ -3231,6 +3283,7 @@ function renderPeople(doc) {
   }
   for (const p of people) list.appendChild(buildPersonCard(p));
   renderPeopleSuggestions();
+  getFamilyTree()?.render(peopleDoc);
 }
 
 function renderPeopleSuggestions() {
@@ -3266,8 +3319,11 @@ function renderPeopleSuggestions() {
   }
 }
 
-function buildPersonCard(p) {
-  const card = makeEl('div', 'person-card');
+// opts.compact: the family-tree drawer (2.3l), where family links come from
+// the tree's "+" buttons; opts.inTree: the person already has a place there.
+function buildPersonCard(p, opts = {}) {
+  const plan = cardPlan(opts);
+  const card = makeEl('div', `person-card${opts.compact ? ' person-card-compact' : ''}`);
   const name = nameOf(peopleDoc, p.id);
 
   // Head: name, what they are to him, delete.
@@ -3314,13 +3370,18 @@ function buildPersonCard(p) {
   // Relations: stored base edges, the "Là … của …" row, derived lines.
   const relBox = makeEl('div', 'person-section');
   relBox.appendChild(makeEl('div', 'person-label', 'Quan hệ'));
+  const derived = derivedLines(p, peopleDoc);
+  const derivedBox = makeEl('div', 'person-derived');
+  derivedBox.appendChild(makeEl('span', 'person-sublabel', 'Lym hiểu là: '));
+  derivedBox.appendChild(makeEl('span', '', derived.length ? derived.join(' · ') : 'chưa suy ra được gì.'));
+  if (opts.compact) relBox.appendChild(derivedBox);
   const edges = (peopleDoc.relations || []).filter((e) => e.confidence === 'confirmed' && (e.from === p.id || e.to === p.id));
   for (const e of edges) {
     const row = makeEl('div', 'person-edge');
     row.appendChild(makeEl('span', '', edgeText(e, p.id, peopleDoc)));
     const rm = makeEl('button', 'memory-btn del', '×');
     rm.type = 'button';
-    rm.title = 'Bỏ quan hệ này';
+    rm.title = opts.compact ? 'Bỏ quan hệ này (khi nối sai)' : 'Bỏ quan hệ này';
     rm.addEventListener('click', async () => {
       await api.removePeopleRelation(e.id);
       refreshPeople();
@@ -3329,7 +3390,8 @@ function buildPersonCard(p) {
     relBox.appendChild(row);
   }
   const addRow = makeEl('div', 'person-rel-add');
-  const choiceSel = makeSelect(RELATION_CHOICES.map((c) => [c, c]), 'mẹ');
+  const choices = plan.linkChoices === 'social' ? SOCIAL_CHOICES : RELATION_CHOICES;
+  const choiceSel = makeSelect(choices.map((c) => [c, c]), choices[0]);
   const targets = [
     ['owner', 'anh'],
     ...(peopleDoc.people || []).filter((x) => x.id !== p.id).map((x) => [x.id, nameOf(peopleDoc, x.id)])
@@ -3374,25 +3436,30 @@ function buildPersonCard(p) {
       refreshPeople();
     }
   });
-  relBox.append(addRow, note);
-  const derived = derivedLines(p, peopleDoc);
-  const derivedBox = makeEl('div', 'person-derived');
-  derivedBox.appendChild(makeEl('span', 'person-sublabel', 'Lym hiểu là: '));
-  derivedBox.appendChild(makeEl('span', '', derived.length ? derived.join(' · ') : 'chưa suy ra được gì.'));
-  relBox.appendChild(derivedBox);
+  if (plan.linkChoices !== 'none') relBox.append(addRow, note);
+  if (plan.linkChoices === 'none') {
+    relBox.appendChild(makeEl('div', 'person-note', 'Thêm bố mẹ, anh chị em, vợ chồng, con bằng các nút + quanh ô trên sơ đồ.'));
+  } else if (plan.linkChoices === 'social') {
+    relBox.appendChild(makeEl('div', 'person-note', 'Người nhà thì nối trên sơ đồ: bấm ô người thân của họ, chọn nút +, rồi chọn người này ở "Hoặc chọn người đã có".'));
+  }
+  if (!opts.compact) relBox.appendChild(derivedBox);
   card.appendChild(relBox);
 
   // Address: group and pair, prefilled from the relations, editable.
   const addr = p.address || {};
   const addrBox = makeEl('div', 'person-section');
-  addrBox.appendChild(makeEl('div', 'person-label', `Xưng hô (${p.addressSetBy === 'owner' ? 'anh đặt' : 'tự điền theo quan hệ'})`));
+  addrBox.appendChild(makeEl('div', 'person-label', plan.foldAddress ? 'Xưng hô' : `Xưng hô (${p.addressSetBy === 'owner' ? 'anh đặt' : 'tự điền theo quan hệ'})`));
+  if (plan.foldAddress) addrBox.appendChild(makeEl('div', 'person-address-line', addressSummary(p)));
+  // In the drawer the fields fold away: the relations fill them.
+  const addrHost = plan.foldAddress ? makeEl('details', 'person-fold') : addrBox;
+  if (plan.foldAddress) addrHost.appendChild(makeEl('summary', '', 'Đổi cách xưng hô (chỉ khi Lym gọi chưa đúng)'));
   const frameSel = makeSelect(Object.entries(FRAME_LABELS), p.frame || 'stranger');
   const selfInput = makeInput(addr.self, { placeholder: 'cháu', maxLength: 20 });
   const otherInput = makeInput(addr.other, { placeholder: 'bác', maxLength: 20 });
   const addrGrid = makeEl('div', 'grid-3');
   addrGrid.append(makeField('Nhóm', frameSel), makeField('Lym xưng', selfInput), makeField('Lym gọi người này', otherInput));
-  addrBox.appendChild(addrGrid);
-  if (p.suggested) {
+  addrHost.appendChild(addrGrid);
+  if (p.suggested && plan.suggestNote) {
     const s = p.suggested;
     addrBox.appendChild(makeEl('div', 'person-note', `Gợi ý theo quan hệ: Lym xưng "${s.self}", gọi "${s.other}" (${FRAME_LABELS[s.frame] || s.frame}).`));
   }
@@ -3401,7 +3468,8 @@ function buildPersonCard(p) {
   const upOther = makeInput(addr.upgrade?.other || '', { placeholder: 'mẹ', maxLength: 20 });
   const upGrid = makeEl('div', 'grid-3');
   upGrid.append(upgrade.wrap, makeField('Khi được mời, Lym xưng', upSelf), makeField('và gọi', upOther));
-  addrBox.appendChild(upGrid);
+  addrHost.appendChild(upGrid);
+  if (plan.foldAddress) addrBox.appendChild(addrHost);
   const remember = makeCheck('Lym được nhớ chuyện của người này', p.consent?.rememberFacts !== false);
   addrBox.appendChild(remember.wrap);
   card.appendChild(addrBox);

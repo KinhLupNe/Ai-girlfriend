@@ -2,7 +2,7 @@ import './chat.css';
 import { TinRevealer, splitTins } from './tinPacing.js';
 import { isHiddenHistoryRow } from './historyFilter.js';
 import { toolNoteText } from './toolNotes.js';
-import { audienceLabelText } from './audienceLabel.js';
+import { audienceLabelText, personLabel } from './audienceLabel.js';
 
 const api = window.yuiismAPI;
 
@@ -899,7 +899,7 @@ async function openAudiencePicker() {
   for (const p of people) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = p.displayName || 'Người thân';
+    b.textContent = personLabel(p);
     b.addEventListener('click', async () => {
       try {
         applyAudience(await api.audienceSet({ personId: p.id }));

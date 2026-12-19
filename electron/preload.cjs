@@ -198,6 +198,8 @@ contextBridge.exposeInMainWorld('yuiismAPI', {
   deletePerson: (id) => ipcRenderer.invoke('people:delete-person', id),
   setPeopleOwner: (patch) => ipcRenderer.invoke('people:set-owner', patch),
   addPeopleRelation: (input) => ipcRenderer.invoke('people:add-relation', input),
+  addPeopleRelative: (input) => ipcRenderer.invoke('people:add-relative', input),
+  previewPeopleRelative: (input) => ipcRenderer.invoke('people:preview-relative', input),
   removePeopleRelation: (id) => ipcRenderer.invoke('people:remove-relation', id),
   confirmPeopleRelation: (id) => ipcRenderer.invoke('people:confirm-relation', id),
   onPeopleUpdated: (handler) => subscribe('people:updated', handler),

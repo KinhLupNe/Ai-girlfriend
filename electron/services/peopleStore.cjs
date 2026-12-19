@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { validateEdge, suggestAddress } = require('./kinGraph.cjs');
+const { validateEdge, suggestAddress, relationOf } = require('./kinGraph.cjs');
 const { normalizeVi } = require('./contextAssembler.cjs');
 
 const EDGE_TYPES = new Set([
@@ -340,7 +340,16 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
   // replaces what he confirmed (it waits beside it for review).
   function addRelation(input = {}) {
     const doc = load();
-    if (!EDGE_TYPES.has(input.type)) return { ok: false, reason: 'bad_type' };
+    const res = applyEdge(doc, input);
+    if (!res.ok || res.duplicate) return res;
+    refreshAuto(doc);
+    save(doc);
+    return res;
+  }
+
+  // Adds one edge to `doc` in memory (no write). Same rules as addRelation.
+  function applyEdge(doc, input = {}) {
+    if (!input || !EDGE_TYPES.has(input.type)) return { ok: false, reason: 'bad_type' };
     const edge = normalizeEdge({
       ...input,
       id: shortId('r_'),
@@ -357,9 +366,63 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     const v = validateEdge({ ...doc, relations: kept }, edge);
     if (!v.ok) return { ok: false, reason: v.reason };
     doc.relations = [...kept, edge];
-    refreshAuto(doc);
-    save(doc);
     return { ok: true, edge };
+  }
+
+  // 2.3l, family tree: a new person (or one already listed) plus the edges
+  // that hang them in the tree, checked together on a copy. "NEW" in an edge
+  // stands for that person. One refused edge and nothing is kept.
+  const PERSON_FIELDS = ['displayName', 'realName', 'aliases', 'gender', 'birthYear', 'deceased'];
+  function stageRelative(doc, input) {
+    if (!input || typeof input !== 'object') return { ok: false, reason: 'bad_input' };
+    let person;
+    if (typeof input.personId === 'string' && input.personId) {
+      person = doc.people.find((p) => p.id === input.personId);
+      if (!person) return { ok: false, reason: 'unknown_node' };
+    } else if (input.person && typeof input.person === 'object') {
+      const t = now();
+      const raw = { id: shortId('p_'), createdAt: t, updatedAt: t };
+      for (const k of PERSON_FIELDS) if (input.person[k] !== undefined) raw[k] = input.person[k];
+      person = normalizePerson(raw);
+      doc.people.push(person);
+    } else return { ok: false, reason: 'bad_input' };
+    const edges = Array.isArray(input.edges) ? input.edges : [];
+    const swap = (id) => (id === 'NEW' ? person.id : id);
+    // Every edge set must hang the person somewhere (no orphan from a stale form).
+    if (!edges.some((e) => e && typeof e === 'object' && (swap(e.from) === person.id || swap(e.to) === person.id))) {
+      return { ok: false, reason: 'bad_input' };
+    }
+    for (const e of edges) {
+      if (!e || typeof e !== 'object') return { ok: false, reason: 'bad_input' };
+      const res = applyEdge(doc, { ...e, from: swap(e.from), to: swap(e.to), source: 'owner_set', confidence: 'confirmed' });
+      if (!res.ok) return res;
+    }
+    refreshAuto(doc);
+    return { ok: true, person: doc.people.find((p) => p.id === person.id) };
+  }
+
+  function addRelative(input) {
+    const doc = load();
+    const res = stageRelative(doc, input);
+    if (!res.ok) return res;
+    save(doc);
+    return res;
+  }
+
+  // Same as addRelative on a copy: what Lym would make of the person, no write.
+  function previewRelative(input) {
+    const doc = JSON.parse(JSON.stringify(load()));
+    const res = stageRelative(doc, input);
+    if (!res.ok) return res;
+    const id = res.person.id;
+    let relationToOwner = null;
+    try {
+      relationToOwner = relationOf(doc, id, 'owner');
+    } catch {
+      relationToOwner = null;
+    }
+    const p = res.person;
+    return { ok: true, relationToOwner, frame: p.frame, address: { self: p.address.self, other: p.address.other } };
   }
 
   function removeRelation(id) {
@@ -418,7 +481,7 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
 
   return {
     load, setOwner, upsertPerson, deletePerson,
-    addRelation, removeRelation, confirmRelation,
+    addRelation, removeRelation, confirmRelation, addRelative, previewRelative,
     resolveAlias, stateFor, setStage, markIntroduced
   };
 }

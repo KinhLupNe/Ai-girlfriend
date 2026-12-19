@@ -296,3 +296,116 @@ test('F1 follow-up: nhiều store mới trên cùng file hỏng chỉ tạo mộ
   const baks = fs.readdirSync(dataDir).filter((f) => f.startsWith('people.json.bak-'));
   assert.equal(baks.length, 1, baks.join(','));
 });
+
+// ---- 2.3l: add a relative in one write, preview without writing ----
+
+test('addRelative creates the person and its edges in one write', () => {
+  const { store } = setup();
+  const res = store.addRelative({
+    person: { displayName: 'mẹ anh', gender: 'f' },
+    edges: [{ from: 'NEW', to: 'owner', type: 'parent_of', kind: 'bio' }]
+  });
+  assert.equal(res.ok, true);
+  assert.match(res.person.id, /^p_/);
+  const doc = store.load();
+  assert.equal(doc.people.length, 1);
+  assert.equal(doc.relations.length, 1);
+  const e = doc.relations[0];
+  assert.equal(e.from, res.person.id);
+  assert.equal(e.source, 'owner_set');
+  assert.equal(e.confidence, 'confirmed');
+  // auto address follows the new edge
+  assert.equal(doc.people[0].frame, 'elder');
+});
+
+test('addRelative writes nothing when an edge is refused', () => {
+  const { store } = setup();
+  const a = store.upsertPerson({ displayName: 'bố anh', gender: 'm' });
+  const b = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  store.addRelation({ from: a.id, to: 'owner', type: 'parent_of' });
+  store.addRelation({ from: b.id, to: 'owner', type: 'parent_of' });
+  const before = store.load();
+  const res = store.addRelative({
+    person: { displayName: 'mẹ khác', gender: 'f' },
+    edges: [
+      { from: 'NEW', to: a.id, type: 'spouse_of' },
+      { from: 'NEW', to: 'owner', type: 'parent_of', kind: 'bio' }
+    ]
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'third_bio_parent');
+  assert.deepEqual(store.load(), before);
+});
+
+test('addRelative refuses an ancestor cycle and keeps the file', () => {
+  const { store } = setup();
+  const m = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  store.addRelation({ from: m.id, to: 'owner', type: 'parent_of' });
+  const before = store.load();
+  // owner as the parent of his own mother
+  const res = store.addRelative({ personId: m.id, edges: [{ from: 'owner', to: m.id, type: 'parent_of' }] });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'ancestor_cycle');
+  assert.deepEqual(store.load(), before);
+});
+
+test('addRelative links an existing person without creating one', () => {
+  const { store } = setup();
+  const lan = store.upsertPerson({ displayName: 'Lan', gender: 'f' });
+  const res = store.addRelative({ personId: lan.id, edges: [{ from: 'NEW', to: 'owner', type: 'sibling_of', order: 'from_younger' }] });
+  assert.equal(res.ok, true);
+  assert.equal(res.person.id, lan.id);
+  const doc = store.load();
+  assert.equal(doc.people.length, 1);
+  assert.equal(doc.relations.length, 1);
+  assert.equal(doc.people[0].address.other, 'em');
+});
+
+test('addRelative accepts an unnamed person', () => {
+  const { store } = setup();
+  const res = store.addRelative({ person: { displayName: '', gender: 'f' }, edges: [{ from: 'NEW', to: 'owner', type: 'parent_of' }] });
+  assert.equal(res.ok, true);
+  assert.equal(store.load().people[0].displayName, '');
+});
+
+test('addRelative refuses a missing person or bad input', () => {
+  const { store } = setup();
+  assert.equal(store.addRelative({ personId: 'p_nope', edges: [] }).ok, false);
+  assert.equal(store.addRelative({ person: { displayName: 'x' }, edges: [{ from: 'NEW', to: 'owner', type: 'boom' }] }).reason, 'bad_type');
+  assert.equal(store.addRelative(null).ok, false);
+  assert.equal(store.load().people.length, 0);
+});
+
+test('previewRelative names a cousin through an unnamed aunt and writes nothing', () => {
+  const { store, file } = setup();
+  // mother, her younger sister (unnamed), and the sister's daughter
+  const m = store.addRelative({ person: { displayName: 'mẹ anh', gender: 'f' }, edges: [{ from: 'NEW', to: 'owner', type: 'parent_of' }] }).person;
+  const di = store.addRelative({ person: { displayName: '', gender: 'f' }, edges: [{ from: 'NEW', to: m.id, type: 'sibling_of', order: 'from_younger' }] }).person;
+  const before = fs.readFileSync(file, 'utf-8');
+  const pv = store.previewRelative({ person: { displayName: 'Lan', gender: 'f' }, edges: [{ from: di.id, to: 'NEW', type: 'parent_of' }] });
+  assert.equal(pv.ok, true);
+  assert.equal(pv.relationToOwner.vi, 'em họ');
+  assert.equal(pv.address.other, 'em');
+  assert.equal(fs.readFileSync(file, 'utf-8'), before);
+  // the aunt herself is "dì"
+  assert.equal(store.load().people.find((p) => p.id === di.id).address.other, 'dì');
+});
+
+test('previewRelative reports a refused edge', () => {
+  const { store } = setup();
+  const m = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  store.addRelation({ from: m.id, to: 'owner', type: 'parent_of' });
+  const pv = store.previewRelative({ personId: m.id, edges: [{ from: 'owner', to: m.id, type: 'parent_of' }] });
+  assert.equal(pv.ok, false);
+  assert.equal(pv.reason, 'ancestor_cycle');
+});
+
+test('addRelative refuses edges that never touch the person (review M1)', () => {
+  const { store } = setup();
+  assert.equal(store.addRelative({ person: { displayName: 'x' }, edges: [] }).reason, 'bad_input');
+  const m = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  const r = store.addRelative({ person: { displayName: 'y' }, edges: [{ from: m.id, to: 'owner', type: 'parent_of' }] });
+  assert.equal(r.reason, 'bad_input');
+  assert.equal(store.load().people.length, 1);
+  assert.equal(store.load().relations.length, 0);
+});
