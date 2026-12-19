@@ -315,9 +315,9 @@ function renderMotionSlots() {
     for (const [id, def] of Object.entries(MOTION_SLOTS)) {
       if (def.group !== group) continue;
       const custom = motionSlotsDraft[id];
-      const hasLocal = def.local && motionLocalFiles.includes(def.local);
-      const fallback = hasLocal
-        ? `mặc định: ${motionFileName(def.local)} (data/dong-tac)`
+      const localHave = [].concat(def.local || []).filter((f) => motionLocalFiles.includes(f));
+      const fallback = localHave.length
+        ? `mặc định: ${(def.pick === 'random' ? localHave : localHave.slice(0, 1)).map(motionFileName).join(', ')} (data/dong-tac)`
         : (def.defaults || []).length
           ? `có sẵn: ${(def.defaults || []).map((d) => motionFileName(d.file)).join(', ')}`
           : '';

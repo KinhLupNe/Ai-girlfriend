@@ -18,7 +18,7 @@ const VRM_EMOTIONS = [
 
 const VRM_GESTURES = ['none', 'wave', 'tilt', 'bounce', 'sassy_shake', 'nod'];
 // 2.3k: động tác cả người (file .vrma theo ô). Khớp LIVE_MOTION_SLOTS trong src/motionLibrary.js.
-const VRM_MOTIONS = ['none', 'vui', 'khoe', 'treu', 'co_vu', 'giat_minh', 'nhay', 'xoay', 'khoe_do', 'tap', 'xin_loi'];
+const VRM_MOTIONS = ['none', 'vui', 'khoe', 'treu', 'co_vu', 'giat_minh', 'ngai', 'buon', 'gian', 'tam_biet', 'nhay', 'xoay', 'khoe_do', 'tap', 'xin_loi'];
 
 const MEDIA_KEYS = {
   play_pause: 179, // VK_MEDIA_PLAY_PAUSE (0xB3)
@@ -361,7 +361,7 @@ const TOOL_DEFINITIONS = {
               type: 'string',
               enum: VRM_MOTIONS,
               description:
-                'Động tác cả người, dùng THƯA (vài phút một lần), chỉ khi thật hợp: vui (được khen, giơ chữ V), khoe (khoe, làm điệu), treu (trêu anh, bắn tim), co_vu (anh buồn hay mệt), giat_minh (bất ngờ). Chỉ khi anh bảo rõ: nhay (nhảy), xoay (xoay một vòng), khoe_do (khoe đồ), tap (tập thể dục), xin_loi (quỳ xin lỗi đùa). Còn lại để none.'
+                'Động tác cả người, dùng THƯA (vài phút một lần), chỉ khi thật hợp: vui (được khen), khoe (khoe, làm điệu), treu (trêu anh, bắn tim), co_vu (anh buồn hay mệt), giat_minh (bất ngờ), ngai (ngại, đỏ mặt), buon (tủi, buồn), gian (dỗi, giận), tam_biet (anh chào đi). Chỉ khi anh bảo rõ: nhay (nhảy), xoay (xoay một vòng), khoe_do (khoe đồ), tap (tập thể dục), xin_loi (quỳ xin lỗi đùa). Còn lại để none.'
             }
           },
           required: ['emotion']

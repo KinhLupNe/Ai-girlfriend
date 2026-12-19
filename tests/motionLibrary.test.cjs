@@ -8,7 +8,7 @@ const all = () => true;
 
 test('bảng ô: đủ 3 nhóm, file mặc định chỉ là file CC0 đi kèm app', async () => {
   const m = await load();
-  for (const id of ['dung_cho_phu', 'vui', 'khoe', 'treu', 'co_vu', 'giat_minh', 'chao', 'nhay', 'xoay', 'khoe_do', 'tap', 'xin_loi']) {
+  for (const id of ['dung_cho_phu', 'vui', 'khoe', 'treu', 'co_vu', 'giat_minh', 'chao', 'ngai', 'buon', 'gian', 'tam_biet', 'nhay', 'xoay', 'khoe_do', 'tap', 'xin_loi']) {
     assert.ok(m.SLOTS[id], id);
     assert.ok(['A', 'B', 'C'].includes(m.SLOTS[id].group), id);
     for (const d of m.SLOTS[id].defaults || []) assert.match(d.file, /^cc0\/\d{3}_[a-z_]+\.vrma$/, id);
@@ -187,6 +187,39 @@ test('file trong data/dong-tac làm mặc định: anh chọn > file trên máy 
   assert.equal(m.slotSource('tap', {}, 0, local).builtin, 'cc0/003_humidai.vrma');
   for (const id of Object.keys(m.SLOTS)) {
     const l = m.SLOTS[id].local;
-    if (l) assert.match(l, /^(vroid|nhay|cc0)\/[a-zA-Z0-9_-]+\.vrma$/, id);
+    for (const f of [].concat(l || [])) assert.match(f, /^(vroid|nhay|cc0|layla)\/[a-zA-Z0-9_-]+\.vrma$/, id);
   }
+});
+
+test('gán động tác Layla: chào ưu tiên vẫy tay, nhảy và vui chọn ngẫu nhiên trong các file đang có', async () => {
+  const m = await load();
+  const local = ['layla/Wave.vrma', 'vroid/02-chao-hoi.vrma', 'nhay/aitsutsumi-dance-hall.vrma', 'nhay/layla-dance-1.vrma', 'nhay/layla-dance-3.vrma', 'vroid/03-chu-V.vrma', 'layla/Jump.vrma', 'layla/Surprised.vrma'];
+  assert.equal(m.slotSource('chao', {}, 0.9, local).local, 'layla/Wave.vrma');
+  assert.equal(m.slotSource('chao', {}, 0.9, ['vroid/02-chao-hoi.vrma']).local, 'vroid/02-chao-hoi.vrma');
+  const dances = new Set();
+  for (let r = 0; r < 1; r += 0.1) dances.add(m.slotSource('nhay', {}, r, local).local);
+  assert.deepEqual([...dances].sort(), ['nhay/aitsutsumi-dance-hall.vrma', 'nhay/layla-dance-1.vrma', 'nhay/layla-dance-3.vrma']);
+  const vui = new Set();
+  for (let r = 0; r < 1; r += 0.1) vui.add(m.slotSource('vui', {}, r, local).local);
+  assert.ok(vui.has('vroid/03-chu-V.vrma') && vui.has('layla/Jump.vrma'));
+  // Giật mình: file Layla trên máy thay cho file CC0 đi kèm.
+  assert.equal(m.slotSource('giat_minh', {}, 0, local).local, 'layla/Surprised.vrma');
+  assert.equal(m.slotSource('giat_minh', {}, 0, []).builtin, 'cc0/008_gatan.vrma');
+});
+
+test('phản ứng mới: ngại khi được khen mà đang ngượng, buồn hoặc giận khi dỗi, vẫy tạm biệt khi anh chào đi', async () => {
+  const m = await load();
+  const ask = (o) => m.chooseReaction({ now: 100 * MIN, state: m.createDirectorState(), available: all, ...o });
+  assert.equal(ask({ emotion: 'shy', situationIds: ['khen_em'] }), 'ngai');
+  assert.equal(ask({ emotion: 'sad', situationIds: ['quen_hua'] }), 'buon');
+  assert.equal(ask({ emotion: 'sad', situationIds: ['co_gai_khac'] }), 'buon');
+  assert.equal(ask({ emotion: 'angry', situationIds: ['co_gai_khac'] }), 'gian');
+  assert.equal(ask({ emotion: 'tsundere', situationIds: ['vang_lau'] }), 'gian');
+  // Anh gắt: Lym dịu xuống, không giận lại.
+  assert.equal(ask({ emotion: 'angry', situationIds: ['gat'] }), null);
+  assert.equal(ask({ emotion: 'happy', isFarewell: true }), 'tam_biet');
+  // Tạm biệt không bị luật 2,5 phút chặn (đã có phản ứng ngay trước đó).
+  const st = m.createDirectorState();
+  m.markPlayed(st, 'vui', 100 * MIN);
+  assert.equal(m.chooseReaction({ isFarewell: true, now: 100 * MIN + 1000, state: st, available: all }), 'tam_biet');
 });

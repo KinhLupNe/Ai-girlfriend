@@ -322,6 +322,7 @@ export class TurnManager {
     return {
       situationIds: Array.isArray(res.situationIds) ? res.situationIds : [],
       perform: res.perform || null,
+      isFarewell: Boolean(res.isFarewell),
       userText,
       isGreeting: Boolean(isGreeting)
     };

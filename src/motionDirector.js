@@ -81,14 +81,14 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
   }
 
   // Sau mỗi lượt Lym trả lời (chế độ thường).
-  async function onTurn({ emotion = 'neutral', situationIds = [], perform = null, userText = '', isGreeting = false } = {}) {
+  async function onTurn({ emotion = 'neutral', situationIds = [], perform = null, userText = '', isGreeting = false, isFarewell = false } = {}) {
     state.lastActivityAt = now();
     if (!enabled()) return false;
     const guest = await guestListening();
     const wanted = resolvePerform(perform, userText);
     const performSlot = choosePerform({ slot: wanted, guest, state, available });
     if (performSlot) return play(performSlot);
-    const slot = chooseReaction({ emotion, situationIds, isGreeting, guest, now: now(), state, available });
+    const slot = chooseReaction({ emotion, situationIds, isGreeting, isFarewell, guest, now: now(), state, available });
     return slot ? play(slot) : false;
   }
 

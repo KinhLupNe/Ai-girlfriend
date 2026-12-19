@@ -318,7 +318,14 @@ const turnManager = new TurnManager({
   onAssistantFinal: (text, emotion, meta = {}) => {
     if (!meta.isProactive) {
       motionDirector
-        .onTurn({ emotion, situationIds: meta.situationIds, perform: meta.perform, userText: meta.userText, isGreeting: meta.isGreeting })
+        .onTurn({
+          emotion,
+          situationIds: meta.situationIds,
+          perform: meta.perform,
+          userText: meta.userText,
+          isGreeting: meta.isGreeting,
+          isFarewell: meta.isFarewell
+        })
         .catch(() => {});
     }
     if (showsOnHud(turnManager.activeSource)) {

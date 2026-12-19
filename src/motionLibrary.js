@@ -15,13 +15,34 @@ export const SLOTS = {
     label: 'Động tác lúc rảnh (thêm một file)',
     defaults: [{ file: 'cc0/005_smartphone.vrma' }, { file: 'cc0/006_drinkwater.vrma' }]
   },
-  vui: { group: 'B', label: 'Vui, được khen (chữ V)', local: 'vroid/03-chu-V.vrma', defaults: [] },
+  // local: một file, hoặc danh sách (pick 'random': bốc ngẫu nhiên trong các file đang có;
+  // mặc định 'first': file đầu tiên đang có). 19/12: thêm file Layla anh tải về.
+  vui: { group: 'B', label: 'Vui, được khen', local: ['vroid/03-chu-V.vrma', 'layla/Jump.vrma', 'layla/Clapping.vrma'], pick: 'random', defaults: [] },
   khoe: { group: 'B', label: 'Khoe, làm điệu', local: 'vroid/06-tao-dang.vrma', defaults: [] },
   treu: { group: 'B', label: 'Trêu anh (bắn tim)', local: 'vroid/04-ban-sung.vrma', defaults: [] },
   co_vu: { group: 'B', label: 'Cổ vũ khi anh buồn, mệt', defaults: [{ file: 'cc0/007_gekirei.vrma' }] },
-  giat_minh: { group: 'B', label: 'Giật mình', defaults: [{ file: 'cc0/008_gatan.vrma' }] },
-  chao: { group: 'B', label: 'Chào lúc anh mở app', local: 'vroid/02-chao-hoi.vrma', defaults: [], fadeOut: 1 },
-  nhay: { group: 'C', label: 'Nhảy (anh bảo)', local: 'nhay/aitsutsumi-dance-hall.vrma', defaults: [], fadeOut: 1, shrink: 0.75 },
+  giat_minh: { group: 'B', label: 'Giật mình', local: 'layla/Surprised.vrma', defaults: [{ file: 'cc0/008_gatan.vrma' }] },
+  chao: { group: 'B', label: 'Chào lúc anh mở app', local: ['layla/Wave.vrma', 'vroid/02-chao-hoi.vrma'], defaults: [], fadeOut: 1 },
+  ngai: { group: 'B', label: 'Ngại, đỏ mặt', local: 'layla/Blush.vrma', defaults: [] },
+  buon: { group: 'B', label: 'Buồn, tủi', local: 'layla/Sad.vrma', defaults: [] },
+  gian: { group: 'B', label: 'Dỗi, giận', local: 'layla/Angry.vrma', defaults: [] },
+  tam_biet: { group: 'B', label: 'Tạm biệt', local: 'layla/Goodbye.vrma', defaults: [] },
+  nhay: {
+    group: 'C',
+    label: 'Nhảy (anh bảo)',
+    local: [
+      'nhay/aitsutsumi-dance-hall.vrma',
+      'nhay/layla-dance-1.vrma',
+      'nhay/layla-dance-2.vrma',
+      'nhay/layla-dance-3.vrma',
+      'nhay/layla-dance-4.vrma',
+      'nhay/layla-dance-5.vrma'
+    ],
+    pick: 'random',
+    defaults: [],
+    fadeOut: 1,
+    shrink: 0.75
+  },
   xoay: { group: 'C', label: 'Xoay một vòng (anh bảo)', local: 'vroid/05-xoay-vong.vrma', defaults: [], fadeOut: 1 },
   khoe_do: { group: 'C', label: 'Khoe đồ (anh bảo)', local: 'vroid/01-khoe-toan-than.vrma', defaults: [], fadeOut: 1 },
   tap: { group: 'C', label: 'Tập thể dục (anh bảo)', defaults: [{ file: 'cc0/003_humidai.vrma', repeat: 4 }] },
@@ -61,7 +82,11 @@ export function slotSource(slot, motionSlots = {}, rand = Math.random(), localFi
   if (!def) return null;
   const custom = String((motionSlots && motionSlots[slot]) || '').trim();
   if (custom) return { slot, path: custom, repeat: 1 };
-  if (def.local && Array.isArray(localFiles) && localFiles.includes(def.local)) return { slot, local: def.local, repeat: 1 };
+  const have = [].concat(def.local || []).filter((f) => Array.isArray(localFiles) && localFiles.includes(f));
+  if (have.length) {
+    const i = def.pick === 'random' ? Math.min(have.length - 1, Math.floor(Math.max(0, Math.min(0.999999, Number(rand) || 0)) * have.length)) : 0;
+    return { slot, local: have[i], repeat: 1 };
+  }
   const list = def.defaults || [];
   if (!list.length) return null;
   const pick = list[Math.min(list.length - 1, Math.floor(Math.max(0, Math.min(0.999999, Number(rand) || 0)) * list.length))];
@@ -80,10 +105,14 @@ export function markPlayed(state, slot, now, durationMs = 0) {
 }
 
 const DOWN = ['buon', 'met', 'bi_che', 'tu_che'];
+// Chuyện làm Lym dỗi (personaCore POUT_IDS, trừ trêu đã có ô riêng) và anh gắt.
+const HURT = ['quen_hua', 'vang_lau', 'co_gai_khac', 'chi_la_ai', 'gat'];
+const POUT = ['quen_hua', 'vang_lau', 'co_gai_khac', 'chi_la_ai'];
 const has = (list, id) => Array.isArray(list) && list.includes(id);
 
 // Cả cảm xúc của Lym lẫn tình huống bộ não đọc ra phải cùng chỉ một hướng.
 function reactionFor(emotion, situationIds) {
+  if (has(situationIds, 'khen_em') && emotion === 'shy') return 'ngai';
   if (has(situationIds, 'khen_em') && ['happy', 'excited'].includes(emotion)) return 'vui';
   if (has(situationIds, 'treu_em') && ['teasing', 'tsundere'].includes(emotion)) return 'treu';
   if (has(situationIds, 'khoe') && ['happy', 'excited', 'teasing'].includes(emotion)) return 'khoe';
@@ -91,11 +120,20 @@ function reactionFor(emotion, situationIds) {
   if (DOWN.some((id) => has(situationIds, id)) && !has(situationIds, 'buon_im') && !['angry', 'teasing', 'tsundere'].includes(emotion)) {
     return 'co_vu';
   }
+  // Lym dỗi thật (giận khi bị lơ, quên hứa, nhắc cô gái khác); anh gắt thì Lym dịu, không giận lại.
+  if (POUT.some((id) => has(situationIds, id)) && ['angry', 'tsundere'].includes(emotion)) return 'gian';
+  if (HURT.some((id) => has(situationIds, id)) && emotion === 'sad') return 'buon';
   return null;
 }
 
-export function chooseReaction({ emotion = 'neutral', situationIds = [], isGreeting = false, guest = false, now = Date.now(), state, available = () => true } = {}) {
+export function chooseReaction({ emotion = 'neutral', situationIds = [], isGreeting = false, isFarewell = false, guest = false, now = Date.now(), state, available = () => true } = {}) {
   if (!state || now < state.performingUntil) return null;
+  // Anh chào tạm biệt: vẫy tay, không chờ luật 2,5 phút (chỉ giữ luật 10 phút mỗi ô).
+  if (isFarewell) {
+    if (!available('tam_biet')) return null;
+    if (now - (state.lastBySlot.tam_biet ?? -Infinity) < SLOT_REPEAT_MS) return null;
+    return 'tam_biet';
+  }
   if (isGreeting) {
     if (guest || state.greeted || !available('chao')) return null;
     return 'chao';
