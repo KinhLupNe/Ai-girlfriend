@@ -10,10 +10,10 @@ Test xong, chỉ cần nói "check log", Claude sẽ đọc log và báo lại.
 
 ## 0. Chuẩn bị chung
 
-**Chạy app:** bấm đúp `start.bat` trong thư mục `lym-companion`. Hoặc chạy:
+**Chạy app:** bấm đúp `start.bat` trong thư mục `yuiism`. Hoặc chạy:
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run build; .\start.bat
+cd "D:\My gf\yuiism"; npm run build; .\start.bat
 ```
 
 **Sau khi sửa code hoặc đổi cài đặt lớn:** tắt hẳn app, kể cả biểu tượng ở khay hệ thống, rồi mở lại. Cửa sổ Cài đặt đang mở giữ giá trị cũ, nên đóng nó rồi mở lại trước khi bấm Lưu.
@@ -31,7 +31,7 @@ cd "D:\My gf\lym-companion"; npm run build; .\start.bat
 **Chạy toàn bộ test tự động** (không gọi mạng, không đụng dữ liệu thật):
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm test
+cd "D:\My gf\yuiism"; npm test
 ```
 
 Đúng là khi: dòng cuối báo `fail 0`.
@@ -94,7 +94,7 @@ cd "D:\My gf\lym-companion"; npm test
 - **Test tự động bằng model thật** (8 tình huống, khoảng 1 phút):
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:goodbye
+cd "D:\My gf\yuiism"; npm run eval:goodbye
 ```
 
 Đúng là khi: dòng cuối báo `Kết quả: 8/8 PASS`.
@@ -448,7 +448,7 @@ cd "D:\My gf\lym-companion"; npm run eval:goodbye
 ### 2.22 Lym tự dùng động tác (2.3k)
 
 - **Để làm gì:** Lym tự làm động tác cả người khi nói chuyện: đứng chờ thì thỉnh thoảng nghịch điện thoại hay uống nước, được khen thì giơ chữ V, anh buồn thì cổ vũ, anh bảo thì nhảy, xoay, tập thể dục.
-- **Chuẩn bị:** các file động tác đã nằm sẵn trong `lym-companion\data\dong-tac\` (VRoid, bài nhảy, CC0). App tự dùng làm mặc định, anh không phải chọn. Mở Cài đặt → Nhân vật → thẻ **Động tác**: các ô ghi "mặc định: … (data/dong-tac)". Bấm **Xem thử** từng ô: nhân vật làm đúng động tác rồi về dáng đứng chờ. Muốn đổi file thì bấm **Chọn file** (hộp chọn mở sẵn thư mục `data\dong-tac`), rồi bấm **Lưu**.
+- **Chuẩn bị:** các file động tác đã nằm sẵn trong `yuiism\data\dong-tac\` (VRoid, bài nhảy, CC0). App tự dùng làm mặc định, anh không phải chọn. Mở Cài đặt → Nhân vật → thẻ **Động tác**: các ô ghi "mặc định: … (data/dong-tac)". Bấm **Xem thử** từng ô: nhân vật làm đúng động tác rồi về dáng đứng chờ. Muốn đổi file thì bấm **Chọn file** (hộp chọn mở sẵn thư mục `data\dong-tac`), rồi bấm **Lưu**.
 - **Làm:** tắt hẳn app rồi mở lại.
   1. Nhìn lúc mở app (Lym chào).
   2. Gõ "em xinh quá, giỏi ghê" (khen).
@@ -509,25 +509,25 @@ Kế hoạch: `docs/bo-nao/10-tang-ben/loi-nhan-cach/ke-hoach/2026-12-08-lym-dot
 - **Làm** (khoảng 6–7 phút, 60 lượt gọi):
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --label thu
+cd "D:\My gf\yuiism"; npm run eval:persona -- --label thu
 ```
 
 Chạy nhanh 10 lượt:
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --turns 10 --label nhanh
+cd "D:\My gf\yuiism"; npm run eval:persona -- --turns 10 --label nhanh
 ```
 
 Chọn model và nhân vật (nên dùng khi "Model chat" đang để tên sai, hoặc muốn đo nhân vật khác):
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.5-flash-lite --character Neko --label neko
+cd "D:\My gf\yuiism"; npm run eval:persona -- --model gemini-3.5-flash-lite --character Neko --label neko
 ```
 
 So sánh có và không có thẻ nhắc vai (`--no-persona` chạy kiểu cũ):
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --no-persona --label khong-the
+cd "D:\My gf\yuiism"; npm run eval:persona -- --no-persona --label khong-the
 ```
 
 - **Đúng là khi:**
@@ -646,7 +646,7 @@ Kế hoạch: `docs/bo-nao/20-tang-trung/cam-xuc-trang-thai/ke-hoach/2026-12-08-
 ### 5.5 Đo bằng bộ test
 
 ```powershell
-cd "D:\My gf\lym-companion"; npm run eval:persona -- --model gemini-3.1-flash-lite --label thu-dot3
+cd "D:\My gf\yuiism"; npm run eval:persona -- --model gemini-3.1-flash-lite --label thu-dot3
 ```
 
 - **Đúng là khi:**
