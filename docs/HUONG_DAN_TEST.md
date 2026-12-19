@@ -485,7 +485,7 @@ cd "D:\My gf\yuiism"; npm run eval:goodbye
   2. Bấm ô mẹ anh → **+ Em** → để trống tên, chọn giới tính **Nữ** → nhìn dòng "Lym sẽ hiểu là…" → bấm **Thêm**.
   3. Đóng ngăn bên phải (nút × hoặc Esc). Bấm ô vừa thêm (viền đứt, "(chưa đặt tên)") → **+ Con** → gõ "Lan", chọn **Nữ** → bấm **Thêm**.
   4. Bấm ô Anh → **+ Bố**. Bấm ô bố → **+ Anh/Chị** → gõ "bác Hùng", chọn Nam → Thêm.
-  5. Bấm đúp vào ô Lan (hoặc bấm ô rồi **✎ Sửa**), sửa **Năm sinh** rồi bấm **Lưu**.
+  5. Bấm đúp vào ô Lan (hoặc bấm ô rồi **✎ Sửa**), sửa **Năm sinh** rồi bấm **Lưu**. Nhìn phần Quan hệ và Xưng hô trong thẻ.
   6. Bấm **Mở to**, giữ Ctrl và lăn chuột để phóng to, kéo nền để di chuyển, bấm **Vừa khung**, rồi bấm Esc.
   7. Bấm nút **Danh sách**, rồi bấm lại **Sơ đồ**.
 - **Đúng khi:**
@@ -493,7 +493,7 @@ cd "D:\My gf\yuiism"; npm run eval:goodbye
   - Bước 2: trước khi bấm Thêm, dòng xem trước ghi "Lym sẽ hiểu là: dì của anh · Lym gọi: dì". Thêm xong, ngăn chuyển sang thẻ đầy đủ, ghi "Là dì của anh". Ô dì đứng **bên phải** mẹ.
   - Bước 3: xem trước ghi "em họ của anh · Lym gọi: em". Lan nằm ngay dưới dì, ở hàng "Đời anh".
   - Bước 4: bố đứng bên trái mẹ. Bác Hùng đứng **bên trái** bố, ghi "bác".
-  - Bước 5: cây đổi theo ngay sau khi bấm Lưu.
+  - Bước 5: cây đổi theo ngay sau khi bấm Lưu. Thẻ **không có** hàng "Là … của … Nối". Có dòng "Lym hiểu là: …", các quan hệ đã nối có nút ×, một dòng "Lym xưng \"chị\", gọi \"em\"". Các ô xưng hô nằm trong mục gấp "Đổi cách xưng hô". Thẻ của người ở dải "Chưa nối vào cây" chỉ cho chọn "bạn / đồng nghiệp".
   - Bước 6: cây phủ cả cửa sổ, phóng to, thu nhỏ và kéo được. Esc thì cây thu lại. Ở khung thường, lăn chuột (không giữ Ctrl) thì trang cuộn bình thường.
   - Bước 7: chế độ nào cũng thấy đủ người. Đóng mở lại Cài đặt vẫn nhớ chế độ đã chọn.
   - Ô người đã mất thì nhạt màu, có chữ "đã mất". Bạn bè hiện ở dải **"Bạn bè, đồng nghiệp"** dưới cây. Người chưa nối hiện ở dải **"Chưa nối vào cây"**; bấm vào là mở thẻ.

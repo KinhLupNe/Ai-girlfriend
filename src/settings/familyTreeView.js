@@ -344,7 +344,7 @@ export function mountFamilyTree(opts) {
     }
     drawerState = { mode: 'person', id };
     const body = drawerFrame('Thông tin người thân');
-    body.appendChild(buildCard(p));
+    body.appendChild(buildCard(p, { compact: true, inTree: lay.nodes.some((n) => n.id === id) }));
   }
 
   function openAdd(anchor, kind) {

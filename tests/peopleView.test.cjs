@@ -240,3 +240,27 @@ test('derivedLines: quan hệ suy ra để soát', async () => {
   assert.deepEqual(derivedLines(lan, doc), ['Là chị/em của anh', 'Là con gái của mẹ anh']);
   assert.deepEqual(derivedLines({ id: 'p_x' }, doc), []);
 });
+
+// ---- 2.3l: compact card in the family-tree drawer ----
+
+test('cardPlan: drawer card hides the "Là … của …" row for people in the tree', async () => {
+  const { cardPlan } = await view();
+  assert.deepEqual(cardPlan({ compact: false }), { linkChoices: 'all', foldAddress: false, suggestNote: true });
+  assert.deepEqual(cardPlan({ compact: true, inTree: true }), { linkChoices: 'none', foldAddress: true, suggestNote: false });
+  // not in the tree (friend, or not linked yet): only bạn / đồng nghiệp here,
+  // family goes through the "+" buttons on the tree
+  assert.deepEqual(cardPlan({ compact: true, inTree: false }), { linkChoices: 'social', foldAddress: true, suggestNote: false });
+});
+
+test('SOCIAL_CHOICES are the non-family relations', async () => {
+  const { SOCIAL_CHOICES, RELATION_CHOICES } = await view();
+  assert.deepEqual(SOCIAL_CHOICES, ['bạn', 'đồng nghiệp']);
+  assert.ok(SOCIAL_CHOICES.every((c) => RELATION_CHOICES.includes(c)));
+});
+
+test('addressSummary: one line for how Lym talks to them', async () => {
+  const { addressSummary } = await view();
+  assert.equal(addressSummary(person({ frame: 'elder', address: { self: 'cháu', other: 'dì', stage: 0 } })), 'Lym xưng "cháu", gọi "dì" · Người lớn (bố mẹ, ông bà, cô chú…)');
+  assert.equal(addressSummary(person({ frame: 'elder', addressSetBy: 'owner', address: { self: 'con', other: 'mẹ', stage: 0 } })), 'Lym xưng "con", gọi "mẹ" · Người lớn (bố mẹ, ông bà, cô chú…) · anh tự đặt');
+  assert.equal(addressSummary({}), 'Lym xưng "em", gọi "anh" · Người lạ');
+});
