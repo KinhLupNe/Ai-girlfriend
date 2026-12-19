@@ -145,7 +145,7 @@
 ---
 
 ## 6. QUẢN LÝ MÃ NGUỒN
-- ⬜ Commit toàn bộ thay đổi 2.1 → 2.3, gắn tag (`v1.4.0`), push lên `KinhLupNe/Ai-girlfriend`.
+- ⬜ Commit toàn bộ thay đổi 2.1 → 2.3, gắn tag (`v1.4.0`), push lên `KinhLupNe/Yuiism`.
   - Trước khi push nhớ kiểm `git ls-files data/` và `git diff --cached`, để không lọt API key hay lịch sử chat.
 - ⬜ Cập nhật `version` trong `package.json` (đang là `1.0.0`) và README (đang mô tả giai đoạn cơ bản).
 - ⬜ Chưa có test tự động trong repo (các bài test trước đây chạy tạm trong thư mục tmp).

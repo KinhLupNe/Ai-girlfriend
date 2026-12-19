@@ -116,7 +116,7 @@ Capable of
 You need Windows 10 or 11, [Node.js](https://nodejs.org/) 20+, Git, a free Gemini key, and a `.vrm` model (for example one made with [VRoid Studio](https://vroid.com/en/studio)).
 
 ```powershell
-git clone https://github.com/KinhLupNe/Ai-girlfriend.git yuiism
+git clone https://github.com/KinhLupNe/Yuiism.git yuiism
 cd yuiism
 npm install
 npm run build

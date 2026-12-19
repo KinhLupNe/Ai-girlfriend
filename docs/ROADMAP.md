@@ -2,7 +2,7 @@
 
 > **Claude: đọc file này đầu tiên** khi bắt đầu phiên mới hoặc sau khi nén ngữ cảnh. Phần "Đang làm" cho biết việc đang dở. Mỗi chặng có link tới thiết kế, kế hoạch và báo cáo. Quy trình làm việc nằm trong `CLAUDE.md` ở gốc repo.
 >
-> Bạn đồng hành AI 3D (VRM) trên desktop, lấy cảm hứng từ [Project AIRI](https://github.com/moeru-ai/airi) · Repo: [KinhLupNe/Ai-girlfriend](https://github.com/KinhLupNe/Ai-girlfriend)
+> Bạn đồng hành AI 3D (VRM) trên desktop, lấy cảm hứng từ [Project AIRI](https://github.com/moeru-ai/airi) · Repo: [KinhLupNe/Yuiism](https://github.com/KinhLupNe/Yuiism)
 >
 > Cập nhật: 08/12/2026, đã đối chiếu với mã nguồn. Checklist gốc do anh ghi ngoài dự án, đã gộp vào đây. Từ giờ file này là bản chính.
 
