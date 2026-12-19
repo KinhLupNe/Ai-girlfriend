@@ -15,6 +15,7 @@ import {
   relationEdgeFor,
   relationNote
 } from './peopleView.js';
+import { mountFamilyTree } from './familyTreeView.js';
 
 const api = window.yuiismAPI;
 
@@ -3141,7 +3142,7 @@ function lymDisplayName() {
 
 function isEditingPeople() {
   const el = document.activeElement;
-  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.('#people-list'));
+  return Boolean(el?.matches?.('input, textarea, select') && el.closest?.('#people-list, #people-drawer'));
 }
 
 async function refreshPeople() {
@@ -3153,6 +3154,54 @@ async function refreshPeople() {
   } catch {
     // keep what is on screen
   }
+}
+
+// 2.3l: the family tree (Sơ đồ) beside the card list (Danh sách).
+let familyTree = null;
+function getFamilyTree() {
+  if (familyTree || !$('people-tree')) return familyTree;
+  familyTree = mountFamilyTree({
+    wrap: $('people-tree-wrap'),
+    svg: $('people-tree'),
+    outside: $('people-tree-outside'),
+    unlinked: $('people-tree-unlinked'),
+    warn: $('people-tree-warn'),
+    drawer: $('people-drawer'),
+    api,
+    buildCard: (p) => buildPersonCard(p),
+    refresh: refreshPeople,
+    errors: RELATION_ERRORS,
+    onOwnerEdit: () => {
+      const el = $('people-owner-name');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+    }
+  });
+  return familyTree;
+}
+
+function setPeopleView(mode) {
+  const tree = mode !== 'list';
+  $('people-tree-view').hidden = !tree;
+  $('people-list').hidden = tree;
+  $('people-list-hint').hidden = tree;
+  $('btn-people-view-tree').classList.toggle('active', tree);
+  $('btn-people-view-list').classList.toggle('active', !tree);
+  try {
+    localStorage.setItem('yuiism.peopleView', tree ? 'tree' : 'list');
+  } catch {
+    // private storage off: the choice just is not kept
+  }
+  if (tree) getFamilyTree()?.fit();
+}
+$('btn-people-view-tree')?.addEventListener('click', () => setPeopleView('tree'));
+$('btn-people-view-list')?.addEventListener('click', () => setPeopleView('list'));
+$('btn-people-tree-fit')?.addEventListener('click', () => getFamilyTree()?.fit());
+$('btn-people-tree-full')?.addEventListener('click', () => getFamilyTree()?.toggleFull());
+try {
+  setPeopleView(localStorage.getItem('yuiism.peopleView') === 'list' ? 'list' : 'tree');
+} catch {
+  setPeopleView('tree');
 }
 
 document.addEventListener('focusout', () => {
@@ -3231,6 +3280,7 @@ function renderPeople(doc) {
   }
   for (const p of people) list.appendChild(buildPersonCard(p));
   renderPeopleSuggestions();
+  getFamilyTree()?.render(peopleDoc);
 }
 
 function renderPeopleSuggestions() {
