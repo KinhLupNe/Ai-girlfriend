@@ -1490,17 +1490,18 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('file:pick-vrma', async (event) => {
+  ipcMain.handle('file:pick-vrma', async (event, opts = {}) => {
     const owner = BrowserWindow.fromWebContents(event.sender) || mainWindow;
     const res = await dialog.showOpenDialog(owner, {
       title: 'Chọn file hoạt họa .VRMA',
       // 2.3k: mở sẵn thư mục động tác của Lym (data/dong-tac) nếu có.
       ...(fs.existsSync(MOTION_DIR) ? { defaultPath: MOTION_DIR } : {}),
       filters: [{ name: 'VRM Animation', extensions: ['vrma'] }],
-      properties: ['openFile']
+      // Ô động tác trong Cài đặt chọn được nhiều file một lúc (trả về danh sách).
+      properties: opts && opts.multi ? ['openFile', 'multiSelections'] : ['openFile']
     });
     if (res.canceled || !res.filePaths[0]) return null;
-    return res.filePaths[0];
+    return opts && opts.multi ? res.filePaths : res.filePaths[0];
   });
 
   ipcMain.handle('file:read-binary', async (_event, filePath) => {
@@ -2381,9 +2382,9 @@ function registerIpcHandlers() {
       }
       throw new Error(`Motion asset not found: ${base}`);
     }
-    const saved = String((loadConfig().motionSlots || {})[String(slot)] || '');
-    if (!saved || saved !== String(wanted) || !/\.vrma$/i.test(saved)) throw new Error('Ô động tác chưa chọn file này.');
-    return new Uint8Array(await fs.promises.readFile(saved));
+    const saved = [].concat((loadConfig().motionSlots || {})[String(slot)] || []).map(String);
+    if (!saved.includes(String(wanted)) || !/\.vrma$/i.test(String(wanted))) throw new Error('Ô động tác chưa chọn file này.');
+    return new Uint8Array(await fs.promises.readFile(String(wanted)));
   });
 
   // 2.3j: hoạt họa đứng chờ của nhân vật (idle_loop.vrma, MIT, từ pixiv/ChatVRM).

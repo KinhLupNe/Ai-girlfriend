@@ -77,12 +77,23 @@ const IDLE_FOLDER = 'dung-cho/';
 
 // Thứ tự: file anh chọn → file trên máy trong data/dong-tac (localFiles: danh sách đường
 // dẫn tương đối đang có) → file CC0 đi kèm app.
-export function slotSource(slot, motionSlots = {}, rand = Math.random(), localFiles = []) {
+// File anh chọn cho một ô (cấu hình cũ là một chuỗi, mới là danh sách).
+export function slotFiles(motionSlots, slot) {
+  return [].concat((motionSlots && motionSlots[slot]) || []).map((f) => String(f || '').trim()).filter(Boolean);
+}
+
+// avoid: file vừa dùng ở ô này, tránh bốc lại (trừ khi chỉ có một file).
+export function slotSource(slot, motionSlots = {}, rand = Math.random(), localFiles = [], avoid = '') {
   const def = SLOTS[slot];
   if (!def) return null;
-  const custom = String((motionSlots && motionSlots[slot]) || '').trim();
-  if (custom) return { slot, path: custom, repeat: 1 };
-  const have = [].concat(def.local || []).filter((f) => Array.isArray(localFiles) && localFiles.includes(f));
+  const custom = slotFiles(motionSlots, slot);
+  if (custom.length) {
+    const choices = custom.length > 1 ? custom.filter((f) => f !== avoid) : custom;
+    const i = Math.min(choices.length - 1, Math.floor(Math.max(0, Math.min(0.999999, Number(rand) || 0)) * choices.length));
+    return { slot, path: choices[i], repeat: 1 };
+  }
+  const haveAll = [].concat(def.local || []).filter((f) => Array.isArray(localFiles) && localFiles.includes(f));
+  const have = def.pick === 'random' && haveAll.length > 1 ? haveAll.filter((f) => f !== avoid) : haveAll;
   if (have.length) {
     const i = def.pick === 'random' ? Math.min(have.length - 1, Math.floor(Math.max(0, Math.min(0.999999, Number(rand) || 0)) * have.length)) : 0;
     return { slot, local: have[i], repeat: 1 };
@@ -188,8 +199,7 @@ export function idlePool(localFiles = [], motionSlots = {}) {
   const local = Array.isArray(localFiles) ? localFiles : [];
   const pool = IDLE_BASE.filter((e) => e.builtin || local.includes(e.local)).map((e) => ({ ...e }));
   for (const f of local) if (f.startsWith(IDLE_FOLDER)) pool.push({ local: f, w: 2 });
-  const custom = String((motionSlots && motionSlots.dung_cho_phu) || '').trim();
-  if (custom) pool.push({ path: custom, w: 2 });
+  for (const custom of slotFiles(motionSlots, 'dung_cho_phu')) pool.push({ path: custom, w: 2 });
   return pool;
 }
 

@@ -475,6 +475,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-19: thẻ Động tác cho **chọn nhiều file một lúc cho mỗi ô** (giữ Ctrl). Mỗi ô lưu danh sách, Lym bốc ngẫu nhiên và tránh lặp file vừa dùng; bỏ được từng file; cấu hình cũ một file vẫn đọc được.
 - 2026-12-19: đổi tên xong toàn bộ: repo GitHub thành `KinhLupNe/Yuiism` (anh đổi), thư mục trên máy `D:\My gf\lym-companion` → `D:\My gf\yuiism`, worktree 2.2N `lym-tu-nhien` → `yuiism-tu-nhien` (đã sửa liên kết git), đường dẫn trong tài liệu và ghi nhớ.
 - 2026-12-18: anh chốt **đổi tên dự án thành Yuiism**, lấy cảm hứng từ Yui (Sword Art Online): hành trình biến một cô gái ảo thành hiện thực. Đổi tên trong `package.json`, tiêu đề cửa sổ, extension Opera, header gửi OpenRouter, báo cáo chẩn đoán, README. Giữ thư mục dữ liệu Electron cũ (`lym-companion` trong AppData) để không mất cài đặt. Nhân vật mặc định vẫn là Lym.
 - 2026-12-18: anh bảo push: đẩy `main` lên GitHub (59 commit: 2.3h Duplex, 2.3i giao diện gọn, 2.1g bỏ VieNeu, 2.3g con mắt tự quyết, 2.3j, 2.3k). Đã quét trước: không có API key, không có file trong `data/`.

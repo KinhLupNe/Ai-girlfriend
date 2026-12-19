@@ -223,3 +223,23 @@ test('phản ứng mới: ngại khi được khen mà đang ngượng, buồn h
   m.markPlayed(st, 'vui', 100 * MIN);
   assert.equal(m.chooseReaction({ isFarewell: true, now: 100 * MIN + 1000, state: st, available: all }), 'tam_biet');
 });
+
+test('nhiều file cho một ô: bốc ngẫu nhiên, tránh file vừa dùng; một file kiểu cũ vẫn chạy', async () => {
+  const m = await load();
+  const slots = { vui: ['D:\\a.vrma', 'D:\\b.vrma', 'D:\\c.vrma'] };
+  const seen = new Set();
+  for (let r = 0; r < 1; r += 0.1) seen.add(m.slotSource('vui', slots, r).path);
+  assert.deepEqual([...seen].sort(), ['D:\\a.vrma', 'D:\\b.vrma', 'D:\\c.vrma']);
+  for (let r = 0; r < 1; r += 0.1) assert.notEqual(m.slotSource('vui', slots, r, [], 'D:\\b.vrma').path, 'D:\\b.vrma');
+  // Chỉ có một file thì vẫn dùng dù vừa dùng.
+  assert.equal(m.slotSource('vui', { vui: ['D:\\a.vrma'] }, 0.5, [], 'D:\\a.vrma').path, 'D:\\a.vrma');
+  // Cấu hình cũ: một chuỗi.
+  assert.equal(m.slotSource('vui', { vui: 'D:\\x.vrma' }, 0.5).path, 'D:\\x.vrma');
+  // Danh sách rỗng thì như chưa chọn.
+  assert.equal(m.slotSource('co_vu', { co_vu: [] }, 0).builtin, 'cc0/007_gekirei.vrma');
+  // Vòng rảnh: mọi file anh chọn cho ô rảnh đều vào danh sách.
+  const pool = m.idlePool([], { dung_cho_phu: ['D:\\x.vrma', 'D:\\y.vrma'] });
+  assert.ok(pool.some((p) => p.path === 'D:\\x.vrma') && pool.some((p) => p.path === 'D:\\y.vrma'));
+  assert.deepEqual(m.slotFiles({ vui: 'D:\\x.vrma' }, 'vui'), ['D:\\x.vrma']);
+  assert.deepEqual(m.slotFiles({}, 'vui'), []);
+});

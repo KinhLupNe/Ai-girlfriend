@@ -52,9 +52,13 @@ export function createMotionDirector({ api, stage, getConfig, isBusy = () => fal
   // preview: nút "Xem thử" trong Cài đặt, không tính vào luật thưa.
   // source: chỉ định sẵn file (vòng rảnh chọn từ danh sách động tác rảnh).
   async function play(slot, { preview = false, source = null } = {}) {
-    const src = source ? { slot, repeat: 1, ...source } : slotSource(slot, slotsOf(), Math.random(), localFiles);
+    state.lastFileBySlot = state.lastFileBySlot || {};
+    const src = source
+      ? { slot, repeat: 1, ...source }
+      : slotSource(slot, slotsOf(), Math.random(), localFiles, state.lastFileBySlot[slot]);
     if (!src || !stage.currentVrm || state.loading) return false;
     const key = src.path || (src.local ? `local:${src.local}` : src.builtin);
+    state.lastFileBySlot[slot] = src.path || src.local || src.builtin;
     const token = state.playToken || 0;
     state.loading = true;
     try {

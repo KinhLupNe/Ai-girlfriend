@@ -18,3 +18,11 @@ test('audienceVoiceSwitch mặc định bật, chỉ false mới tắt', () => {
   assert.equal(normalizeConfig({ audienceVoiceSwitch: false }).audienceVoiceSwitch, false);
   assert.equal(normalizeConfig({ audienceVoiceSwitch: 'x' }).audienceVoiceSwitch, true);
 });
+
+test('động tác: mỗi ô lưu danh sách file .vrma; chuỗi kiểu cũ thành danh sách; bỏ file lạ, bỏ trùng', () => {
+  const { normalizeConfig } = require('../electron/services/configStore.cjs');
+  const out = normalizeConfig({
+    motionSlots: { vui: ['D:/a.vrma', 'D:/a.vrma', 'D:/b.txt', ' D:/c.VRMA '], chao: 'D:/w.vrma', Bad: ['D:/z.vrma'], nhay: [] }
+  }).motionSlots;
+  assert.deepEqual(out, { vui: ['D:/a.vrma', 'D:/c.VRMA'], chao: ['D:/w.vrma'] });
+});

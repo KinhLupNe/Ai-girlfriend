@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('yuiismAPI', {
   // File & model operations
   pickVrmFile: (options) => ipcRenderer.invoke('file:pick-vrm', options),
   pickAvatarFile: () => ipcRenderer.invoke('file:pick-avatar'),
-  pickVrmaFile: () => ipcRenderer.invoke('file:pick-vrma'),
+  pickVrmaFile: (opts) => ipcRenderer.invoke('file:pick-vrma', opts),
   readBinaryFile: (filePath) => ipcRenderer.invoke('file:read-binary', filePath),
 
   // Config & 2-layer memory

@@ -386,9 +386,15 @@ function normalizeConfig(raw = {}) {
   {
     const slots = {};
     const raw = merged.motionSlots && typeof merged.motionSlots === 'object' ? merged.motionSlots : {};
+    // Mỗi ô là danh sách file .vrma (19/12: chọn được nhiều file); chuỗi kiểu cũ thành danh sách.
     for (const [k, v] of Object.entries(raw)) {
-      const file = String(v || '').trim();
-      if (/^[a-z_]{2,20}$/.test(k) && /\.vrma$/i.test(file)) slots[k] = file;
+      if (!/^[a-z_]{2,20}$/.test(k)) continue;
+      const files = [];
+      for (const f of [].concat(v || [])) {
+        const file = String(f || '').trim();
+        if (/\.vrma$/i.test(file) && !files.includes(file)) files.push(file);
+      }
+      if (files.length) slots[k] = files;
     }
     merged.motionSlots = slots;
   }

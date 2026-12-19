@@ -1666,3 +1666,34 @@ button.status-card:hover {
   color: #94a3b8;
   font-size: 12px;
 }
+
+/* Nhiều file cho một ô động tác */
+.motion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -2px 0 6px 218px;
+}
+.motion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.motion-chip-x {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.motion-chip-x:hover {
+  color: #f87171;
+}

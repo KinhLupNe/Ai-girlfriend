@@ -314,13 +314,22 @@ function renderMotionSlots() {
     box.appendChild(head);
     for (const [id, def] of Object.entries(MOTION_SLOTS)) {
       if (def.group !== group) continue;
-      const custom = motionSlotsDraft[id];
+      // 19/12: mỗi ô là danh sách file (chọn nhiều một lúc), Lym bốc ngẫu nhiên.
+      const custom = [].concat(motionSlotsDraft[id] || []);
       const localHave = [].concat(def.local || []).filter((f) => motionLocalFiles.includes(f));
       const fallback = localHave.length
         ? `mặc định: ${(def.pick === 'random' ? localHave : localHave.slice(0, 1)).map(motionFileName).join(', ')} (data/dong-tac)`
         : (def.defaults || []).length
           ? `có sẵn: ${(def.defaults || []).map((d) => motionFileName(d.file)).join(', ')}`
           : '';
+      const setFiles = (files) => {
+        const next = { ...motionSlotsDraft };
+        if (files.length) next[id] = files;
+        else delete next[id];
+        motionSlotsDraft = next;
+        renderMotionSlots();
+        setDirty(true);
+      };
       const row = document.createElement('div');
       row.className = 'motion-row';
       const label = document.createElement('span');
@@ -328,43 +337,41 @@ function renderMotionSlots() {
       label.textContent = def.label;
       const file = document.createElement('span');
       file.className = 'motion-file';
-      file.textContent = custom ? motionFileName(custom) : fallback || 'chưa có';
-      file.title = custom || '';
+      file.textContent = custom.length
+        ? custom.length === 1
+          ? motionFileName(custom[0])
+          : `${custom.length} file, bốc ngẫu nhiên`
+        : fallback || 'chưa có';
+      file.title = custom.join('\n');
       const pick = document.createElement('button');
       pick.type = 'button';
       pick.className = 'btn-secondary';
-      pick.textContent = 'Chọn file';
+      pick.textContent = custom.length ? 'Thêm file' : 'Chọn file';
+      pick.title = 'Giữ Ctrl để chọn nhiều file một lúc';
       pick.addEventListener('click', async () => {
-        const p = await api.pickVrmaFile();
-        if (!p) return;
-        motionSlotsDraft = { ...motionSlotsDraft, [id]: p };
-        renderMotionSlots();
-        setDirty(true);
+        const picked = await api.pickVrmaFile({ multi: true });
+        const list = [].concat(picked || []).filter(Boolean);
+        if (!list.length) return;
+        setFiles([...custom, ...list.filter((f) => !custom.includes(f))]);
       });
       row.append(label, file, pick);
-      if (custom) {
+      if (custom.length) {
         const clear = document.createElement('button');
         clear.type = 'button';
         clear.className = 'btn-secondary';
-        clear.textContent = 'Bỏ';
-        clear.addEventListener('click', () => {
-          const next = { ...motionSlotsDraft };
-          delete next[id];
-          motionSlotsDraft = next;
-          renderMotionSlots();
-          setDirty(true);
-        });
+        clear.textContent = custom.length > 1 ? 'Bỏ hết' : 'Bỏ';
+        clear.addEventListener('click', () => setFiles([]));
         row.appendChild(clear);
       }
-      if (custom || fallback) {
+      if (custom.length || fallback) {
         const preview = document.createElement('button');
         preview.type = 'button';
         preview.className = 'btn-secondary';
         preview.textContent = 'Xem thử';
-        preview.title = custom ? 'Lưu trước rồi mới xem thử được file vừa chọn' : '';
+        preview.title = custom.length ? 'Lưu trước rồi mới xem thử được file vừa chọn' : '';
         preview.addEventListener('click', async () => {
           // Rà soát 2.3k: cửa sổ nhân vật đọc file đã lưu, nên file vừa chọn phải Lưu trước.
-          if ((motionSlotsDraft[id] || '') !== (motionSlotsSaved[id] || '')) {
+          if (JSON.stringify([].concat(motionSlotsDraft[id] || [])) !== JSON.stringify([].concat(motionSlotsSaved[id] || []))) {
             setStatus($('motion-slot-status'), false, 'Bấm Lưu trước rồi mới xem thử được file vừa chọn.');
             return;
           }
@@ -374,6 +381,26 @@ function renderMotionSlots() {
         row.appendChild(preview);
       }
       box.appendChild(row);
+      // Nhiều file: hiện từng file, bỏ riêng được.
+      if (custom.length > 1) {
+        const chips = document.createElement('div');
+        chips.className = 'motion-chips';
+        for (const f of custom) {
+          const chip = document.createElement('span');
+          chip.className = 'motion-chip';
+          chip.title = f;
+          chip.textContent = motionFileName(f);
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'motion-chip-x';
+          x.textContent = '×';
+          x.title = 'Bỏ file này';
+          x.addEventListener('click', () => setFiles(custom.filter((g) => g !== f)));
+          chip.appendChild(x);
+          chips.appendChild(chip);
+        }
+        box.appendChild(chips);
+      }
     }
   }
 }
