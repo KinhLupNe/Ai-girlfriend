@@ -475,6 +475,7 @@ Nhận giọng: ❌ bỏ. Nói chuyện với người thân: xem 2.2L ở trên
 **Mã chặng:** dùng số chặng của anh (2.1b, 2.2H…). Tính năng mới thì đặt mã kế tiếp trong chặng phù hợp. Việc nhỏ bên trong thì ghi Task 1, 2…
 
 ## Nhật ký thay đổi kế hoạch
+- 2026-12-19: sửa **đầu ngoẹo dần** khi để app lâu. File đứng chờ `idle_loop.vrma` không điều khiển xương đầu, nên đầu kẹt ở góc cuối động tác trước, và three.js trả đầu về "tư thế gốc" ghi lúc động tác bắt đầu (lẫn cả góc liếc), lâu dần cộng dồn (thử lại: 5 động tác lệch ~96°). Thêm rãnh giữ đầu thẳng cho dáng đứng chờ, bỏ góc liếc khỏi đầu trước khi bắt đầu hoạt họa. Đo trên Miku: động tác quay đầu tới 48°, xong về 0°.
 - 2026-12-19: thẻ Động tác cho **chọn nhiều file một lúc cho mỗi ô** (giữ Ctrl). Mỗi ô lưu danh sách, Lym bốc ngẫu nhiên và tránh lặp file vừa dùng; bỏ được từng file; cấu hình cũ một file vẫn đọc được.
 - 2026-12-19: đổi tên xong toàn bộ: repo GitHub thành `KinhLupNe/Yuiism` (anh đổi), thư mục trên máy `D:\My gf\lym-companion` → `D:\My gf\yuiism`, worktree 2.2N `lym-tu-nhien` → `yuiism-tu-nhien` (đã sửa liên kết git), đường dẫn trong tài liệu và ghi nhớ.
 - 2026-12-18: anh chốt **đổi tên dự án thành Yuiism**, lấy cảm hứng từ Yui (Sword Art Online): hành trình biến một cô gái ảo thành hiện thực. Đổi tên trong `package.json`, tiêu đề cửa sổ, extension Opera, header gửi OpenRouter, báo cáo chẩn đoán, README. Giữ thư mục dữ liệu Electron cũ (`lym-companion` trong AppData) để không mất cài đặt. Nhân vật mặc định vẫn là Lym.

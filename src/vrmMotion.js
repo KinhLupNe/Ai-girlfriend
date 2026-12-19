@@ -267,3 +267,15 @@ export function reanchorPositionValues(values, rest) {
   }
   return out;
 }
+
+// 19/12: file đứng chờ (idle_loop.vrma) không có rãnh xoay đầu. Không có hoạt họa nào giữ đầu
+// thì đầu kẹt ở góc cuối động tác trước, và three.js trả đầu về "tư thế gốc" ghi lúc động tác
+// bắt đầu (có cả góc liếc), lâu dần đầu ngoẹo. Thêm rãnh đứng yên ở tư thế thẳng (chuẩn hoá:
+// quaternion đơn vị) cho xương nào file chưa điều khiển.
+export function restHoldTracks(trackNames, nodeNames, duration) {
+  const have = new Set(trackNames || []);
+  const end = Number(duration) > 0 ? Number(duration) : 1;
+  return (nodeNames || [])
+    .filter((n) => n && !have.has(`${n}.quaternion`))
+    .map((n) => ({ name: `${n}.quaternion`, times: [0, end], values: [0, 0, 0, 1, 0, 0, 0, 1] }));
+}

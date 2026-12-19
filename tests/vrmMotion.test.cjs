@@ -223,3 +223,49 @@ test('dáng lắng nghe: anh đang nói thì Lym nhìn anh, đầu hơi nghiêng
   const half = m.listenOffset(0.5);
   assert.ok(half.z < full.z && half.z > 0);
 });
+
+test('dáng đứng chờ giữ đầu thẳng: thêm rãnh xoay đứng yên cho xương mà file không điều khiển', async () => {
+  const m = await load();
+  const out = m.restHoldTracks(['Neck.quaternion', 'Hips.position'], ['Neck', 'Head'], 2.5);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].name, 'Head.quaternion');
+  assert.deepEqual(out[0].times, [0, 2.5]);
+  assert.deepEqual(out[0].values, [0, 0, 0, 1, 0, 0, 0, 1]);
+  assert.deepEqual(m.restHoldTracks(['Head.quaternion', 'Neck.quaternion'], ['Neck', 'Head'], 2), []);
+  assert.deepEqual(m.restHoldTracks([], [null, 'Head'], 0)[0].times, [0, 1]);
+});
+
+test('đầu không ngoẹo dần: nhiều động tác liên tiếp xong thì đầu về thẳng (three.js thật)', async () => {
+  const THREE = await import('three');
+  const m = await load();
+  const root = new THREE.Object3D();
+  const head = new THREE.Object3D();
+  head.name = 'Head';
+  root.add(head);
+  const mixer = new THREE.AnimationMixer(root);
+  const turned = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0.5, 0.2));
+  const motion = new THREE.AnimationClip('m', 1, [
+    new THREE.QuaternionKeyframeTrack('Head.quaternion', [0, 1], [0, 0, 0, 1, ...turned.toArray()])
+  ]);
+  // File đứng chờ không có rãnh đầu; thêm rãnh giữ đầu thẳng như vrmStage làm.
+  const extra = m.restHoldTracks([], ['Head'], 2).map((t) => new THREE.QuaternionKeyframeTrack(t.name, t.times, t.values));
+  const idle = mixer.clipAction(new THREE.AnimationClip('idle', 2, extra));
+  idle.setLoop(THREE.LoopRepeat, Infinity).play();
+  for (let k = 0; k < 5; k++) {
+    // Đầu đang liếc lúc bắt đầu động tác (lớp cử chỉ đầu cộng sau hoạt họa).
+    head.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, 0.15)));
+    const a = mixer.clipAction(motion);
+    a.reset().setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.crossFadeFrom(idle, 0.3, false);
+    a.play();
+    for (let i = 0; i < 40; i++) mixer.update(1 / 30);
+    idle.enabled = true;
+    idle.reset().play();
+    a.crossFadeTo(idle, 0.3, false);
+    for (let i = 0; i < 30; i++) mixer.update(1 / 30);
+    a.stop();
+    mixer.update(1 / 30);
+  }
+  assert.ok(head.quaternion.angleTo(new THREE.Quaternion()) < 1e-3, `đầu lệch ${head.quaternion.angleTo(new THREE.Quaternion())} rad`);
+});

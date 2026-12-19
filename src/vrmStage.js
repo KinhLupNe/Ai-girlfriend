@@ -24,6 +24,7 @@ import {
   nextSaccade,
   normalizeGesture,
   reanchorPositionValues,
+  restHoldTracks,
   scaleBaseline,
   stepLook,
   stepMicroMotion,
@@ -295,6 +296,7 @@ export class VrmStage {
     };
     this._activeFinishHandler = onFinish;
     mixer.addEventListener('finished', onFinish);
+    this._clearHeadLayer();
     action.play();
     return clip.duration * repeat;
   }
@@ -363,10 +365,17 @@ export class VrmStage {
     const clip = createVRMAnimationClip(this.idleVrmAnimation, vrm);
     // Neo hông của clip vào hông model, tránh nhân vật bị nhấc lên hay lún xuống (như AIRI).
     this._reanchorHips(clip, vrm);
+    // 19/12: file đứng chờ không điều khiển xương đầu; thêm rãnh giữ đầu thẳng để đầu không kẹt
+    // ở góc cuối động tác trước rồi ngoẹo dần.
+    const nodeNames = ['neck', 'head'].map((b) => vrm.humanoid?.getNormalizedBoneNode(b)?.name);
+    for (const t of restHoldTracks(clip.tracks.map((k) => k.name), nodeNames, clip.duration)) {
+      clip.tracks.push(new THREE.QuaternionKeyframeTrack(t.name, t.times, t.values));
+    }
     const action = this.mixer.clipAction(clip);
     action.setLoop(THREE.LoopRepeat, Infinity);
     action.reset();
     if (fadeSeconds > 0) action.fadeIn(fadeSeconds);
+    this._clearHeadLayer();
     action.play();
     this.idleAction = action;
     return true;
@@ -479,6 +488,7 @@ export class VrmStage {
     this.onMotionEnd?.();
     if (this.idleAction) {
       this.idleAction.enabled = true;
+      this._clearHeadLayer();
       this.idleAction.reset().play();
       action.crossFadeTo(this.idleAction, fadeSeconds, false);
       this._stopLater(action, mixer, fadeSeconds);
@@ -548,6 +558,16 @@ export class VrmStage {
     this.playGesture(kind, 2.5);
     this.setEmotion(kind === 'sassy_shake' ? 'tsundere' : kind === 'tilt' ? 'shy' : 'happy', 3);
     return kind;
+  }
+
+  // Bỏ phần liếc, nghiêng, cử động nhẹ khỏi đầu và cổ trước khi bắt đầu một hoạt họa: three.js
+  // ghi tư thế lúc đó làm tư thế gốc, để lẫn góc liếc vào thì đầu lệch dần (19/12).
+  _clearHeadLayer() {
+    if (!this._headBase || !this.currentVrm?.humanoid) return;
+    ['neck', 'head'].forEach((b, i) => {
+      const node = this.currentVrm.humanoid.getNormalizedBoneNode(b);
+      if (node) node.quaternion.copy(this._headBase[i]);
+    });
   }
 
   // Chồng một góc xoay nhỏ lên xương sau khi hoạt họa đã đặt tư thế (không ghi đè).
