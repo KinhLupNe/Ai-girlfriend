@@ -482,7 +482,7 @@ export function layoutTree(doc) {
     outside,
     unlinked,
     warnings: [...warnings],
-    width: maxX + L.marginX / 2,
+    width: maxX + 100, // room for the "+ Em" button on the right
     height: L.marginY * 2 + (gens.length - 1) * L.rowH + L.boxH
   };
 }

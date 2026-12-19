@@ -44,7 +44,11 @@ function clip(text, max) {
 function personName(doc, id) {
   if (id === 'owner') return 'anh';
   const p = (doc.people || []).find((x) => x.id === id);
-  return String(p?.displayName || p?.realName || '').trim() || 'người chưa đặt tên';
+  const name = String(p?.displayName || p?.realName || '').trim();
+  if (name) return name;
+  // An unnamed box is called by its role: "dì", "bác gái".
+  const role = p?.relationToOwner && p.relationToOwner.key !== 'acquaintance' ? p.relationToOwner.vi : '';
+  return role ? `${role} (chưa đặt tên)` : 'người chưa đặt tên';
 }
 
 export function mountFamilyTree(opts) {
@@ -79,7 +83,10 @@ export function mountFamilyTree(opts) {
     }).observe(svg);
   }
 
+  // In the settings page a plain wheel scrolls the page; Ctrl + wheel (or any
+  // wheel once the tree fills the window) zooms.
   svg.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !wrap.classList.contains('ft-full')) return;
     e.preventDefault();
     const r = svg.getBoundingClientRect();
     const px = e.clientX - r.left;
