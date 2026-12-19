@@ -499,6 +499,7 @@ cd "D:\My gf\yuiism"; npm run eval:goodbye
   - Ô người đã mất thì nhạt màu, có chữ "đã mất". Bạn bè hiện ở dải **"Bạn bè, đồng nghiệp"** dưới cây. Người chưa nối hiện ở dải **"Chưa nối vào cây"**; bấm vào là mở thẻ.
   - Ô nào đã đủ bố mẹ thì không còn nút + Bố, + Mẹ; đã có vợ/chồng thì không còn nút + Vợ/Chồng.
 - **Người chưa đặt tên trong khung chat:** sau bước 2, mở khung chat → nút 👪 chọn người. **Đúng khi:** trong danh sách có nút "dì (chưa đặt tên)". Bấm nút đó thì nhãn ghi "Đang nói với: dì · chuyện riêng đang khoá", và Lym xưng cháu, gọi dì. Bấm "Chỉ còn anh" để về. **Sai khi:** nút ghi "Người thân", hoặc nhãn ghi "khách".
+- **Chồng của mẹ là bố:** khi chưa có bố trong cây, bấm ô mẹ anh → **+ Vợ/Chồng**. **Đúng khi:** có ô đánh dấu "Cũng là bố của anh… (bỏ dấu nếu là bố dượng)", đã bật sẵn; xem trước ghi "bố của anh". Bỏ dấu thì xem trước ghi "chồng của mẹ của anh". Nếu lỡ thêm mà không đánh dấu thì bấm ô Anh → **+ Bố** → ở "Hoặc chọn người đã có" chọn người đó (dòng ghi "đang là chồng của mẹ của anh") → Thêm: ông thành "bố của anh", số người không tăng.
 - **Nối người đã có:** thêm một người bằng ô "Tên gọi người mới" ở dưới (ví dụ "chị Mai"). Người này hiện ở dải "Chưa nối vào cây". Bấm ô Anh → **+ Anh/Chị** → ở ô **"Hoặc chọn người đã có"** chọn chị Mai → Thêm. **Đúng khi:** chị Mai vào cây bên trái anh, ghi "chị", số người trong danh sách không tăng.
 - **Sai khi:**
   - con của dì ra "chị họ";

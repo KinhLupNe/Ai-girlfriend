@@ -11,9 +11,11 @@ import {
   genderForKind,
   genderOf,
   layoutTree,
+  linkCandidates,
   nodeLines,
   relativeEdges,
   relativeMenu,
+  soleParentChildren,
   spouseOf
 } from './familyTree.js';
 
@@ -385,11 +387,26 @@ export function mountFamilyTree(opts) {
       body.appendChild(wrapCo);
     }
 
-    // Someone already listed but not in the tree yet: link instead of a duplicate.
-    // Not someone of the wrong gender for "+ Bố" / "+ Mẹ".
-    const need = genderForKind(kind);
-    const loose = [...(lay?.unlinked || []), ...(lay?.outside || [])]
-      .filter((id) => !need || !genderOf(doc, id) || genderOf(doc, id) === need);
+    // "+ Chồng" of mẹ: usually also bố of her children who have no father
+    // listed. Ticked by default; untick for a bố dượng.
+    let adopt = null;
+    let adoptText = null;
+    const kids = kind === 'spouse' ? soleParentChildren(doc, anchor) : [];
+    if (kids.length) {
+      const wrapAd = htmlEl('label', 'checkbox-field');
+      adopt = document.createElement('input');
+      adopt.type = 'checkbox';
+      adopt.checked = true;
+      adoptText = htmlEl('span');
+      wrapAd.append(adopt, adoptText);
+      body.appendChild(wrapAd);
+    }
+    const kidsText = kids.map((c) => personName(doc, c)).join(', ');
+
+    // Someone already listed: link instead of a duplicate. People not in the
+    // tree first, then those already in it (e.g. mẹ's husband as bố).
+    const loose = linkCandidates(doc, anchor, kind, { firstIds: [...(lay?.unlinked || []), ...(lay?.outside || [])] });
+    const inTree = new Set((lay?.nodes || []).map((n) => n.id));
     let existingSel = null;
     if (loose.length) {
       existingSel = document.createElement('select');
@@ -400,7 +417,9 @@ export function mountFamilyTree(opts) {
       for (const id of loose) {
         const o = document.createElement('option');
         o.value = id;
-        o.textContent = personName(doc, id);
+        const p = (doc.people || []).find((x) => x.id === id);
+        const role = p?.relationToOwner && p.relationToOwner.key !== 'acquaintance' ? p.relationToOwner.vi : '';
+        o.textContent = inTree.has(id) && role ? `${personName(doc, id)} · đang là ${role} của anh` : personName(doc, id);
         existingSel.appendChild(o);
       }
       const exField = htmlEl('label', 'field');
@@ -413,7 +432,10 @@ export function mountFamilyTree(opts) {
     const status = htmlEl('span', 'status-text');
 
     const input = () => {
-      const edges = relativeEdges(doc, anchor, kind, { coParent: coParent ? coParent.checked : true });
+      const edges = relativeEdges(doc, anchor, kind, {
+        coParent: coParent ? coParent.checked : true,
+        adoptChildren: adopt ? adopt.checked : false
+      });
       if (existingSel && existingSel.value) return { personId: existingSel.value, edges };
       return { person: { displayName: nameInput.value.trim(), gender: genderSel.value }, edges };
     };
@@ -424,6 +446,11 @@ export function mountFamilyTree(opts) {
       const linking = Boolean(existingSel && existingSel.value);
       nameInput.disabled = linking;
       genderSel.disabled = linking || Boolean(genderForKind(kind));
+      if (adoptText) {
+        const g = linking ? genderOf(doc, existingSel.value) : genderSel.value;
+        const word = g === 'm' ? 'bố' : g === 'f' ? 'mẹ' : 'bố/mẹ';
+        adoptText.textContent = `Cũng là ${word} của ${kidsText} (bỏ dấu nếu là ${g === 'f' ? 'mẹ kế' : g === 'm' ? 'bố dượng' : 'bố dượng, mẹ kế'})`;
+      }
       if (!api.previewPeopleRelative) return;
       let res = null;
       try {
@@ -441,7 +468,7 @@ export function mountFamilyTree(opts) {
       const rel = res.relationToOwner && res.relationToOwner.key !== 'acquaintance' ? `${res.relationToOwner.vi} của anh` : 'Lym chưa suy ra được quan hệ với anh';
       preview.textContent = `Lym sẽ hiểu là: ${rel} · Lym gọi: ${res.address?.other || '?'}`;
     };
-    for (const el of [nameInput, genderSel, coParent, existingSel]) {
+    for (const el of [nameInput, genderSel, coParent, adopt, existingSel]) {
       el?.addEventListener('input', updatePreview);
       el?.addEventListener('change', updatePreview);
     }

@@ -50,6 +50,31 @@ export function spouseOf(doc, id) {
   return s.length === 1 ? s[0] : null;
 }
 
+// Children of `id` whose only (biological) parent listed is `id`: a new spouse
+// of `id` may be their other parent ("+ Chồng" of mẹ is usually bố).
+export function soleParentChildren(doc, id) {
+  return confirmed(doc)
+    .filter((e) => e.type === 'parent_of' && e.from === id && isBio(e))
+    .map((e) => e.to)
+    .filter((c, i, all) => all.indexOf(c) === i && bioParentsOf(doc, c).length === 1);
+}
+
+// People that may be linked as "<kind> of id" instead of adding someone new:
+// first the ones not in the tree yet (opts.firstIds), then everyone else.
+// Never id itself, its own parents, children, siblings or spouse, nor the wrong gender for
+// bố / mẹ.
+export function linkCandidates(doc, id, kind, opts = {}) {
+  const people = (Array.isArray(doc?.people) ? doc.people : []).filter((p) => p && p.id);
+  const near = new Set([id, 'owner', ...bioParentsOf(doc, id), ...spousesOf(doc, id),
+    ...confirmed(doc).filter((e) => e.type === 'parent_of' && e.from === id).map((e) => e.to),
+    ...confirmed(doc).filter((e) => e.type === 'sibling_of' && (e.from === id || e.to === id)).map((e) => (e.from === id ? e.to : e.from))]);
+  const need = genderForKind(kind);
+  const ok = (p) => !near.has(p.id) && (!need || !p.gender || p.gender === need);
+  const first = Array.isArray(opts.firstIds) ? opts.firstIds : [];
+  const order = (p) => (first.includes(p.id) ? first.indexOf(p.id) : first.length + people.indexOf(p));
+  return people.filter(ok).sort((a, b) => order(a) - order(b)).map((p) => p.id);
+}
+
 export function genderForKind(kind) {
   if (kind === 'father') return 'm';
   if (kind === 'mother') return 'f';
@@ -94,8 +119,14 @@ export function relativeEdges(doc, id, kind, opts = {}) {
       for (const p of parents) edges.push({ from: p, to: 'NEW', type: 'parent_of', kind: 'bio' });
       return edges;
     }
-    case 'spouse':
-      return [{ from: 'NEW', to: id, type: 'spouse_of' }];
+    case 'spouse': {
+      // opts.adoptChildren: also the other parent of id's children who have only id.
+      const edges = [{ from: 'NEW', to: id, type: 'spouse_of' }];
+      if (opts.adoptChildren) {
+        for (const c of soleParentChildren(doc, id)) edges.push({ from: 'NEW', to: c, type: 'parent_of', kind: 'bio' });
+      }
+      return edges;
+    }
     case 'child': {
       const edges = [{ from: id, to: 'NEW', type: 'parent_of', kind: 'bio' }];
       const sp = spouseOf(doc, id);

@@ -360,3 +360,56 @@ test('layout: a generation conflict is reported once, by name (review M5)', asyn
   assert.ok(w[0].includes('cô Ba') && w[0].includes('anh'), w[0]);
   assert.ok(!w[0].includes('p_a'));
 });
+
+// ---- spouse also parent of the children; link someone already in the tree ----
+
+test('edges: + Vợ/Chồng of mẹ also makes him bố when ticked (default)', async () => {
+  const { soleParentChildren } = await tree();
+  const doc = baseDoc();
+  await add(doc, 'owner', 'mother', { id: 'p_me', gender: 'f' });
+  assert.deepEqual(soleParentChildren(doc, 'p_me'), ['owner']);
+  await add(doc, 'p_me', 'spouse', { id: 'p_bo', gender: 'm' }, { adoptChildren: true });
+  assert.equal(relVi(doc, 'p_bo'), 'bố');
+  assert.deepEqual(soleParentChildren(doc, 'p_me'), []);
+});
+
+test('edges: unticked, the husband stays "chồng của mẹ" (bố dượng)', async () => {
+  const doc = baseDoc();
+  await add(doc, 'owner', 'mother', { id: 'p_me', gender: 'f' });
+  await add(doc, 'p_me', 'spouse', { id: 'p_x', gender: 'm' }, { adoptChildren: false });
+  assert.notEqual(relVi(doc, 'p_x'), 'bố');
+  assert.equal(doc.relations.filter((e) => e.type === 'parent_of' && e.from === 'p_x').length, 0);
+});
+
+test('edges: a child who already has two parents is not taken', async () => {
+  const { relativeEdges, soleParentChildren } = await tree();
+  const doc = baseDoc();
+  await add(doc, 'owner', 'father', { id: 'p_bo', gender: 'm' });
+  await add(doc, 'owner', 'mother', { id: 'p_me', gender: 'f' });
+  doc.relations = doc.relations.filter((e) => e.type !== 'spouse_of'); // divorced, say
+  assert.deepEqual(soleParentChildren(doc, 'p_me'), []);
+  const edges = relativeEdges(doc, 'p_me', 'spouse', { adoptChildren: true });
+  assert.deepEqual(edges.map((e) => e.type), ['spouse_of']);
+});
+
+test('linkCandidates: people already in the tree can be picked, wrong gender and the box itself cannot', async () => {
+  const { linkCandidates } = await tree();
+  const doc = baseDoc();
+  await add(doc, 'owner', 'mother', { id: 'p_me', displayName: 'mẹ anh', gender: 'f' });
+  await add(doc, 'p_me', 'spouse', { id: 'p_x', displayName: 'chú Tư', gender: 'm' }, { adoptChildren: false });
+  doc.people.push({ id: 'p_free', displayName: 'Nam', gender: 'm' });
+  // free people first, then the rest of the tree; never the mother (wrong gender), never owner
+  assert.deepEqual(linkCandidates(doc, 'owner', 'father', { firstIds: ['p_free'] }), ['p_free', 'p_x']);
+  assert.deepEqual(linkCandidates(doc, 'owner', 'mother', { firstIds: ['p_free'] }), []);
+  // not the box itself, not someone already its parent
+  assert.ok(!linkCandidates(doc, 'p_me', 'older').includes('p_me'));
+  assert.ok(!linkCandidates(doc, 'owner', 'younger').includes('p_me'));
+  // not a sibling or the spouse of the box either
+  await add(doc, 'owner', 'older', { id: 'p_anh', gender: 'm' });
+  assert.ok(!linkCandidates(doc, 'owner', 'father').includes('p_anh'));
+  assert.ok(!linkCandidates(doc, 'p_me', 'child').includes('p_x'));
+  // picking him as father makes him bố
+  const { relativeEdges } = await tree();
+  for (const e of relativeEdges(doc, 'owner', 'father')) doc.relations.push(confirmed({ ...e, from: e.from === 'NEW' ? 'p_x' : e.from, to: e.to === 'NEW' ? 'p_x' : e.to }));
+  assert.equal(relVi(doc, 'p_x'), 'bố');
+});
