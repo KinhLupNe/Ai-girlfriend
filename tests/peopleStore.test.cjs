@@ -388,7 +388,7 @@ test('previewRelative names a cousin through an unnamed aunt and writes nothing'
   assert.equal(pv.address.other, 'em');
   assert.equal(fs.readFileSync(file, 'utf-8'), before);
   // the aunt herself is "dì"
-  assert.equal(store.previewRelative({ personId: di.id, edges: [] }).address.other, 'dì');
+  assert.equal(store.load().people.find((p) => p.id === di.id).address.other, 'dì');
 });
 
 test('previewRelative reports a refused edge', () => {
@@ -398,4 +398,14 @@ test('previewRelative reports a refused edge', () => {
   const pv = store.previewRelative({ personId: m.id, edges: [{ from: 'owner', to: m.id, type: 'parent_of' }] });
   assert.equal(pv.ok, false);
   assert.equal(pv.reason, 'ancestor_cycle');
+});
+
+test('addRelative refuses edges that never touch the person (review M1)', () => {
+  const { store } = setup();
+  assert.equal(store.addRelative({ person: { displayName: 'x' }, edges: [] }).reason, 'bad_input');
+  const m = store.upsertPerson({ displayName: 'mẹ anh', gender: 'f' });
+  const r = store.addRelative({ person: { displayName: 'y' }, edges: [{ from: m.id, to: 'owner', type: 'parent_of' }] });
+  assert.equal(r.reason, 'bad_input');
+  assert.equal(store.load().people.length, 1);
+  assert.equal(store.load().relations.length, 0);
 });

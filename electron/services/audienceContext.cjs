@@ -85,9 +85,21 @@ function closenessOf(listener, frame) {
 }
 
 // "mẹ anh" (what he calls her) → "mẹ anh Minh", so it reads right to anyone.
+// A bare pronoun is not a name ("Anh là bạn của anh Minh").
+const BARE_PRONOUNS = new Set(['anh', 'chị', 'em', 'bạn', 'cô', 'cậu']);
+
+// 2.3l: a relative added to the family tree without a name (the "dì" box) is
+// called by real name, else by Lym's word for them when it is a kin word.
+function shownName(listener, address) {
+  const display = str(listener?.displayName) || str(listener?.realName);
+  if (display) return display;
+  const other = str(address?.other);
+  return other && !BARE_PRONOUNS.has(other.toLowerCase()) ? other : '';
+}
+
 function listenerName(listener, address, ownerName) {
   if (!listener?.id) return 'khách';
-  const display = str(listener.displayName);
+  const display = shownName(listener, address);
   // No name: a neutral word, never the bare pronoun ("Anh là bạn của anh Minh").
   if (!display) return 'khách';
   const name = str(ownerName);
@@ -97,9 +109,10 @@ function listenerName(listener, address, ownerName) {
 // History label of a guest: "[Bác – mẹ anh Minh]", stranger "[Khách]".
 function guestLabel(listener, address, ownerName) {
   if (!listener?.id) return 'Khách';
-  const display = str(listener.displayName);
+  const display = shownName(listener, address);
   if (!display) return 'Khách';
   const full = listenerName(listener, address, ownerName);
+  if (full.toLowerCase() === str(address.other).toLowerCase()) return cap(full);
   // "anh Hùng" already starts with how Lym addresses him: no "Anh – anh Hùng".
   if (full.toLowerCase().startsWith(`${address.other.toLowerCase()} `)) return cap(full);
   return `${cap(address.other)} – ${full}`;

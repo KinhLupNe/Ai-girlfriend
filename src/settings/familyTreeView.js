@@ -58,6 +58,7 @@ export function mountFamilyTree(opts) {
   let selected = null;
   let view = { k: 1, tx: 0, ty: 0 };
   let fitted = false;
+  let lastCount = 0;
   let drawerState = null; // { mode: 'person', id } | { mode: 'add', anchor, kind }
 
   const stage = svgEl('g', { class: 'ft-stage' });
@@ -70,8 +71,8 @@ export function mountFamilyTree(opts) {
     if (!lay) return;
     const r = svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const k = Math.min(1, (r.width - 20) / lay.width, (r.height - 20) / lay.height);
-    view = { k, tx: (r.width - lay.width * k) / 2, ty: Math.max(10, (r.height - lay.height * k) / 2) };
+    const k = Math.max(0.2, Math.min(1, (r.width - 20) / lay.width, (r.height - 20) / lay.height));
+    view = { k, tx: Math.max(10, (r.width - lay.width * k) / 2), ty: Math.max(10, (r.height - lay.height * k) / 2) };
     applyView();
     fitted = true;
   }
@@ -100,7 +101,7 @@ export function mountFamilyTree(opts) {
 
   let drag = null;
   svg.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.ft-node, .ft-pill')) return;
+    if (e.button !== 0 || e.target.closest('.ft-node, .ft-pill')) return;
     drag = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, moved: false };
     svg.setPointerCapture(e.pointerId);
   });
@@ -113,6 +114,11 @@ export function mountFamilyTree(opts) {
     view.ty = drag.ty + dy;
     applyView();
   });
+  const endDrag = () => {
+    drag = null;
+  };
+  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('lostpointercapture', endDrag);
   svg.addEventListener('pointerup', () => {
     if (drag && !drag.moved && selected) {
       selected = null;
@@ -195,7 +201,7 @@ export function mountFamilyTree(opts) {
   function drawNode(g, n) {
     const p = n.id === 'owner' ? 'owner' : (doc.people || []).find((x) => x.id === n.id);
     const lines = nodeLines(doc, p);
-    const box = svgEl('g', { class: `ft-node${lines.owner ? ' ft-owner' : ''}${lines.deceased ? ' ft-deceased' : ''}${selected === n.id ? ' ft-selected' : ''}`, transform: `translate(${n.x} ${n.y})`, tabindex: 0 });
+    const box = svgEl('g', { class: `ft-node${lines.owner ? ' ft-owner' : ''}${lines.deceased ? ' ft-deceased' : ''}${selected === n.id ? ' ft-selected' : ''}`, transform: `translate(${n.x} ${n.y})`, tabindex: 0, 'data-id': n.id });
     const stroke = lines.owner ? '#a855f7' : STROKE[genderOf(doc, n.id)];
     const rect = svgEl('rect', { width: n.w, height: n.h, rx: 10, stroke, class: 'ft-box' });
     if (lines.unnamed) rect.setAttribute('stroke-dasharray', '5 4');
@@ -211,6 +217,9 @@ export function mountFamilyTree(opts) {
     });
     box.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      // The two clicks before it toggled the box on and off: keep it selected.
+      selected = n.id;
+      draw();
       editNode(n.id);
     });
     box.addEventListener('keydown', (e) => {
@@ -255,6 +264,8 @@ export function mountFamilyTree(opts) {
   }
 
   function draw() {
+    // Redrawing replaces the boxes: give keyboard focus back to the same person.
+    const focusId = document.activeElement?.closest?.('.ft-node')?.getAttribute('data-id') || null;
     stage.textContent = '';
     if (!lay) return;
     const labels = svgEl('g', { class: 'ft-gens' });
@@ -269,6 +280,7 @@ export function mountFamilyTree(opts) {
     const menu = svgEl('g');
     drawMenu(menu);
     stage.appendChild(menu);
+    if (focusId) [...nodes.children].find((el) => el.getAttribute('data-id') === focusId)?.focus();
   }
 
   function drawStrips() {
@@ -374,7 +386,10 @@ export function mountFamilyTree(opts) {
     }
 
     // Someone already listed but not in the tree yet: link instead of a duplicate.
-    const loose = [...(lay?.unlinked || []), ...(lay?.outside || [])];
+    // Not someone of the wrong gender for "+ Bố" / "+ Mẹ".
+    const need = genderForKind(kind);
+    const loose = [...(lay?.unlinked || []), ...(lay?.outside || [])]
+      .filter((id) => !need || !genderOf(doc, id) || genderOf(doc, id) === need);
     let existingSel = null;
     if (loose.length) {
       existingSel = document.createElement('select');
@@ -469,6 +484,8 @@ export function mountFamilyTree(opts) {
   }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    // Only for keys pressed in the tree (or with nothing focused) or while it fills the window.
+    if (!wrap.contains(e.target) && e.target !== document.body && !wrap.classList.contains('ft-full')) return;
     if (!drawer.hidden) closeDrawer();
     else if (wrap.classList.contains('ft-full')) setFull(false);
   });
@@ -479,7 +496,9 @@ export function mountFamilyTree(opts) {
     if (selected && !lay.nodes.some((n) => n.id === selected)) selected = null;
     draw();
     drawStrips();
-    if (!fitted) requestAnimationFrame(fit);
+    // Fit on first show and whenever someone is added or removed.
+    if (!fitted || lay.nodes.length !== lastCount) requestAnimationFrame(fit);
+    lastCount = lay.nodes.length;
     // Keep the drawer in step with the saved data.
     if (drawerState?.mode === 'person') {
       if ((doc.people || []).some((p) => p.id === drawerState.id)) openPerson(drawerState.id);
@@ -491,7 +510,6 @@ export function mountFamilyTree(opts) {
     render,
     openPerson,
     fit,
-    toggleFull: () => setFull(!wrap.classList.contains('ft-full')),
-    isBusy: () => drawerState?.mode === 'add'
+    toggleFull: () => setFull(!wrap.classList.contains('ft-full'))
   };
 }

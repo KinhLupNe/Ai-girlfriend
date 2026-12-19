@@ -333,3 +333,30 @@ test('nodeLines: person, unnamed, deceased, owner', async () => {
   const doc2 = { ...doc, relations: [confirmed({ from: 'p_l', to: 'owner', type: 'other', label: 'cô' })] };
   assert.equal(nodeLines(doc2, lab).role, 'cô');
 });
+
+test('layout: nội stays left even when only the mother has parents listed (review I1)', async () => {
+  const { layoutTree } = await tree();
+  const doc = baseDoc();
+  await add(doc, 'owner', 'mother', { id: 'p_me', gender: 'f' });
+  await add(doc, 'owner', 'father', { id: 'p_bo', gender: 'm' });
+  await add(doc, 'p_me', 'younger', { id: 'p_di', gender: 'f' });
+  await add(doc, 'p_bo', 'older', { id: 'p_bac', gender: 'm' });
+  await add(doc, 'p_me', 'father', { id: 'p_ongngoai', gender: 'm' });
+  const n = byId(layoutTree(doc));
+  const row = ['p_me', 'p_di', 'p_bac', 'p_bo'].sort((a, b) => n[a].x - n[b].x);
+  assert.deepEqual(row, ['p_bac', 'p_bo', 'p_me', 'p_di']);
+});
+
+test('layout: a generation conflict is reported once, by name (review M5)', async () => {
+  const { layoutTree } = await tree();
+  const doc = baseDoc();
+  doc.people.push({ id: 'p_a', displayName: 'cô Ba', gender: 'f' });
+  doc.relations.push(
+    confirmed({ from: 'p_a', to: 'owner', type: 'parent_of' }),
+    confirmed({ from: 'p_a', to: 'owner', type: 'sibling_of' })
+  );
+  const w = layoutTree(doc).warnings;
+  assert.equal(w.length, 1);
+  assert.ok(w[0].includes('cô Ba') && w[0].includes('anh'), w[0]);
+  assert.ok(!w[0].includes('p_a'));
+});

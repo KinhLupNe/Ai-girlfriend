@@ -388,6 +388,10 @@ function createPeopleStore({ dataDir, now = Date.now } = {}) {
     } else return { ok: false, reason: 'bad_input' };
     const edges = Array.isArray(input.edges) ? input.edges : [];
     const swap = (id) => (id === 'NEW' ? person.id : id);
+    // Every edge set must hang the person somewhere (no orphan from a stale form).
+    if (!edges.some((e) => e && typeof e === 'object' && (swap(e.from) === person.id || swap(e.to) === person.id))) {
+      return { ok: false, reason: 'bad_input' };
+    }
     for (const e of edges) {
       if (!e || typeof e !== 'object') return { ok: false, reason: 'bad_input' };
       const res = applyEdge(doc, { ...e, from: swap(e.from), to: swap(e.to), source: 'owner_set', confidence: 'confirmed' });

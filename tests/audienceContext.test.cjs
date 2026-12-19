@@ -339,7 +339,9 @@ test('younger: khoá ghi "chị" là Lym, không dùng "em" hai nghĩa', () => {
 test('người nghe không có tên gọi: dùng "khách", không dùng đại từ trần', () => {
   const inputs = makeInputs('p_hung');
   const people = makePeople();
-  people.people.find((p) => p.id === 'p_hung').displayName = '';
+  const hung = people.people.find((p) => p.id === 'p_hung');
+  hung.displayName = '';
+  hung.realName = ''; // 2.3l: a real name would now be used
   const view = buildAudienceView({ audience: { mode: 'guest', personId: 'p_hung', present: ['owner', 'p_hung'], segmentStartTs: SEG }, people, ...inputs });
   const ctx = assembleAudienceContext({ cfg: inputs.cfg, view, nowInfo, ownerName: 'Minh' });
   const sys = ctx.systemInstruction;
@@ -349,4 +351,17 @@ test('người nghe không có tên gọi: dùng "khách", không dùng đại t
   assert.ok(ctx.personaCard.includes('Đang nói với khách:'));
   const row = ctx.historyMessages.find((m) => m.content.includes('OK_HIST1'));
   assert.ok(row.content.startsWith('[Khách]: '), row.content);
+});
+
+// 2.3l: an unnamed relative is named by real name, else by Lym's word for them.
+test('speakerLabel: người chưa đặt tên dùng tên thật hoặc vai, không gọi trống (2.3l)', () => {
+  const { speakerLabel } = require('../electron/services/audienceContext.cjs');
+  const row = { speaker: 'p_di' };
+  const di = { id: 'p_di', displayName: '', realName: '', frame: 'elder', address: { self: 'cháu', other: 'dì' } };
+  assert.equal(speakerLabel(row, { view: { listener: di }, ownerName: 'Minh' }), 'Dì');
+  const hoa = { ...di, realName: 'Hoa' };
+  assert.equal(speakerLabel(row, { view: { listener: hoa }, ownerName: 'Minh' }), 'Dì – Hoa');
+  // a bare pronoun is not a name: still "Khách"
+  const em = { id: 'p_di', displayName: '', realName: '', frame: 'younger', address: { self: 'chị', other: 'em' } };
+  assert.equal(speakerLabel(row, { view: { listener: em }, ownerName: 'Minh' }), 'Khách');
 });

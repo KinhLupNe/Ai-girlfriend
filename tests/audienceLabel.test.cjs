@@ -50,3 +50,15 @@ test('audienceLabelText: id lạ không có trong danh sách coi như khách', a
     'Đang nói với: khách'
   );
 });
+
+// 2.3l: an unnamed relative from the family tree is called by their role.
+test('audienceLabelText: người chưa đặt tên gọi theo vai (2.3l)', async () => {
+  const { audienceLabelText } = await import('../src/chat/audienceLabel.js');
+  const d = { people: [{ id: 'p_di', displayName: '', relationToOwner: { key: 'maternal_aunt', vi: 'dì' } }, { id: 'p_r', displayName: '', realName: 'Hoa' }] };
+  assert.equal(audienceLabelText({ mode: 'guest', personId: 'p_di', present: ['owner', 'p_di'] }, d), 'Đang nói với: dì · chuyện riêng đang khoá');
+  assert.equal(audienceLabelText({ mode: 'guest', personId: 'p_r', present: ['owner', 'p_r'] }, d), 'Đang nói với: Hoa · chuyện riêng đang khoá');
+  const { personLabel } = await import('../src/chat/audienceLabel.js');
+  assert.equal(personLabel({ id: 'x', displayName: '' }), 'Người thân');
+  assert.equal(personLabel({ id: 'x', displayName: 'mẹ anh' }), 'mẹ anh');
+  assert.equal(personLabel({ id: 'p_di', displayName: '', relationToOwner: { key: 'maternal_aunt', vi: 'dì' } }), 'dì (chưa đặt tên)');
+});

@@ -168,7 +168,12 @@ export function layoutTree(doc) {
     .filter((e) => e && typeof e === 'object' && ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
   const conf = rels.filter((e) => e.confidence === 'confirmed');
   const kin = conf.filter((e) => KIN_TYPES.has(e.type));
-  const warnings = new Set();
+  const warnings = new Map(); // key -> text, one per pair
+  const shownName = (id) => {
+    if (id === 'owner') return 'anh';
+    const p = personById.get(id);
+    return String(p?.displayName || p?.realName || '').trim() || 'một người chưa đặt tên';
+  };
 
   // 1. Generations (BFS from the owner) and a first left-right guess.
   const adj = new Map();
@@ -193,7 +198,10 @@ export function layoutTree(doc) {
     for (const { to, d, e } of adj.get(cur) || []) {
       const g = gen.get(cur) + d;
       if (gen.has(to)) {
-        if (gen.get(to) !== g) warnings.add(`Quan hệ giữa hai người không khớp đời (${cur} – ${to}).`);
+        if (gen.get(to) !== g) {
+          const [a, b] = [cur, to].sort();
+          warnings.set(`${a}|${b}`, `Quan hệ giữa ${shownName(a)} và ${shownName(b)} không khớp đời, sơ đồ có thể xếp sai chỗ.`);
+        }
         continue;
       }
       gen.set(to, g);
@@ -231,8 +239,18 @@ export function layoutTree(doc) {
     const gb = gender(b) === 'm' ? 0 : gender(b) === 'f' ? 1 : 2;
     return ga - gb || docIndex.get(a) - docIndex.get(b);
   };
-  const parentsOf = (id) => [...new Set((parentEdges.get(id) || []).map((e) => e.from))].sort(byGenderThenIndex);
-  const childrenOf = (id) => [...ids].filter((c) => placed(c) && parentsOf(c).includes(id));
+  const parentsOf = (id) => parentCache.get(id) || [];
+  const parentCache = new Map();
+  const childMap = new Map();
+  for (const c of gen.keys()) {
+    const ps = [...new Set((parentEdges.get(c) || []).map((e) => e.from))].sort(byGenderThenIndex);
+    parentCache.set(c, ps);
+    for (const p of ps) {
+      if (!childMap.has(p)) childMap.set(p, []);
+      childMap.get(p).push(c);
+    }
+  }
+  const childrenOf = (id) => childMap.get(id) || [];
   const sameRow = (e) => placed(e.from) && placed(e.to) && gen.get(e.from) === gen.get(e.to);
   const spouseEdges = conf.filter((e) => e.type === 'spouse_of' && sameRow(e));
   const siblingEdges = conf.filter((e) => e.type === 'sibling_of' && sameRow(e));
@@ -339,7 +357,7 @@ export function layoutTree(doc) {
       }
     }
     if (out.length < members.length) {
-      warnings.add('Thứ tự lớn bé giữa anh chị em bị vòng lại.');
+      warnings.set('order', 'Thứ tự lớn bé giữa anh chị em bị vòng lại.');
       for (const m of members.slice().sort((a, b) => key(a) - key(b))) if (!out.includes(m)) out.push(m);
     }
     return out;
@@ -367,15 +385,26 @@ export function layoutTree(doc) {
   function setBlock(a, left) {
     blocks.get(a).forEach((m, i) => x.set(m, left + i * (L.boxW + L.coupleGap)));
   }
-  function pack(g) {
-    let cur = 0;
-    for (const { a, gap } of rowSeq(g)) {
-      cur += gap;
-      setBlock(a, cur);
-      cur += blockW(a);
+  // Place a row in its current order, each block as near as it can get to
+  // wantOf(anchor) (a centre), no overlaps (pool adjacent violators).
+  function fitRow(g, wantOf) {
+    const seq = rowSeq(g);
+    let off = 0;
+    const offs = [];
+    const want = [];
+    for (const { a, gap } of seq) {
+      off += gap;
+      offs.push(off);
+      want.push(wantOf(a) - blockW(a) / 2 - off);
+      off += blockW(a);
     }
+    const fit = isotonic(want);
+    seq.forEach(({ a }, i) => setBlock(a, fit[i] + offs[i]));
   }
-  gens.forEach(pack);
+  // Start from the first guess (father's side left, mother's right) in every
+  // row, so a row whose groups have no parents to follow keeps its sides.
+  const GUESS_SCALE = 2000;
+  for (const g of gens) fitRow(g, (a) => avg(blocks.get(a).map((m) => guess.get(m))) * GUESS_SCALE);
   const center = (id) => x.get(id) + L.boxW / 2;
   const blockCenter = (a) => x.get(blocks.get(a)[0]) + blockW(a) / 2;
   const targets = (a, useUp, useDown) => {
@@ -401,7 +430,8 @@ export function layoutTree(doc) {
         const keyed = row.map((grp, i) => ({ grp, k: bary(grp), i }));
         keyed.sort((p, q) => p.k - q.k || p.i - q.i);
         rows.set(g, keyed.map((v) => v.grp));
-        pack(g);
+        const kOf = new Map(keyed.flatMap((v) => v.grp.anchors.map((a) => [a, v.k])));
+        fitRow(g, (a) => kOf.get(a));
       }
     }
   }
@@ -416,23 +446,13 @@ export function layoutTree(doc) {
   for (const g of gens) placeTree(g); // childless blocks settle under their parents
   for (const g of gens.slice().reverse()) placeTree(g, true); // then parents exactly over them
   function placeTree(g, parentsOnly = false) {
-    const seq = rowSeq(g);
-    let off = 0;
-    const offs = [];
-    const want = [];
-    for (const { a, gap } of seq) {
-      off += gap;
-      offs.push(off);
+    fitRow(g, (a) => {
       const down = targets(a, false, true);
-      const up = targets(a, true, false);
-      const t = down.length ? down : parentsOnly ? [] : up;
-      const c = t.length ? avg(t) : blockCenter(a);
-      want.push(c - blockW(a) / 2 - off);
-      off += blockW(a);
-    }
-    const fit = isotonic(want);
-    seq.forEach(({ a }, i) => setBlock(a, fit[i] + offs[i]));
+      const t = down.length ? down : parentsOnly ? [] : targets(a, true, false);
+      return t.length ? avg(t) : blockCenter(a);
+    });
   }
+
 
   // 5. Shift into view, build nodes and links.
   const minX = Math.min(...[...x.values()]);
@@ -481,7 +501,7 @@ export function layoutTree(doc) {
     gens: gens.map((g) => ({ gen: g, label: genLabel(g), y: L.marginY + (g - minGen) * L.rowH })),
     outside,
     unlinked,
-    warnings: [...warnings],
+    warnings: [...warnings.values()],
     width: maxX + 100, // room for the "+ Em" button on the right
     height: L.marginY * 2 + (gens.length - 1) * L.rowH + L.boxH
   };
