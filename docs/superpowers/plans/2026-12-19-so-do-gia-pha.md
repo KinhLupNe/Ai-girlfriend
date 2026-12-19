@@ -1,6 +1,6 @@
 # 2.3l: Sơ đồ gia phả trong mục Người thân
 
-> Trạng thái: ⏳ **chờ anh duyệt** (viết 19/12/2026). Anh đề xuất 19/12. Gộp thiết kế và kế hoạch vào một file cho gọn, như 2.3i.
+> Trạng thái: ✅ **anh duyệt 19/12, code xong 19/12**, chờ anh thử ([báo cáo](../../bao-cao/2026-12-19-2.3l-so-do-gia-pha.md)). Anh đề xuất 19/12. Gộp thiết kế và kế hoạch vào một file cho gọn, như 2.3i.
 > Nền: `main` ở `62622d0`. Nhánh làm: `feat/so-do-gia-pha`.
 
 ## Vì sao
@@ -202,5 +202,5 @@ Không task nào gọi model, nên không tốn lượt Gemini.
 3. Họ nội bên trái, họ ngoại bên phải. Trong mỗi nhánh, bố mẹ vẫn đứng đúng thứ tự lớn bé của họ, không đảo chỗ cho đường nối ngắn hơn.
 4. **Ô chưa đặt tên** là một người bình thường có tên trống, không thêm trường mới vào `people.json`.
    - Khi nói tới người đó, Lym dùng vai: "dì", "bác gái".
-   - Nếu người đó có mặt thì nhãn "Đang nói với" ghi "người này" cho tới khi anh đặt tên.
+   - Nếu người đó có mặt thì nhãn "Đang nói với" ghi tên thật, không có thì ghi vai ("dì"). (Lúc làm đổi từ "người này" sang vai, xem báo cáo.)
    - Có cách khác là cấm người chưa đặt tên được chọn làm người nghe, nhưng phải sửa thêm phần bộ não, nên em không chọn.

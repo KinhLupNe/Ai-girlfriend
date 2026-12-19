@@ -476,6 +476,38 @@ cd "D:\My gf\yuiism"; npm run eval:goodbye
   - Câu "nhảy cho anh xem" dùng thêm 1 lượt Decision (hạn mức riêng 10.000/ngày), không tốn lượt chat.
   - File vừa chọn phải bấm **Lưu** rồi mới **Xem thử** được.
 
+### 2.23 Sơ đồ gia phả trong mục Người thân (2.3l)
+
+- **Để làm gì:** thêm người nhà bằng cách bấm vào cây thay vì nối từng thẻ bằng ô "Là … của …". Mỗi ô cho thấy Lym hiểu người đó là gì của anh và gọi họ thế nào.
+- **Chuẩn bị:** mở Cài đặt → **Người thân**. Khung "Người trong danh sách" mặc định ở chế độ **Sơ đồ**. Nút **Danh sách** vẫn mở được các thẻ cũ.
+- **Làm:**
+  1. Bấm ô **Anh** (viền tím) → **+ Mẹ** → gõ "mẹ anh" → bấm **Thêm**.
+  2. Bấm ô mẹ anh → **+ Em** → để trống tên, chọn giới tính **Nữ** → nhìn dòng "Lym sẽ hiểu là…" → bấm **Thêm**.
+  3. Đóng ngăn bên phải (nút × hoặc Esc). Bấm ô vừa thêm (viền đứt, "(chưa đặt tên)") → **+ Con** → gõ "Lan", chọn **Nữ** → bấm **Thêm**.
+  4. Bấm ô Anh → **+ Bố**. Bấm ô bố → **+ Anh/Chị** → gõ "bác Hùng", chọn Nam → Thêm.
+  5. Bấm đúp vào ô Lan (hoặc bấm ô rồi **✎ Sửa**), sửa **Năm sinh** rồi bấm **Lưu**.
+  6. Bấm **Mở to**, giữ Ctrl và lăn chuột để phóng to, kéo nền để di chuyển, bấm **Vừa khung**, rồi bấm Esc.
+  7. Bấm nút **Danh sách**, rồi bấm lại **Sơ đồ**.
+- **Đúng khi:**
+  - Bước 1: mẹ anh hiện ở hàng "Đời bố mẹ", ghi "mẹ · Lym gọi: bác".
+  - Bước 2: trước khi bấm Thêm, dòng xem trước ghi "Lym sẽ hiểu là: dì của anh · Lym gọi: dì". Thêm xong, ngăn chuyển sang thẻ đầy đủ, ghi "Là dì của anh". Ô dì đứng **bên phải** mẹ.
+  - Bước 3: xem trước ghi "em họ của anh · Lym gọi: em". Lan nằm ngay dưới dì, ở hàng "Đời anh".
+  - Bước 4: bố đứng bên trái mẹ. Bác Hùng đứng **bên trái** bố, ghi "bác".
+  - Bước 5: cây đổi theo ngay sau khi bấm Lưu.
+  - Bước 6: cây phủ cả cửa sổ, phóng to, thu nhỏ và kéo được. Esc thì cây thu lại. Ở khung thường, lăn chuột (không giữ Ctrl) thì trang cuộn bình thường.
+  - Bước 7: chế độ nào cũng thấy đủ người. Đóng mở lại Cài đặt vẫn nhớ chế độ đã chọn.
+  - Ô người đã mất thì nhạt màu, có chữ "đã mất". Bạn bè hiện ở dải **"Bạn bè, đồng nghiệp"** dưới cây. Người chưa nối hiện ở dải **"Chưa nối vào cây"**; bấm vào là mở thẻ.
+  - Ô nào đã đủ bố mẹ thì không còn nút + Bố, + Mẹ; đã có vợ/chồng thì không còn nút + Vợ/Chồng.
+- **Người chưa đặt tên trong khung chat:** sau bước 2, mở khung chat → nút 👪 chọn người. **Đúng khi:** trong danh sách có nút "dì (chưa đặt tên)". Bấm nút đó thì nhãn ghi "Đang nói với: dì · chuyện riêng đang khoá", và Lym xưng cháu, gọi dì. Bấm "Chỉ còn anh" để về. **Sai khi:** nút ghi "Người thân", hoặc nhãn ghi "khách".
+- **Nối người đã có:** thêm một người bằng ô "Tên gọi người mới" ở dưới (ví dụ "chị Mai"). Người này hiện ở dải "Chưa nối vào cây". Bấm ô Anh → **+ Anh/Chị** → ở ô **"Hoặc chọn người đã có"** chọn chị Mai → Thêm. **Đúng khi:** chị Mai vào cây bên trái anh, ghi "chị", số người trong danh sách không tăng.
+- **Sai khi:**
+  - con của dì ra "chị họ";
+  - dì đứng bên trái mẹ, bác đứng bên phải bố;
+  - hai ô chồng lên nhau;
+  - thêm người mà danh sách có hai người trùng;
+  - đang gõ trong ngăn mà chữ bị xoá;
+  - Cài đặt trắng trang hay không mở được mục Người thân.
+
 ## Cài đặt mới
 
 ### 3.1 Tìm cài đặt
