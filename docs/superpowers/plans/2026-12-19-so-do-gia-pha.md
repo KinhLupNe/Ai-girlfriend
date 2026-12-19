@@ -1,6 +1,6 @@
 # 2.3l: Sơ đồ gia phả trong mục Người thân
 
-> Trạng thái: ✅ **anh duyệt 19/12, code xong 19/12**, chờ anh thử ([báo cáo](../../bao-cao/2026-12-19-2.3l-so-do-gia-pha.md)). Anh đề xuất 19/12. Gộp thiết kế và kế hoạch vào một file cho gọn, như 2.3i.
+> Trạng thái: ✅ **anh duyệt 19/12, code xong và đã merge vào `main` 19/12** (chưa push) ([báo cáo](../../bao-cao/2026-12-19-2.3l-so-do-gia-pha.md)). Anh đề xuất 19/12. Gộp thiết kế và kế hoạch vào một file cho gọn, như 2.3i.
 > Nền: `main` ở `62622d0`. Nhánh làm: `feat/so-do-gia-pha`.
 
 ## Vì sao
